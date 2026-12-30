@@ -71,7 +71,9 @@ export class Chat {
       this.busy.delete(visitor.id);
       // Also keep an answer that broke off, so the record shows what was really said.
       if (said) {
-        await db.query("INSERT INTO messages (conversation_id, role, content, facts, model, tokens) VALUES ($1, 'assistant', $2, $3::bigint[], $4, $5)",
+        // The owner may have deleted the conversation meanwhile; then nothing is kept.
+        await db.query(`INSERT INTO messages (conversation_id, role, content, facts, model, tokens)
+          SELECT id, 'assistant', $2::text, $3::bigint[], $4::text, $5::int FROM conversations WHERE id = $1`,
           [id, said, (end?.facts ?? []).map((f) => f.slice(1)), end?.model ?? null, end?.tokens ?? 0]);
       }
       await db.query("UPDATE conversations SET updated_at = now(), rank = greatest(rank, $2) WHERE id = $1", [id, visitor.rank]);
