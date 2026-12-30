@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod.js";
 
 /** Where the owner hears about activity. Both are optional and off until switched on. */
 export const NOTIFY_CHANNELS = ["email", "telegram"] as const;

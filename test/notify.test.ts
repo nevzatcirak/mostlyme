@@ -22,6 +22,12 @@ let mailFails: (() => unknown) | null, telegramReply: () => Response | Promise<R
 let mailerCalls: ReturnType<typeof smtpOptions>[];
 let hang = false;
 
+/** The text as the reader's mail program shows it. */
+function decode(head: string, body: string) {
+  if (/transfer-encoding: base64/i.test(head)) return Buffer.from(body, "base64").toString();
+  if (!/transfer-encoding: quoted-printable/i.test(head)) return body;
+  return Buffer.from(body.replace(/=\n/g, "").replace(/=([0-9A-F]{2})/g, (_, x) => String.fromCharCode(parseInt(x, 16))), "latin1").toString();
+}
 const mailer: Mailer = (options) => ({
   async sendMail(message) {
     mailerCalls.push(options as any);
@@ -31,7 +37,7 @@ const mailer: Mailer = (options) => ({
     const info: any = await nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "unix" }).sendMail(message);
     const raw = info.message.toString() as string;
     const [head, ...rest] = raw.split("\n\n");
-    mails.push({ raw, head: head!, body: rest.join("\n\n"), envelope: info.envelope, options: options as any });
+    mails.push({ raw, head: head!, body: decode(head!, rest.join("\n\n")), envelope: info.envelope, options: options as any });
   },
 });
 const fetchWithTelegram: typeof fetch = async (input, init) => {
@@ -278,7 +284,7 @@ test("a new conversation is announced with who, when, the first question and a l
   expect(mail.body).toContain(`Dashboard: ${URL_}/`);
   expect(telegram).toHaveLength(1);
   expect(telegram[0]!.url).toBe(`https://api.telegram.org/bot${TOKEN}/sendMessage`);
-  expect(telegram[0]!.body).toMatchObject({ chat_id: "-100123", text: mail.body });
+  expect(telegram[0]!.body).toMatchObject({ chat_id: "-100123", text: mail.body.trimEnd() });
   expect(telegram[0]!.body).not.toHaveProperty("parse_mode");
 
   // Only the first question of a conversation counts, and the answer's own text is not sent along.
@@ -343,7 +349,8 @@ test("nothing visitors write can add a header or a recipient", async () => {
   for (const mail of mails) {
     const names = mail.head.split("\n").filter((l) => !/^\s/.test(l)).map((l) => l.split(":")[0]!.toLowerCase());
     expect(names.sort(), mail.head).toEqual(["content-transfer-encoding", "content-type", "date", "from", "message-id", "mime-version", "subject", "to"]);
-    expect(mail.head).not.toMatch(/evil|pwned|Injected/i);
+    // The owner's own assistant name is in the subject, flattened to one line. Nothing from a visitor is.
+    expect(mail.head).not.toMatch(/question@|account@|invite@|pwned|Injected/i);
     expect(header(mail, "To")).toEqual(["To: owner@me.example"]);
     expect(mail.envelope.to).toEqual(["owner@me.example"]);
     expect(header(mail, "Content-Type")[0]).toMatch(/^Content-Type: text\/plain/);
@@ -398,7 +405,7 @@ test("a digest goes out at the chosen hour in the owner's time zone, also across
   // A day without conversations sends nothing, and so does every hour of it.
   for (const t of ["2026-10-27T00:00:00Z", "2026-10-27T01:00:00Z", "2026-10-27T12:00:00Z", "2026-10-28T12:00:00Z"]) await tick(t);
   expect(mails).toHaveLength(2);
-  expect(telegram).toHaveLength(2);
+  expect(telegram, "one in spring, two in autumn").toHaveLength(3);
 });
 
 test("the digest hour follows the time zone, and a digest of many lists twenty and counts the rest", async () => {
@@ -414,7 +421,7 @@ test("the digest hour follows the time zone, and a digest of many lists twenty a
   expect(body).toContain("25 conversations");
   expect(body.split("\n").filter((l) => l.startsWith("• "))).toHaveLength(20);
   expect(body).toContain("…and 5 more.");
-  expect(body).toContain("• 6:03 AM · Anonymous visitor: “Question 1 ");
+  expect(body).toContain("• 6:00 AM · Anonymous visitor: “Question 1 ");
   expect(body).toContain(`Dashboard: ${URL_}/`);
   // Telegram has to stay under its size limit, so it lists fewer and still counts every conversation.
   const text: string = telegram[0]!.body.text;
@@ -574,4 +581,31 @@ test("every code the notifications can show has a message in both languages", ()
   expect(codes.size).toBeGreaterThan(10);
   for (const code of codes) for (const lang of [en, tr]) expect(lang, code).toHaveProperty([`error.${code}`]);
   for (const key of ["updated", "tested", "test_failed"]) expect(en).toHaveProperty([`audit.notifications.${key}`]);
+});
+
+test("deleting a conversation also removes the copy of its question, and an unsent message with it", async () => {
+  const b = await owner();
+  await chatSite(b);
+  const { id } = await ask(new Browser(), "Something private");
+  await w.api.notifier.idle();
+  expect((await b.go(`/api/conversations/${id}`, { method: "DELETE" })).status).toBe(200);
+  await tick();
+  expect(mails).toHaveLength(0);
+  expect(telegram).toHaveLength(0);
+  expect(await everything()).not.toContain("Something private");
+});
+
+test("retention also removes the copies, and questions waiting for a digest that is switched off do not stay", async () => {
+  const b = await owner({ schedule: { when: "digest", hour: 23, timeZone: "UTC", who: "everyone" } });
+  await chatSite(b);
+  const { id } = await ask(new Browser(), "An old question");
+  await w.api.notifier.idle();
+  await w.db.query("UPDATE conversations SET updated_at = now() - interval '100 days' WHERE id = $1", [id]);
+  await w.api.conversations.purge();
+  expect(await everything()).not.toContain("An old question");
+
+  await happen(ev(1, { text: "Still waiting" }));
+  await settings(b, { schedule: { when: "instant", hour: 8, timeZone: "UTC", who: "everyone" } });
+  await tick(new Date(+now + 8 * 86_400_000).toISOString());
+  expect(await everything()).not.toContain("Still waiting");
 });

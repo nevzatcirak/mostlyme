@@ -37,6 +37,6 @@ The messages are in `notify.ts`, in the assistant's language, because the server
 
 ## Consequences
 
-- Copies of the first question stay in `notify_events` for seven days (longer for a digest still waiting), apart from the conversation itself. A retention setting for conversations has to take that table into account.
+- Copies of the first question stay in `notify_events` for at most seven days. Deleting a conversation, by hand or through retention, deletes its copy too, and a message that was not sent yet is dropped. What already went out by email or Telegram stays there.
 - Two server processes would both run timers; claims keep them from sending twice, but the digest hour is checked by each.
 - Not built: replies from Telegram, per-visitor muting, and urgent events that skip the hourly limit.

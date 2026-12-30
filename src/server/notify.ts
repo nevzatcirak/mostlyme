@@ -16,7 +16,7 @@ export type NotifyEvent = {
   /** 1 anonymous, 2 signed in, 3 invited. */
   rank: 1 | 2 | 3; label: string | null; text: string;
 };
-type Stored = { kind: NotifyEvent["kind"]; payload: Pick<NotifyEvent, "rank" | "label" | "text">; at: Date };
+type Stored = { kind: NotifyEvent["kind"]; ref: string; payload: Pick<NotifyEvent, "rank" | "label" | "text">; at: Date };
 
 /** A new conversation is sent at once up to this many times an hour for each channel. The rest is sent as one message. */
 export const BURST_AFTER = 5;
@@ -116,7 +116,7 @@ export class Notifier {
     await this.store.db.query(
       "UPDATE notify_outbox SET state = 'failed', error = 'notify_interrupted', done_at = $1 WHERE state = 'sending' AND claimed_at < $2", [now, new Date(+now - LEASE_MS)]);
     await this.digestIfDue(now);
-    await this.store.db.query("DELETE FROM notify_events WHERE state <> 'waiting' AND created_at < $1", [new Date(+now - EVENT_DAYS * 86_400_000)]);
+    await this.store.db.query("DELETE FROM notify_events WHERE created_at < $1", [new Date(+now - EVENT_DAYS * 86_400_000)]);
     await this.store.db.query("DELETE FROM notify_outbox WHERE state NOT IN ('pending', 'sending') AND created_at < $1", [new Date(+now - OUTBOX_DAYS * 86_400_000)]);
     await this.drain(now);
   }
@@ -168,7 +168,7 @@ export class Notifier {
         await db.query("UPDATE notify_outbox SET state = 'skipped', done_at = $2 WHERE id = $1", [id, now]);
         return;
       }
-      const message = await this.compose(kind, events, ids.length, snap.config, channel);
+      const message = await this.compose(kind, events, snap.config, channel);
       await within(60_000, channel === "email" ? this.sendEmail(snap.config, snap.smtp, message) : this.sendTelegram(snap.config, snap.telegram, message.text));
       await db.query("UPDATE notify_outbox SET state = 'sent', attempts = $2, error = NULL, done_at = $3 WHERE id = $1", [id, attempts + 1, now]);
     } catch (e) {
@@ -305,15 +305,17 @@ export class Notifier {
   private async language() { return (await this.store.get("assistant")).locale; }
 
   private async events(ids: string[]): Promise<Stored[]> {
-    const rows = await this.store.db.query("SELECT kind, payload, created_at FROM notify_events WHERE id = ANY($1::bigint[]) ORDER BY id", [ids]);
-    return rows.map((r) => ({ kind: r.kind, payload: r.payload, at: new Date(r.created_at) }));
+    const rows = await this.store.db.query("SELECT kind, ref, payload, created_at FROM notify_events WHERE id = ANY($1::bigint[]) ORDER BY id", [ids]);
+    return rows.map((r) => ({ kind: r.kind, ref: r.ref, payload: r.payload, at: new Date(r.created_at) }));
   }
 
-  private async compose(kind: Delivery["kind"], events: Stored[], total: number, config: Config, channel: NotifyChannel): Promise<Message> {
+  private async compose(kind: Delivery["kind"], events: Stored[], config: Config, channel: NotifyChannel): Promise<Message> {
     const { name, locale } = await this.store.get("assistant");
     const t = text(locale), who = clean(name), zone = config.timeZone;
     const stamp = (d: Date, long: boolean) => new Intl.DateTimeFormat(locale, { timeZone: zone, ...(long ? { dateStyle: "medium", timeStyle: "short" } : { timeStyle: "short" }) }).format(d);
-    const link = `${t.dashboard} ${this.publicUrl}/`;
+    const link = `${t.dashboard} ${this.publicUrl}/#conversations${kind === "event" ? `/${events[0]!.ref}` : ""}`;
+    // Conversations deleted in the meantime are left out, also from the count.
+    const total = events.length;
     if (kind === "event") {
       const e = events[0]!;
       return { subject: t.newSubject(who), text: [t.new(who), "", ...details(t, e, `${stamp(e.at, true)} (${clean(zone)})`), "", link].join("\n") };

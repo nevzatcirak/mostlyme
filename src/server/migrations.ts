@@ -183,6 +183,14 @@ export const migrations: string[][] = [
     `CREATE TABLE message_counts (day date NOT NULL, who text NOT NULL, count int NOT NULL, PRIMARY KEY (day, who))`,
   ],
   [
+    // `summary_upto` is the last message the summary covers. `summary_retry_at` holds a conversation back after a failure,
+    // and doubles as the claim while one server is writing its summary.
+    `ALTER TABLE conversations ADD COLUMN summary text`,
+    `ALTER TABLE conversations ADD COLUMN summary_upto bigint NOT NULL DEFAULT 0`,
+    `ALTER TABLE conversations ADD COLUMN summary_retry_at timestamptz`,
+    `CREATE INDEX conversations_by_activity ON conversations (updated_at DESC, id DESC)`,
+  ],
+  [
     // What the owner is told about. `notify_events` is the short-lived copy of what happened,
     // `notify_outbox` the messages still to send or already sent. Neither holds a secret.
     `CREATE TABLE notify_events (
