@@ -108,8 +108,12 @@ function Connection({ state, onSaved, onDirty, onModels }: { state: ProviderStat
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty]);
   const test = async () => {
     if (dirty) {
-      onSaved(await api<ProviderState[]>(`/providers/${state.id}`, "PUT", { ...(editable && { baseUrl }), ...(key && { apiKey: key }) }));
-      setKey("");
+      const saved = await api<ProviderState[]>(`/providers/${state.id}`, "PUT", { ...(editable && { baseUrl }), ...(key && { apiKey: key }) });
+      onSaved(saved);
+      // The server may tidy the address, for example drop a slash at the end. Keep what was typed meanwhile.
+      const stored = saved.find((p) => p.id === state.id)!.baseUrl;
+      setBaseUrl((now) => (now === baseUrl ? stored : now));
+      setKey((now) => (now === key ? "" : now));
     }
     const list = await api<string[]>(`/providers/${state.id}/models`);
     setCount(list.length);
