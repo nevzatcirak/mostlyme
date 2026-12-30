@@ -220,7 +220,7 @@
   "signin.openHint": "Needed to share an organization's repositories and to let visitors sign in with GitHub. You approve each account before any repository is read from it.",
   "nav.back": "Dashboard",
   "sharing.chat": "Assistant page",
-  "sharing.chatHint": "Anyone with the address can ask. Each visitor learns only what you let them see.",
+  "sharing.chatHint": "Each visitor learns only what you let them see.",
   "invites.text": "Whoever opens an invitation link can also see what you share with invited people.",
   "invites.until": "Valid until {date}.",
   "invites.used": "Opened.",
@@ -398,5 +398,14 @@
   "chat.placeholderPerson": "Ask about {person}",
   "conversations.pick": "Choose a conversation to read it.",
   "notify.on": "On, to {to}",
-  "notify.off": "Off"
+  "notify.off": "Off",
+  "sharing.chatFor": "Who may ask?",
+  "sharing.chatFor.everyone": "Everyone, without signing in",
+  "sharing.chatFor.known": "Only signed-in and invited people",
+  "sharing.chatForHint": "Only you can open the dashboard, whatever you choose here.",
+  "sharing.noLogin": "Visitors cannot sign in yet, so only invited people get in. Set up Google sign-in, or a GitHub App that other accounts may use.",
+  "chat.signInFirst": "Sign in to start asking. The site owner sees your account name.",
+  "chat.inviteOnly": "This assistant answers invited people. Open the link you were sent.",
+  "chat.more": "Some details are shared only with signed-in visitors. The site owner sees your account name.",
+  "error.visitor_sign_in": "Sign in first."
 }

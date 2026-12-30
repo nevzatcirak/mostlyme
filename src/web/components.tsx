@@ -2,7 +2,8 @@ import { Renderer, createLibrary, createParser, defineComponent, useRenderNode }
 import { createContext, Fragment, useContext, type ReactNode } from "react";
 import "../shared/schema.js";
 import { ID, MAX_QUESTIONS, makeLibrary, readable } from "../shared/answer.js";
-import { useT } from "./i18n.js";
+import { period } from "./dates.js";
+import { useLocale, useT } from "./i18n.js";
 import { Cite, safeUrl, useNotes } from "./notes.js";
 
 // Everything a model writes arrives here as data. It is drawn only as text, through React, and
@@ -45,12 +46,13 @@ function FollowUps({ props }: { props: { questions?: unknown } }) {
 }
 
 const library = makeLibrary(defineComponent, createLibrary as any, {
-  TimelineItem: ({ props }: any) => (
-    <li>
-      {props.from || props.to ? <time>{text(props.from) || "…"} – {text(props.to) || "…"}</time> : null}
+  TimelineItem: ({ props }: any) => {
+    const { locale } = useLocale();
+    return <li>
+      {props.from || props.to ? <time>{period(text(props.from), text(props.to), locale)}</time> : null}
       <p><strong>{text(props.title)}</strong> {text(props.place)}<Cite required ids={list(props.facts)} /></p>
-    </li>
-  ),
+    </li>;
+  },
   Timeline: ({ props }: any) => <Section title={props.title}><ol className="timeline"><Children of={props.items} /></ol></Section>,
   Project: ({ props }: any) => (
     <li className="card">
@@ -67,12 +69,15 @@ const library = makeLibrary(defineComponent, createLibrary as any, {
   },
   CompareTable: ({ props }: any) => {
     const t = useT();
-    const columns = list(props.columns).map(text);
+    let columns = list(props.columns).map(text), corner = "";
+    // Some models also name the column of the labels.
+    const cells = Math.max(0, ...list(props.rows).map((r: any) => list(r?.props?.cells).length));
+    if (cells && columns.length === cells + 1) { corner = columns[0]!; columns = columns.slice(1); }
     return (
       <Section title={props.title}>
         <table className="compare">
           <caption className="unseen">{text(props.title)}</caption>
-          <thead><tr><td><span className="unseen">{t("answer.row")}</span></td>{columns.map((c, i) => <th key={i} scope="col">{c}</th>)}</tr></thead>
+          <thead><tr>{corner ? <th scope="col">{corner}</th> : <td><span className="unseen">{t("answer.row")}</span></td>}{columns.map((c, i) => <th key={i} scope="col">{c}</th>)}</tr></thead>
           <tbody><Columns value={columns}><Children of={props.rows} /></Columns></tbody>
         </table>
       </Section>

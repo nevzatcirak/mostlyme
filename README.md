@@ -87,6 +87,8 @@ Turn on the assistant page under **Sharing**. The assistant answers only from fa
 - **Signed-in visitors** also see what you share with people who show who they are, through GitHub or Google.
 - **Invited people** open a link you create for them. You can withdraw it at any time.
 
+Only you can open the dashboard. Everyone else gets the assistant, also after signing in. Visitors are offered a sign-in when it would show them more, and you can require one before the first question.
+
 Claims carry numbered notes that show what they rest on. The model picks the notes, and code removes any that point to a fact it was not given. For GitHub sign-in by visitors, tick "Let other people's accounts use this app" when you create the GitHub App.
 
 ## Only the assistant in public

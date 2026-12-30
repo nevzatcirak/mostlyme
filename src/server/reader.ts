@@ -10,6 +10,13 @@ type Row = Statement & { subjectId: string; objectId: string | null; subjectIsOw
 export class Reader {
   constructor(private store: Store, private viewer: Viewer) {}
 
+  /** Whether somebody who signs in would see more. Says nothing about what. */
+  async hasMore() {
+    if (this.viewer > 1) return false;
+    if ((await this.store.get("sharing")).contactVisibility === "known" && (await this.store.get("sharing")).contact) return true;
+    return (await this.store.db.query("SELECT 1 FROM fact_access WHERE rank = 2 LIMIT 1")).length > 0;
+  }
+
   async profile() {
     const owner = await this.owner();
     const { contact, contactVisibility } = await this.store.get("sharing");

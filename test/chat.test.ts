@@ -189,3 +189,58 @@ test("an answer that breaks off still counts against the daily tokens", async ()
   await ask(new Browser(), "A question that is long enough to be counted");
   expect(await used()).toBeGreaterThan(before);
 });
+
+test("words said before a search are taken back, and leave no notes behind", async () => {
+  await site();
+  w.say = (_, m) => last(m).type === "tool" ? `They know Go [${JSON.parse(last(m).text).skills[0].id}].`
+    : new AIMessage({ content: "Let me look that up.", tool_calls: [{ name: "get_profile", args: {}, id: "c1" }] });
+  const b = new Browser();
+  const { events, facts, id } = await ask(b);
+  const redo = events.findIndex((e) => e.type === "redo");
+  expect(redo).toBeGreaterThan(0);
+  expect(events.filter((e) => e.type === "redo")).toHaveLength(1);
+  expect(events.filter((e) => e.type === "looking")).toHaveLength(1);
+  const after = events.slice(redo).flatMap((e) => (e.type === "text" ? [e.text] : [])).join("");
+  expect(after).toBe(`They know Go [${facts[0]!.id}].`);
+  expect((await b.json("/api/chat"))).toMatchObject({ id, messages: [{}, { content: after }] });
+});
+
+test("the owner can ask everybody to sign in first", async () => {
+  const owner = await site();
+  w.say = list;
+  const early = new Browser();
+  await ask(early);
+  await owner.put("/api/settings/sharing", { chat: true, mcp: false, chatFor: "known", contact: "", contactVisibility: "hidden" });
+  expect(await ask(new Browser())).toMatchObject({ status: 401, error: "visitor_sign_in" });
+  // Also for somebody who talked to it before the change.
+  expect(await ask(early)).toMatchObject({ status: 401 });
+  expect(await early.json("/api/chat")).toBeNull();
+  expect((await early.json("/api/status")).visitor).toMatchObject({ chat: true, signIn: "required" });
+
+  w.gh.user = { id: 55, login: "grace" };
+  await early.login("github", true);
+  expect((await early.json("/api/status")).visitor).toMatchObject({ access: "known", signIn: "none" });
+  expect((await ask(early)).status).toBe(200);
+  // Signing in to ask never opens the dashboard.
+  for (const path of ["/api/knowledge", "/api/conversations", "/api/settings/sharing"]) expect((await early.go(path)).status, path).toBe(401);
+  const { url } = await (await owner.post("/api/invites", { label: "Acme", days: 1 })).json() as any;
+  const guest = new Browser();
+  await guest.post("/api/invites/redeem", { token: url.split("=")[1] });
+  expect((await ask(guest)).status).toBe(200);
+});
+
+test("signing in is offered only when it would show more, without saying what", async () => {
+  const owner = await site();
+  let prompt = "";
+  w.say = (_, m) => { prompt = m[0]!.text; return "Hello."; };
+  expect((await new Browser().json("/api/status")).visitor.signIn).toBe("more");
+  await ask(new Browser());
+  expect(prompt).toContain("signing in from the menu");
+  expect(prompt).not.toContain("Rust");
+
+  const k = await owner.json("/api/knowledge");
+  await owner.post("/api/knowledge/review", { decision: "approve", visibility: "hidden", ids: k.facts.filter((f: any) => f.object === "Rust").map((f: any) => f.id) });
+  expect((await new Browser().json("/api/status")).visitor.signIn).toBe("none");
+  await ask(new Browser());
+  expect(prompt).not.toContain("signing in from the menu");
+});

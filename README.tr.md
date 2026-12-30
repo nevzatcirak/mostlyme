@@ -59,6 +59,8 @@ Bir repoyu sonradan gizlersen yalnızca ona dayanan her şey de kaybolur. Başka
 - **Giriş yapanlar** GitHub veya Google ile kim olduklarını gösterir ve onlarla paylaştıklarını da görür.
 - **Davetliler** onlar için oluşturduğun bağlantıyı açar. Bağlantıyı istediğin an iptal edebilirsin.
 
+Paneli yalnızca sen açabilirsin. Diğer herkes, giriş yapsa bile yalnızca asistanı kullanır. Giriş yapmak ziyaretçiye daha fazlasını gösterecekse asistan bunu önerir; istersen ilk sorudan önce girişi zorunlu tutabilirsin.
+
 Cevaplardaki numaralar bilginin dayanağını gösterir. Dayanakları model seçer; modele verilmemiş bir bilgiyi gösterenleri kod siler. Ziyaretçilerin GitHub ile girebilmesi için GitHub uygulamasını oluştururken "Uygulamayı başka hesaplar da kullanabilsin" seçeneğini işaretle.
 
 ## Dışarıya yalnızca asistan

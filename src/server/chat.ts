@@ -22,7 +22,7 @@ export class Chat {
   }
 
   /** Everything that can be refused is refused here, before the answer starts. */
-  async start(visitor: Visitor, address: string, text: string, conversationId: string | null) {
+  async start(visitor: Visitor & { /** Whether this visitor could sign in here. */ more?: boolean }, address: string, text: string, conversationId: string | null) {
     const db = this.store.db;
     if (this.busy.has(visitor.id)) throw new Problem(409, "answer_running");
     this.busy.add(visitor.id);
@@ -50,7 +50,7 @@ export class Chat {
     }
   }
 
-  private async *run(id: string, visitor: Visitor, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+  private async *run(id: string, visitor: Visitor & { more?: boolean }, signal: AbortSignal): AsyncGenerator<ChatEvent> {
     const db = this.store.db;
     let said = "";
     let end: { model: string; tokens: number; facts: string[] } | null = null;
@@ -58,13 +58,15 @@ export class Chat {
       yield { type: "start", conversation: id };
       const history = (await db.query<Turn>("SELECT role, content FROM messages WHERE conversation_id = $1 ORDER BY id DESC LIMIT $2", [id, HISTORY])).reverse();
       while (history[0]?.role === "assistant") history.shift();
-      for await (const event of this.agent.answer(history, new Reader(this.store, visitor.rank), signal)) {
+      const reader = new Reader(this.store, visitor.rank);
+      for await (const event of this.agent.answer(history, reader, signal, !!visitor.more && (await reader.hasMore()))) {
         if (event.type === "end") {
           end = { model: event.model, tokens: event.tokens, facts: event.facts.map((f) => f.id) };
           yield { type: "facts", facts: event.facts };
           yield { type: "done" };
         } else {
           if (event.type === "text") said += event.text;
+          else if (event.type === "redo") said = "";
           yield event;
         }
       }

@@ -27,6 +27,7 @@ import { notifyRoutes } from "./notify-routes.js";
 import { openModel, type OpenModel } from "./models.js";
 import { Problem } from "./problem.js";
 import { Providers } from "./providers.js";
+import { Reader } from "./reader.js";
 import { Store, type Actor } from "./store.js";
 import { VISITOR_DAYS, Visitors, type Visitor } from "./visitors.js";
 
@@ -127,6 +128,8 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
       store.get("assistant"), auth.owner(), store.get("onboarding"), github.app(), configured(), store.get("sharing"), store.get("models"), store.get("retention"),
     ]);
     const session = c.get("session");
+    const rank = c.get("visitor")?.rank ?? 1;
+    const visitorLogins = logins.filter((p) => p !== "github" || ghApp?.open);
     return c.json<Status>({
       dashboard: atDashboard(c), publicUrl: env.publicUrl,
       assistant, claimed: !!who, session: session ?? "none",
@@ -136,8 +139,10 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
       onboardingDone: onboarding.done,
       visitor: {
         chat: !!who && sharing.chat && !!models.main,
-        access: ACCESS[c.get("visitor")?.rank ?? 1], label: c.get("visitor")?.label ?? null,
-        logins: logins.filter((p) => p !== "github" || ghApp?.open), retentionDays: retention.days,
+        access: ACCESS[rank], label: c.get("visitor")?.label ?? null,
+        logins: visitorLogins,
+        signIn: rank > 1 ? "none" : sharing.chatFor === "known" ? "required" : visitorLogins.length && (await new Reader(store, rank).hasMore()) ? "more" : "none",
+        retentionDays: retention.days,
       },
     });
   });
@@ -345,11 +350,14 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   // ---- Chat ----
   app.get("/api/chat", async (c) => {
     const visitor = c.get("visitor");
-    return c.json(visitor && (await store.get("sharing")).chat ? await chat.latest(visitor) : null);
+    const { chat: open, chatFor } = await store.get("sharing");
+    return c.json(visitor && open && (chatFor === "everyone" || visitor.rank > 1) ? await chat.latest(visitor) : null);
   });
   app.post("/api/chat", async (c) => {
     const { text, conversation } = await read(c, z.strictObject({ text: z.string().trim().min(1).max(MAX_MESSAGE), conversation: z.uuid().nullable() }));
-    if (!(await store.get("sharing")).chat) throw new Problem(404, "not_found");
+    const { chat: open, chatFor } = await store.get("sharing");
+    if (!open) throw new Problem(404, "not_found");
+    if (chatFor === "known" && (c.get("visitor")?.rank ?? 1) < 2) throw new Problem(401, "visitor_sign_in");
     // The address is only needed to count, so it is not kept in readable form.
     const address = sha256(`${env.secret}:${clientIp(c)}`);
     let visitor = c.get("visitor");
@@ -359,7 +367,8 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
       remember(c, token);
       visitor = (await visitors.find(token))!;
     }
-    const answer = await chat.start(visitor, address, text, conversation);
+    const [ghApp, canLogin] = await Promise.all([github.app(), configured()]);
+    const answer = await chat.start({ ...visitor, more: canLogin.some((p) => p !== "github" || ghApp?.open) }, address, text, conversation);
     c.header("content-type", "application/x-ndjson");
     c.header("x-accel-buffering", "no");
     return stream(c, async (out) => {

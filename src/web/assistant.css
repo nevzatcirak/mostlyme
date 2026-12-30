@@ -63,3 +63,9 @@
   .notes-panel { inset: auto 0 0; width: 100%; height: auto; max-height: 80dvh; border-radius: 18px 18px 0 0; }
 }
 @media (max-height: 34rem) { .greeting { padding: 8px 0; } .greeting h1 { font-size: 28px; } }
+
+.greeting .row, .more .row { margin: 0; }
+.greeting .row { margin-top: 24px; }
+.greeting .row p, .more .row p { margin: 0; }
+.more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-top: 4px; padding: 10px 10px 10px 16px; border-radius: 12px; background: var(--panel); }
+.more > p { margin: 0; flex: 1 1 220px; color: var(--soft); font-size: 15px; }

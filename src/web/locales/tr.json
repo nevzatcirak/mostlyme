@@ -220,7 +220,7 @@
   "signin.openHint": "Bir organizasyonun repolarını paylaşmak ve ziyaretçilerin GitHub ile giriş yapabilmesi için gerekir. Sen onaylamadan hiçbir hesabın repoları okunmaz.",
   "nav.back": "Yönetim paneli",
   "sharing.chat": "Asistan sayfası",
-  "sharing.chatHint": "Adresi bilen herkes sorabilir. Her ziyaretçi yalnızca görmesine izin verdiğin kadarını öğrenir.",
+  "sharing.chatHint": "Her ziyaretçi yalnızca görmesine izin verdiğin kadarını öğrenir.",
   "invites.text": "Davet bağlantısını açan kişi, davetlilerle paylaştığın bilgileri de görür.",
   "invites.until": "{date} tarihine kadar geçerli.",
   "invites.used": "Açıldı.",
@@ -398,5 +398,14 @@
   "chat.placeholderPerson": "{person} hakkında sor",
   "conversations.pick": "Okumak için bir konuşma seç.",
   "notify.on": "Açık, {to}",
-  "notify.off": "Kapalı"
+  "notify.off": "Kapalı",
+  "sharing.chatFor": "Kimler sorabilir?",
+  "sharing.chatFor.everyone": "Herkes, giriş yapmadan",
+  "sharing.chatFor.known": "Yalnızca giriş yapanlar ve davetliler",
+  "sharing.chatForHint": "Burada ne seçersen seç, paneli yalnızca sen açabilirsin.",
+  "sharing.noLogin": "Ziyaretçiler henüz giriş yapamıyor, bu yüzden yalnızca davetliler girebilir. Google girişini ya da başka hesapların kullanabileceği bir GitHub App kur.",
+  "chat.signInFirst": "Soru sormak için giriş yap. Site sahibi hesap adını görür.",
+  "chat.inviteOnly": "Bu asistan davetlilere yanıt veriyor. Sana gönderilen bağlantıyı aç.",
+  "chat.more": "Bazı ayrıntılar yalnızca giriş yapanlarla paylaşılıyor. Site sahibi hesap adını görür.",
+  "error.visitor_sign_in": "Önce giriş yap."
 }

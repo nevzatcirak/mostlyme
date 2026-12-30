@@ -62,6 +62,8 @@ export type Limits = z.infer<typeof Limits>;
 export const Sharing = z.strictObject({
   chat: z.boolean(),
   mcp: z.boolean(),
+  /** Who may talk to the assistant once it is open. */
+  chatFor: z.enum(["everyone", "known"]).default("everyone"),
   contact: z.string().trim().max(200),
   contactVisibility: z.enum(["hidden", "public", "known", "invited"]),
 });
@@ -82,7 +84,7 @@ export const defaultSettings: Settings = {
   rules: { allowedTopics: [], blockedTopics: [], instructions: "" },
   models: { main: null, fast: null, fallback: null },
   limits: { dailyTokens: 200_000, dailyMessagesPerVisitor: 30, modelCallsPerTurn: 6 },
-  sharing: { chat: false, mcp: false, contact: "", contactVisibility: "hidden" },
+  sharing: { chat: false, mcp: false, chatFor: "everyone", contact: "", contactVisibility: "hidden" },
   onboarding: { done: false },
   retention: { days: 90 },
   notifications: defaultNotifications,
@@ -114,7 +116,7 @@ export type Status = {
   githubApp: { slug: string } | null;
   onboardingDone: boolean;
   /** What somebody who is not the owner can do here. */
-  visitor: { chat: boolean; access: "public" | "known" | "invited"; label: string | null; logins: LoginProvider[]; /** Days conversations are kept, or null for no end. */ retentionDays: number | null };
+  visitor: { chat: boolean; access: "public" | "known" | "invited"; label: string | null; logins: LoginProvider[]; /** Signing in is needed to ask at all, or would show more. */ signIn: "none" | "more" | "required"; /** Days conversations are kept, or null for no end. */ retentionDays: number | null };
 };
 
 // ---- Knowledge ----
@@ -158,6 +160,8 @@ export type ChatEvent =
   | { type: "start"; conversation: string }
   | { type: "looking"; tool: string }
   | { type: "text"; text: string }
+  /** What was said so far led to a search, so the answer starts over. */
+  | { type: "redo" }
   | { type: "facts"; facts: Statement[] }
   | { type: "done" }
   | { type: "error"; error: string };

@@ -4,7 +4,8 @@ import {
   type FactStatus, type Knowledge, type KnowledgeFact, type Status, type Visibility,
 } from "../shared/schema.js";
 import { api, ApiError } from "./api.js";
-import { useT } from "./i18n.js";
+import { period } from "./dates.js";
+import { useLocale, useT } from "./i18n.js";
 import { Icon } from "./icons.js";
 import { Field, Loaded, Notice, Sheet, useAction, useLoad, Views } from "./ui.js";
 
@@ -162,6 +163,7 @@ function Proposals({ k, refresh }: Props) {
 /** Facts of one status, in groups, so similar ones can be decided together. */
 function Facts({ facts, status, refresh }: { facts: KnowledgeFact[]; status: FactStatus; refresh(): Promise<void> }) {
   const t = useT();
+  const { locale } = useLocale();
   const names = useNames();
   const action = useAction();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -188,7 +190,7 @@ function Facts({ facts, status, refresh }: { facts: KnowledgeFact[]; status: Fac
                     <input type="checkbox" checked={picked.has(f.id)} onChange={(e) => pick([f.id], e.target.checked)} />
                     <span>
                       <b>{f.subject}</b> {names.relation(f.relation)}{f.object && <> <b>{f.object}</b></>}{f.value && <>{f.object ? ", " : " "}{f.value}</>}
-                      {(f.started || f.ended) && <> ({f.started ?? "…"} – {f.ended ?? "…"})</>}
+                      {(f.started || f.ended) && <> ({period(f.started, f.ended, locale)})</>}
                       {f.status === "approved" && <small>{f.effective === f.visibility ? t("knowledge.seenBy", { who: t(`visibility.${f.visibility}`) })
                         : t("knowledge.limited", { chosen: t(`visibility.${f.visibility}`), who: t(`visibility.${f.effective}`) })}</small>}
                     </span>

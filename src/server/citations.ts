@@ -27,6 +27,9 @@ export class Citations {
   /** Forgets what was held back, for when another model starts the answer over. */
   reset() { this.held = this.raw = this.body = ""; this.mode = "text"; this.lineStart = true; }
 
+  /** Forgets the words and what they cited. The facts that were given may still be cited. */
+  startOver() { this.reset(); this.held = ""; this.cited.clear(); }
+
   *write(text: string): Generator<AgentEvent> { this.raw += text; yield* this.drain(false); }
   *flush(): Generator<AgentEvent> {
     yield* this.drain(true);

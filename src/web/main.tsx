@@ -16,6 +16,9 @@ const query = new URLSearchParams(location.search);
 const initialError = query.get("error");
 if (initialError) history.replaceState(null, "", location.pathname);
 
+/** A visitor reads the page in their own language when it has one. Otherwise the owner's choice applies. */
+const browserLocale = navigator.languages.map((l) => LOCALES.find((x) => x === l.slice(0, 2).toLowerCase())).find(Boolean);
+
 /** An invitation is used once and must not stay in the address bar. */
 function takeInvite() {
   const token = /^#invite=([\w-]+)$/.exec(location.hash)?.[1];
@@ -30,7 +33,7 @@ function App() {
   const [failure, setFailure] = useState<string | null>(null);
   const [error, setError] = useState(initialError);
   const [chosen, setChosen] = useState<Locale | null>(() => LOCALES.find((l) => l === localStorage.getItem("owm-locale")) ?? null);
-  const locale = chosen ?? status?.assistant.locale ?? "en";
+  const locale = chosen ?? browserLocale ?? status?.assistant.locale ?? "en";
   const setLocale = useCallback((l: Locale) => { localStorage.setItem("owm-locale", l); setChosen(l); }, []);
   const refresh = useCallback(async () => {
     setFailure(null);

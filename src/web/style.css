@@ -134,6 +134,7 @@ dialog::backdrop { background: var(--veil); }
 .asks button { text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
 .compare { width: 100%; border-collapse: collapse; }
 .compare th, .compare td { text-align: left; vertical-align: top; padding: 10px 16px 10px 0; border-bottom: 1px solid var(--hair); overflow-wrap: anywhere; }
+.compare th { overflow-wrap: break-word; }
 .compare thead th { color: var(--soft); font-weight: 600; }
 
 @media (max-width: 40rem) {

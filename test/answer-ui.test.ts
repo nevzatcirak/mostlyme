@@ -6,6 +6,7 @@ import { readable, splitAnswer } from "../src/shared/answer.js";
 import type { ChatMessage, Statement } from "../src/shared/schema.js";
 import { Answer } from "../src/web/answer.js";
 import Blocks from "../src/web/components.js";
+import { period } from "../src/web/dates.js";
 
 const fact = (id: string, extra: Partial<Statement> = {}): Statement => ({ id, subject: "Ada", relation: "works_at", object: "Acme", evidence: { basis: "self_declared" }, ...extra });
 const run = (c: Citations, pieces: string[]) => [...pieces.flatMap((p) => [...c.write(p)]), ...c.flush()].map((e) => (e as any).text).join("");
@@ -131,4 +132,19 @@ test("a fence in the middle of a line is never a block, however the text is cut"
     const out = [...c.write(whole.slice(0, i)), ...c.write(whole.slice(i)), ...c.flush()].map((e) => (e as any).text).join("");
     expect(out, `cut at ${i}`).toContain('"f99"');
   }
+});
+
+test("a table whose label column also has a name keeps every heading over its own cells", () => {
+  const html = drawBlocks('root = Answer([c])\nc = CompareTable("Projects", ["Project", "What it does", "Area"], [r])\nr = Row("loom", ["Weaves", "Textiles"], ["f1"])', [fact("f1")]);
+  expect(html).toMatch(/<thead><tr><th scope="col">Project<\/th><th scope="col">What it does<\/th><th scope="col">Area<\/th><\/tr><\/thead>/);
+  expect(html).toContain('<td data-label="What it does">Weaves</td>');
+  expect(html).toContain('<td data-label="Area">Textiles</td>');
+});
+
+test("months are written for people, and an open end stays open", () => {
+  expect(period("2024-10", null, "en")).toBe("Oct 2024 –");
+  expect(period("2017-10", "2020-09", "tr")).toBe("Eki 2017 – Eyl 2020");
+  expect(period(null, "2017-06", "en")).toBe("Jun 2017");
+  expect(period("2020", "2023", "en")).toBe("2020 – 2023");
+  expect(period("2024-13", null, "en")).toBe("2024-13 –");
 });
