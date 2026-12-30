@@ -215,17 +215,19 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   });
 
   // ---- Settings ----
-  const setting = <K extends SettingKey>(key: K, schema: z.ZodType<Settings[K]>, guard = owner) => {
+  const setting = <K extends SettingKey>(key: K, schema: z.ZodType<Settings[K]>, guard = owner, check?: (value: Settings[K]) => Promise<unknown>) => {
     app.get(`/api/settings/${key}`, guard, async (c) => c.json(await store.get(key)));
     app.put(`/api/settings/${key}`, guard, async (c) => {
       const value = await read(c, schema);
+      await check?.(value);
       await store.set(key, value, await actor(c));
       return c.json(value);
     });
   };
   setting("assistant", Assistant, need("setup", "owner"));
   setting("rules", Rules);
-  setting("models", Models);
+  // A model without a saved connection would only fail later, in front of a visitor.
+  setting("models", Models, owner, async (m) => { for (const ref of Object.values(m)) if (ref) await providers.connection(ref.provider); });
   setting("limits", Limits);
   setting("sharing", Sharing);
   setting("onboarding", Onboarding);

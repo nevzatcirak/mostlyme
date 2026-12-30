@@ -73,7 +73,6 @@
   "limits.dailyMessages": "Ziyaretçi başına günlük mesaj",
   "limits.modelCalls": "Cevap başına model çağrısı",
   "limits.modelCallsHint": "Uzayan araç döngülerini durdurur",
-  "limits.pending": "Günlük token limiti içe aktarmada şimdiden geçerli. Diğerleri sohbet geldiğinde devreye girer.",
   "rules.allowed": "Konuşabileceği konular",
   "rules.allowedHint": "Her satıra bir konu. Boşsa seninle ilgili her şey.",
   "rules.blocked": "Reddedeceği konular",
@@ -375,5 +374,6 @@
   "error.notify_failed": "Mesaj gönderilemedi.",
   "answer.unbacked": "Dayanak yok",
   "notify.hostExample": "smtp.example.com",
-  "notify.state.queued": "{time} gibi gönderilecek."
+  "notify.state.queued": "{time} gibi gönderilecek.",
+  "error.connection_unsaved": "Önce Bağlantılar altındaki \"Kaydet ve dene\" düğmesine bas."
 }

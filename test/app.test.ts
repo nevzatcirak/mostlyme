@@ -208,3 +208,13 @@ test("simultaneous saves keep each key with its own address", async () => {
     expect((init.headers as any).authorization).toBe(`Bearer key-${new URL(url).hostname[0]}`);
   }
 });
+
+test("a model is refused until its provider is connected", async () => {
+  const b = await new Browser().own();
+  const save = async (provider: string) => (await b.put("/api/settings/models", { main: { provider, model: "m" }, fast: null, fallback: null })).json();
+  expect(await save("custom")).toEqual({ error: "provider_url_missing" });
+  expect(await save("anthropic")).toEqual({ error: "provider_key_missing" });
+  expect((await b.json("/api/settings/models")).main).toBeNull();
+  await b.put("/api/providers/custom", { baseUrl: "https://models.example/v1", apiKey: "k" });
+  expect(await save("custom")).toMatchObject({ main: { provider: "custom" } });
+});
