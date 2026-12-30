@@ -65,10 +65,11 @@ test("only what the document really says gets in, and all of it waits for the ow
 
 test.each([undefined, "legacy" as const])("approved facts reach MCP clients with what they rest on (%s)", async (version) => {
   const { b, upload, see, approve, share } = await setup();
-  w.answer = () => [fact({}), skill("Go"), skill("C++", "C++")];
+  w.answer = () => [fact({}), skill("Go"), skill("C++", "cooking, C++")];
   await upload(CV);
   await approve("public", (f) => f.object !== "C++");
-  await approve("invited", (f) => f.object === "C++");
+  expect((await approve("invited", (f) => f.object === "C++")).status).toBe(200);
+  expect((await see()).facts.find((f) => f.object === "C++")).toMatchObject({ status: "approved", visibility: "invited" });
   const owner = (await see()).entities.find((e) => e.owner)!;
   await b.put(`/api/knowledge/entities/${owner.id}`, { name: "Ada Lovelace" });
   await share();
@@ -100,7 +101,7 @@ test("repositories become linked evidence, and hidden ones are never read", asyn
   await share();
   const call = await mcp();
   const [project] = await call("list_projects");
-  expect(project).toMatchObject({ name: "loom", description: "Pattern compiler", link: "https://github.com/ada/loom", uses: ["Go"], role: ["built"] });
+  expect(project).toMatchObject({ name: "loom", description: { text: "Pattern compiler", basis: "linked" }, link: { text: "https://github.com/ada/loom" }, uses: [{ text: "Go" }], role: [{ text: "built", basis: "linked" }] });
   const { facts } = await call("get_project", { id: project.id });
   expect(facts[0].evidence).toEqual({ basis: "linked", sources: [{ title: "ada/loom", url: "https://github.com/ada/loom", quote: "Repository: loom" }] });
   // A CV that names the project means this repository, not a second project.
@@ -240,4 +241,45 @@ test("the profile name comes from the document, never from the sign-in email", a
   expect(await name("Someone Else", "Skills: Go")).toBe("Owner");
   expect(await name("Ada Lovelace")).toBe("Ada Lovelace");
   expect((await b.json("/api/knowledge")).facts.map((f: any) => f.relation)).toEqual(["knows"]);
+});
+
+test("contact details stay out of quotes and repository descriptions, and dates are not phone numbers", async () => {
+  const { upload, see, importRepos } = await withRepo();
+  w.answer = () => [skill("Go", "Skills: Go. Mail ada@example.com"), fact({ quote: "Analyst at Babbage & Co 2017 - 2020" }), fact({ object: "Acme", quote: "Acme 10.2017 - 09.2020" })];
+  await upload("Skills: Go. Mail ada@example.com\nAnalyst at Babbage & Co 2017 - 2020\nAcme 10.2017 - 09.2020");
+  expect((await see()).facts.map((f) => f.object).sort()).toEqual(["Acme", "Babbage & Co"]);
+  w.answer = () => [];
+  w.details["ada/loom"]!.info = { description: "Contact ada@example.com" };
+  await importRepos();
+  expect(JSON.stringify(await see())).not.toContain("ada@example.com");
+});
+
+test("C++ and C# are not the same thing", async () => {
+  const { upload, see } = await setup();
+  w.answer = () => [skill("C++", "Skills: C++"), skill("C#", "Skills: C#")];
+  await upload("Skills: C#");
+  expect((await see()).facts.map((f) => f.object)).toEqual(["C#"]);
+});
+
+test("a corrected end date comes back for review", async () => {
+  const { upload, see, approve } = await setup();
+  w.answer = () => [fact({})];
+  await upload(CV);
+  await approve("public");
+  w.answer = () => [fact({ ended: "2025-12" })];
+  await upload(CV, "new.txt");
+  expect((await see()).facts.map((f) => [f.ended, f.status]).sort()).toEqual([[null, "approved"], ["2025-12", "proposed"]]);
+});
+
+test("a project known only from a repository leaves with it", async () => {
+  const { b, importRepos, approve, share } = await withRepo();
+  w.details["ada/loom"]!.readme = "Built Secret Loom";
+  w.answer = () => [fact({ relation: "built", object: "Secret Loom", object_type: "project", value: null, started: null, quote: "Built Secret Loom" })];
+  await importRepos();
+  await approve("public");
+  await share();
+  const call = await mcp();
+  expect((await call("list_projects")).map((p: any) => p.name)).toEqual(["loom", "Secret Loom"]);
+  await b.put("/api/repos/10", { visibility: "hidden" });
+  expect(await call("list_projects")).toEqual([]);
 });

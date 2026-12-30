@@ -154,7 +154,7 @@
   "knowledge.sources": "Sources",
   "knowledge.reading": "Reading…",
   "knowledge.found": "Facts found: {count}.",
-  "knowledge.dropped": "Left out because the source does not back them: {count}.",
+  "knowledge.dropped": "Left out: {count}. The source does not back them, or they held contact details.",
   "knowledge.remove": "Remove",
   "knowledge.removeNamed": "Remove {title}",
   "knowledge.removeConfirm": "Remove “{title}”? Facts that only this source supports are deleted too.",

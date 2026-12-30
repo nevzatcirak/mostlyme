@@ -15,7 +15,7 @@ Entities (person, organization, project, skill and so on) are linked by facts. A
 A personal graph has hundreds of facts, not millions, so plain SQL is enough. We do not use graph-wide summaries or a graph database.
 
 ### Code checks the evidence, not the model
-The model returns facts with a word-for-word quote. Code drops a fact when the quote is not in the source, when it names something the source never mentions, or when it carries an email address or phone number. This also limits what a hostile document can do: the model has no tools, and the worst outcome is a proposal the owner sees next to its quote.
+The model returns facts with a word-for-word quote. Code drops a fact when the quote is not in the source, when it names something the source never mentions, or when it or its quote carries an email address or phone number. This also limits what a hostile document can do: the model has no tools, and the worst outcome is a proposal the owner sees next to its quote.
 
 Repository names, descriptions, addresses and languages come straight from GitHub, without a model.
 

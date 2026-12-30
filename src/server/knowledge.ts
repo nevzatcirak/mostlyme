@@ -60,15 +60,16 @@ export class Knowledge {
     // GitHub states these itself, so no model is involved.
     if (!repo.fork) add(`Repository: ${repo.name}`, { subject: { ref: "owner" }, relation: repo.mine ? "built" : "contributed_to", object: { ref: "project" }, confidence: repo.mine ? 1 : 0.5 });
     add(`Address: ${repo.url}`, { relation: "link", value: repo.url });
-    if (repo.description) add(`Description: ${repo.description}`, { relation: "description", value: repo.description.slice(0, 600) });
+    let dropped = 0;
+    if (repo.description && isPrivate(repo.description)) dropped++;
+    else if (repo.description) add(`Description: ${repo.description}`, { relation: "description", value: repo.description.slice(0, 600) });
     for (const name of repo.languages.slice(0, 5)) add(`Languages: ${repo.languages.join(", ")}`, { relation: "uses", object: { type: "skill", name } });
 
-    let dropped = 0;
     if (repo.readme.trim() && (await this.store.get("models")).main) {
       const text = `${repo.topics.length ? `Topics: ${repo.topics.join(", ")}\n` : ""}${repo.readme.slice(0, 60_000)}`;
       const result = await extract(this.llm, text, await this.context(true));
       found.push(...result.found);
-      dropped = result.dropped;
+      dropped += result.dropped;
     }
     await this.save(sourceId, found, dropped, { id: repoId, name: repo.name });
   }
@@ -123,7 +124,7 @@ export class Knowledge {
         const object = f.object ? await entity(f.object) : null;
         if (subject === object) { dropped++; continue; }
         await this.propose(q, "relation", f.relation);
-        const key = JSON.stringify([subject, f.relation, object, f.value ? nameKey(f.value) : null, f.started]);
+        const key = JSON.stringify([subject, f.relation, object, f.value ? nameKey(f.value) : null, f.started, f.ended]);
         const [row] = await q.query(
           `INSERT INTO facts (key, subject_id, relation, object_id, value, started, ended, confidence) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
            ON CONFLICT (key) DO UPDATE SET confidence = greatest(facts.confidence, excluded.confidence) RETURNING id::text`,

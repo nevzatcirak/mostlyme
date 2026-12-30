@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CORE_ENTITY_TYPES, CORE_RELATIONS, MAX_DOCUMENT_BYTES, VISIBILITIES,
   type FactStatus, type Knowledge, type KnowledgeFact, type Sharing, type Status, type Visibility,
@@ -21,13 +21,19 @@ export function KnowledgePanel({ status }: { status: Status }) {
   const loaded = useLoad<Knowledge>("/knowledge");
   const reading = loaded.data?.sources.some((s) => s.status === "reading");
   const { setData } = loaded;
+  // An older answer that arrives late must not replace a newer one.
+  const asked = useRef(0), shown = useRef(0);
+  const refresh = useCallback(async () => {
+    const mine = ++asked.current;
+    const data = await api<Knowledge>("/knowledge");
+    if (mine > shown.current) { shown.current = mine; setData(data); }
+  }, [setData]);
   // Imports run in the background; keep looking until they are done.
   useEffect(() => {
     if (!reading) return;
-    const timer = setInterval(() => void api<Knowledge>("/knowledge").then(setData, () => {}), 2000);
+    const timer = setInterval(() => void refresh().catch(() => {}), 2000);
     return () => clearInterval(timer);
-  }, [reading, setData]);
-  const refresh = async () => setData(await api<Knowledge>("/knowledge"));
+  }, [reading, refresh]);
   return (
     <>
       <p>{t("knowledge.text")}</p>
@@ -72,7 +78,7 @@ function Import({ status, refresh }: { status: Status; refresh(): Promise<void> 
         <summary>{t("knowledge.write")}</summary>
         <form onSubmit={(e) => { e.preventDefault(); void action.run(async () => { const form = new FormData(); form.set("title", t("knowledge.note")); form.set("text", text); await send(form); setText(""); }); }}>
           <Field label={t("knowledge.writeLabel")} hint={t("knowledge.writeHint")}>
-            {(p) => <textarea {...p} required rows={4} maxLength={20000} value={text} onChange={(e) => setText(e.target.value)} />}
+            {(p) => <textarea {...p} required disabled={action.busy} rows={4} maxLength={20000} value={text} onChange={(e) => setText(e.target.value)} />}
           </Field>
           <div className="row"><button disabled={action.busy}>{t("knowledge.add")}</button></div>
         </form>

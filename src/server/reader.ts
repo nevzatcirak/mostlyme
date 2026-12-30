@@ -40,10 +40,11 @@ export class Reader {
     const [entities, facts] = [await this.entities("project"), await this.facts()];
     return entities.map(({ id, name }) => {
       const own = facts.filter((f) => f.subjectId === id);
-      const pick = (relation: string) => own.find((f) => f.relation === relation)?.detail;
+      const short = (f: Row | undefined, text = f?.object ?? f?.detail) => f && { text, basis: f.evidence.basis };
+      const pick = (relation: string) => short(own.find((f) => f.relation === relation));
       return {
-        id, name, description: pick("description"), link: pick("link"), uses: own.filter((f) => f.relation === "uses").map((f) => f.object),
-        role: facts.filter((f) => f.subjectIsOwner && f.objectId === id).map((f) => f.relation),
+        id, name, description: pick("description"), link: pick("link"), uses: own.filter((f) => f.relation === "uses").map((f) => short(f)),
+        role: facts.filter((f) => f.subjectIsOwner && f.objectId === id).map((f) => short(f, f.relation)),
       };
     });
   }
@@ -68,9 +69,11 @@ export class Reader {
     const [row] = await this.store.db.query("SELECT e.name FROM entities e JOIN entity_access a ON a.id = e.id AND a.rank <= $1 WHERE e.is_owner", [this.viewer]);
     return row as { name: string } | undefined;
   }
+  /** Only entries that a visible fact mentions: a name must not outlive the source it came from. */
   private entities(type: string) {
     return this.store.db.query<{ id: string; name: string }>(
-      "SELECT e.id::text, e.name FROM entities e JOIN entity_access a ON a.id = e.id AND a.rank <= $1 WHERE e.type = $2 ORDER BY lower(e.name)", [this.viewer, type]);
+      `SELECT e.id::text, e.name FROM entities e JOIN entity_access a ON a.id = e.id AND a.rank <= $1 WHERE e.type = $2
+         AND EXISTS (SELECT 1 FROM facts f JOIN fact_access fa ON fa.id = f.id AND fa.rank <= $1 WHERE e.id IN (f.subject_id, f.object_id)) ORDER BY lower(e.name)`, [this.viewer, type]);
   }
   private async facts(): Promise<Row[]> {
     const db = this.store.db;

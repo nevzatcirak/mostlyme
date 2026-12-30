@@ -154,7 +154,7 @@
   "knowledge.sources": "Kaynaklar",
   "knowledge.reading": "Okunuyor…",
   "knowledge.found": "Bulunan bilgi: {count}.",
-  "knowledge.dropped": "Kaynakta karşılığı olmadığı için alınmayan: {count}.",
+  "knowledge.dropped": "Alınmayan: {count}. Kaynakta karşılığı yok veya iletişim bilgisi içeriyor.",
   "knowledge.remove": "Kaldır",
   "knowledge.removeNamed": "Kaldır: {title}",
   "knowledge.removeConfirm": "“{title}” kaldırılsın mı? Yalnızca bu kaynağa dayanan bilgiler de silinir.",

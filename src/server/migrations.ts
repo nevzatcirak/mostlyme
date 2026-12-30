@@ -135,4 +135,8 @@ export const migrations: string[][] = [
           WHERE ev.fact_id = f.id), 9)) ELSE 9 END AS rank
       FROM facts f JOIN entity_access s ON s.id = f.subject_id LEFT JOIN entity_access o ON o.id = f.object_id`,
   ],
+  [
+    // A changed end date is a new fact to review, so it is part of what identifies a fact.
+    `UPDATE facts SET key = left(key, -1) || ',' || coalesce(to_json(ended)::text, 'null') || ']'`,
+  ],
 ];

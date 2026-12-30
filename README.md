@@ -72,10 +72,10 @@ Everything can be changed later in the dashboard.
 <img src="docs/images/knowledge.png" alt="Dashboard listing facts found in a CV and repositories, each with its source quote, waiting for approval" width="620">
 
 1. **Add sources.** A CV or LinkedIn PDF, your own notes, and the repositories you have made visible.
-2. **Review the facts.** Each one shows the exact quote it came from. Anything the source does not say is thrown away before you see it.
+2. **Review the facts.** Each one shows the quote it came from. Quotes and names that are not in the source are thrown away before you see them. Whether the quote really supports the fact is for you to judge.
 3. **Choose who sees them.** Everyone, signed-in visitors, invited people or nobody.
 
-Hide a repository later and everything that rests on it disappears with it.
+Hide a repository later and everything that rests only on it disappears with it. A fact that another source also backs stays, so hide the fact itself to withdraw it.
 
 ## Let AI assistants ask about you
 
@@ -116,7 +116,7 @@ The reasoning behind these choices is in [ADR 0001](docs/adr/0001-architecture.m
 | `DATABASE_URL` | built-in database | A Postgres address. |
 | `OPENWHOAMI_SECRET` | created in `DATA_DIR` | Encrypts stored keys. Back it up. |
 | `DATA_DIR` | `./data` | Built-in database and generated secret. |
-| `TRUSTED_PROXIES` | `0` | How many reverse proxies stand in front. Needed to limit MCP callers one by one. |
+| `TRUSTED_PROXIES` | `0` | How many reverse proxies stand in front. Needed to limit MCP callers one by one. Set it only when this server can be reached through the proxy alone, because callers can forge the address otherwise. |
 
 ## Support the project
 

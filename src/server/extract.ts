@@ -56,7 +56,8 @@ export async function extract(llm: Llm, text: string, context: { types: string[]
 
 function toFact(i: z.infer<typeof Item>, haystack: string, repository: boolean): Found | null {
   const quote = squash(i.quote);
-  if (quote.length < 3 || !haystack.includes(quote)) return null;
+  // The quote may be shown as evidence, so it must not carry contact details either.
+  if (quote.length < 3 || !haystack.includes(quote) || isPrivate(i.quote)) return null;
   const end = (name: string, type: string | null | undefined): Exclude<Found["object"], null> | null => {
     if (name === "OWNER") return { ref: "owner" };
     if (name === "PROJECT") return repository ? { ref: "project" } : null;
@@ -71,10 +72,13 @@ function toFact(i: z.infer<typeof Item>, haystack: string, repository: boolean):
 }
 
 const date = (v: string | null) => (v && /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(v) ? v : null);
-/** Letters and digits only, so line breaks and hyphenation from PDFs do not hide a real quote. */
-export const squash = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** Letters and digits, so line breaks and hyphenation from PDFs do not hide a real quote. Keeps the ends of C++ and C#. */
+export const squash = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}+#]|(?<![\p{L}\p{N}+#])[+#]+/gu, "");
 /** Contact details are shared only through the contact setting, never through the graph. */
-export const isPrivate = (s: string) => /[^\s@]+@[^\s@]+\.[^\s@]+/.test(s) || /(?:\+|\b)\d[\d\s().-]{8,}\d\b/.test(s);
+export const isPrivate = (s: string) => /[^\s@]+@[^\s@]+\.[^\s@]+/.test(s)
+  || (s.match(/(?:\+|\b)\d[\d\s().-]{8,}\d\b/g) ?? []).some((n) => /\d/.test(n.replace(DATES, "")));
+/** "2017 - 2020" and "10.2017 - 09.2020" look like phone numbers but are not. */
+const DATES = /\b(?:(?:\d{1,2}[./-]){0,2}(?:19|20)\d\d|(?:19|20)\d\d(?:[./-]\d{1,2}){1,2})\b/g;
 
 function* chunks(text: string) {
   if (text.length > MAX_TEXT) throw new Problem(413, "document_too_long");

@@ -46,10 +46,10 @@ Hepsini sonradan yönetim panelinden değiştirebilirsin.
 ## Kendini anlat
 
 1. **Kaynak ekle.** CV veya LinkedIn PDF'i, kendi notların ve görünür yaptığın repolar.
-2. **Bilgileri incele.** Her bilginin yanında alındığı cümle yazar. Kaynakta karşılığı olmayanlar sana gelmeden elenir.
+2. **Bilgileri incele.** Her bilginin yanında alındığı cümle yazar. Kaynakta geçmeyen alıntılar ve isimler sana gelmeden elenir. Alıntının bilgiyi gerçekten destekleyip desteklemediğine sen karar verirsin.
 3. **Kimin göreceğini seç.** Herkes, giriş yapanlar, davetliler veya hiç kimse.
 
-Bir repoyu sonradan gizlersen ona dayanan her şey de kaybolur.
+Bir repoyu sonradan gizlersen yalnızca ona dayanan her şey de kaybolur. Başka bir kaynağın da desteklediği bilgi kalır; onu kaldırmak için bilginin kendisini gizle.
 
 ## Yapay zekâ asistanları seni sorabilsin
 

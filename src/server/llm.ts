@@ -16,6 +16,7 @@ export class Llm {
     } catch (e) {
       if (!fallback) throw e;
       console.error(`Main model failed, using the backup: ${(e as Error).message}`);
+      await this.checkBudget();
       return this.ask(fallback, system, prompt);
     }
   }
