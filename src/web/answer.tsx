@@ -1,0 +1,53 @@
+import { Component, Fragment, Suspense, lazy, useId, type ReactNode } from "react";
+import { readable, splitAnswer } from "../shared/answer.js";
+import type { ChatMessage } from "../shared/schema.js";
+import { useT } from "./i18n.js";
+import { Cite, Note, NotesContext } from "./notes.js";
+
+export { Note } from "./notes.js";
+
+// The component runtime is large, so it is fetched only for an answer that has a component.
+const Blocks = lazy(() => import("./components.js"));
+
+/** An answer: text, numbered notes, and, when the model used one, components. Shows the same after a reload. */
+export function Answer({ message, send, busy }: { message: ChatMessage; send?: (question: string) => void; busy?: boolean }) {
+  const t = useT();
+  const base = useId();
+  const number = new Map(message.facts.map((f, i) => [f.id, i + 1]));
+  const inline = (text: string): ReactNode => text.split(/(\*\*[^*\n]+\*\*|\[f\d+\])/g).map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return <b key={i}>{part.slice(2, -2)}</b>;
+    if (!/^\[f\d+\]$/.test(part)) return <Fragment key={i}>{part}</Fragment>;
+    return number.has(part.slice(1, -1)) ? <Cite key={i} ids={[part.slice(1, -1)]} /> : null;
+  });
+  return (
+    <NotesContext value={{ facts: message.facts, base, send, busy }}>
+      {splitAnswer(message.content).map((part, k) => part.kind === "ui"
+        ? <Safely key={k} code={part.code}><Suspense fallback={<Words code={part.code} />}><Blocks code={part.code} /></Suspense></Safely>
+        : part.text.split(/\n{2,}/).map((block, i) => {
+          const lines = block.split("\n");
+          return lines.every((l) => /^\s*[-*] /.test(l)) ? <ul key={`${k}.${i}`}>{lines.map((l, j) => <li key={j}>{inline(l.replace(/^\s*[-*] /, ""))}</li>)}</ul>
+            : <p key={`${k}.${i}`}>{inline(block.replace(/^#+ /gm, ""))}</p>;
+        }))}
+      {message.facts.length > 0 && (
+        <details className="notes">
+          <summary>{t("chat.evidence", { count: message.facts.length })}</summary>
+          <ol>{message.facts.map((f, i) => <li key={f.id} id={`${base}${i + 1}`} tabIndex={-1}><Note fact={f} /></li>)}</ol>
+        </details>
+      )}
+    </NotesContext>
+  );
+}
+
+/** What can be read of a block that cannot be drawn: its words, as a list. */
+export function Words({ code }: { code: string }) {
+  const words = readable(code);
+  return words.length ? <ul>{words.map((w, i) => <li key={i}>{w}</li>)}</ul> : null;
+}
+
+/** A failure inside a component must not take the conversation with it. */
+class Safely extends Component<{ code: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(e: unknown) { console.error("An answer could not be drawn", e); }
+  render() { return this.state.failed ? <Words code={this.props.code} /> : this.props.children; }
+}

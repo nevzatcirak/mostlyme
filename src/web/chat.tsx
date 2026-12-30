@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { CORE_RELATIONS, MAX_MESSAGE, type ChatEvent, type ChatMessage, type Statement, type Status } from "../shared/schema.js";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { MAX_MESSAGE, type ChatEvent, type ChatMessage, type Status } from "../shared/schema.js";
 import { api, ApiError } from "./api.js";
+import { Answer } from "./answer.js";
 import { useT } from "./i18n.js";
 import { SignInButton } from "./setup.js";
 import { Hello, Notice, useAction } from "./ui.js";
@@ -19,6 +20,8 @@ async function* ask(text: string, conversation: string | null, signal: AbortSign
     for (const line of lines) yield JSON.parse(line);
   }
 }
+
+export { Answer, Note } from "./answer.js";
 
 export function Chat({ status, refresh }: { status: Status; refresh(): Promise<void> }) {
   const t = useT();
@@ -85,7 +88,7 @@ export function Chat({ status, refresh }: { status: Status; refresh(): Promise<v
         {messages.map((m, i) => (
           <li key={i} className={m.role}>
             <span className="unseen">{m.role === "visitor" ? t("chat.you") : status.assistant.name}</span>
-            {m.role === "visitor" ? <p>{m.content}</p> : <Answer message={m} />}
+            {m.role === "visitor" ? <p>{m.content}</p> : <Answer message={m} send={(q) => void send(q)} busy={busy} />}
           </li>
         ))}
       </ol>
@@ -119,52 +122,4 @@ function Access({ status, refresh }: { status: Status; refresh(): Promise<void> 
     );
   }
   return logins.length ? <details><summary>{t("chat.signIn")}</summary><p>{t("chat.signInText")}</p><div className="row">{logins.map((p) => <SignInButton key={p} provider={p} visitor />)}</div></details> : null;
-}
-
-/** An answer with numbered notes; each number leads to what the claim rests on. */
-function Answer({ message }: { message: ChatMessage }) {
-  const t = useT();
-  const base = useId();
-  const number = new Map(message.facts.map((f, i) => [f.id, i + 1]));
-  const inline = (text: string): ReactNode => text.split(/(\*\*[^*\n]+\*\*|\[f\d+\])/g).map((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return <b key={i}>{part.slice(2, -2)}</b>;
-    if (!/^\[f\d+\]$/.test(part)) return <Fragment key={i}>{part}</Fragment>;
-    const n = number.get(part.slice(1, -1));
-    return n ? <sup key={i}><a href={`#${base}${n}`} aria-label={t("chat.note", { n })} onClick={(e) => {
-      // The address after # belongs to the app, so move there without changing it.
-      e.preventDefault();
-      const note = document.getElementById(`${base}${n}`);
-      note?.closest("details")?.setAttribute("open", "");
-      note?.focus();
-    }}>{n}</a></sup> : null;
-  });
-  return (
-    <>
-      {message.content.split(/\n{2,}/).map((block, i) => {
-        const lines = block.split("\n");
-        return lines.every((l) => /^\s*[-*] /.test(l)) ? <ul key={i}>{lines.map((l, j) => <li key={j}>{inline(l.replace(/^\s*[-*] /, ""))}</li>)}</ul>
-          : <p key={i}>{inline(block.replace(/^#+ /gm, ""))}</p>;
-      })}
-      {message.facts.length > 0 && (
-        <details className="notes">
-          <summary>{t("chat.evidence", { count: message.facts.length })}</summary>
-          <ol>{message.facts.map((f, i) => <li key={f.id} id={`${base}${i + 1}`} tabIndex={-1}><Note fact={f} /></li>)}</ol>
-        </details>
-      )}
-    </>
-  );
-}
-
-function Note({ fact }: { fact: Statement }) {
-  const t = useT();
-  const relation = (CORE_RELATIONS as readonly string[]).includes(fact.relation) ? t(`relation.${fact.relation as (typeof CORE_RELATIONS)[number]}`) : fact.relation.replaceAll("_", " ");
-  const dates = fact.from || fact.to ? ` (${fact.from ?? "…"} – ${fact.to ?? "…"})` : "";
-  return (
-    <>
-      {fact.subject} · {relation} · {[fact.object, fact.detail].filter(Boolean).join(", ")}{dates}
-      {fact.evidence.basis === "linked"
-        ? fact.evidence.sources.map((s) => <small key={s.url}><a href={s.url} target="_blank" rel="noreferrer">{s.title}</a>: “{s.quote}”</small>)
-        : <small>{t(fact.evidence.basis === "private_source" ? "chat.privateSource" : "chat.selfDeclared")}</small>}
-    </>
-  );
 }

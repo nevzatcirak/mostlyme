@@ -1,0 +1,103 @@
+import { Renderer, createLibrary, createParser, defineComponent, useRenderNode } from "@openuidev/react-lang";
+import { createContext, useContext, type ReactNode } from "react";
+import "../shared/schema.js";
+import { ID, MAX_QUESTIONS, makeLibrary, readable } from "../shared/answer.js";
+import { useT } from "./i18n.js";
+import { Cite, safeUrl, useNotes } from "./notes.js";
+
+// Everything a model writes arrives here as data. It is drawn only as text, through React, and
+// only by these components: no HTML, no styles, no images, and addresses only as described in `Link`.
+const text = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const Columns = createContext<string[]>([]);
+
+function Children({ of }: { of: unknown }) {
+  const render = useRenderNode();
+  return <>{list(of).map((n, i) => <span key={i} hidden={false} style={{ display: "contents" }}>{render(n)}</span>)}</>;
+}
+const Section = ({ title, children }: { title: unknown; children: ReactNode }) => <section className="block"><h3>{text(title)}</h3>{children}</section>;
+
+/** A project's address is never typed by the model: it names the fact that holds it. */
+function Link({ to }: { to: unknown }) {
+  const { facts } = useNotes();
+  if (typeof to !== "string" || !to.trim()) return null;
+  if (!ID.test(to.trim())) return <small>{to}</small>;
+  const fact = facts.find((f) => f.id === to.trim());
+  if (!fact) return null;
+  const addresses = [fact.relation === "link" ? (fact.object ?? fact.detail) : undefined, ...(fact.evidence.basis === "linked" ? fact.evidence.sources.map((s) => s.url) : [])].filter((a): a is string => typeof a === "string" && !!a);
+  const raw = addresses[0];
+  const href = addresses.map(safeUrl).find(Boolean);
+  return href ? <a href={href} target="_blank" rel="noreferrer noopener">{href.replace(/^https?:\/\//, "")}</a> : raw ? <small>{raw}</small> : null;
+}
+
+function FollowUps({ props }: { props: { questions?: unknown } }) {
+  const t = useT();
+  const { send, busy } = useNotes();
+  const questions = list(props.questions).map(text).map((q) => q.trim().slice(0, 200)).filter(Boolean).slice(0, MAX_QUESTIONS);
+  if (!questions.length) return null;
+  return (
+    <section className="block">
+      <h3>{t("answer.next")}</h3>
+      <ul className="asks">{questions.map((q) => <li key={q}><button type="button" disabled={!send || busy} onClick={() => send?.(q)}>{q}</button></li>)}</ul>
+    </section>
+  );
+}
+
+const library = makeLibrary(defineComponent, createLibrary as any, {
+  TimelineItem: ({ props }: any) => (
+    <li><div>
+      <strong>{text(props.title)}</strong>{props.place ? <> · {text(props.place)}</> : null}<Cite ids={list(props.facts)} />
+      {props.from || props.to ? <time>{text(props.from) || "…"} – {text(props.to) || "…"}</time> : null}
+    </div></li>
+  ),
+  Timeline: ({ props }: any) => <Section title={props.title}><ol className="list"><Children of={props.items} /></ol></Section>,
+  Project: ({ props }: any) => (
+    <li className="card">
+      <h4>{text(props.name)}<Cite ids={list(props.facts)} /></h4>
+      <p>{text(props.description)}</p>
+      {list(props.technologies).length > 0 && <ul className="row tight techs">{list(props.technologies).map((x, i) => <li key={i} className="tag">{text(x)}</li>)}</ul>}
+      <Link to={props.link} />
+    </li>
+  ),
+  Projects: ({ props }: any) => <Section title={props.title}><ul className="cards"><Children of={props.items} /></ul></Section>,
+  Row: ({ props }: any) => {
+    const columns = useContext(Columns);
+    return <tr><th scope="row">{text(props.label)}<Cite ids={list(props.facts)} /></th>{list(props.cells).slice(0, columns.length || 8).map((c, i) => <td key={i} data-label={columns[i]}>{text(c)}</td>)}</tr>;
+  },
+  CompareTable: ({ props }: any) => {
+    const t = useT();
+    const columns = list(props.columns).map(text);
+    return (
+      <Section title={props.title}>
+        <table className="compare">
+          <caption className="unseen">{text(props.title)}</caption>
+          <thead><tr><td><span className="unseen">{t("answer.row")}</span></td>{columns.map((c, i) => <th key={i} scope="col">{c}</th>)}</tr></thead>
+          <tbody><Columns value={columns}><Children of={props.rows} /></Columns></tbody>
+        </table>
+      </Section>
+    );
+  },
+  Group: ({ props }: any) => (
+    <li><h4>{text(props.name)}<Cite ids={list(props.facts)} /></h4>
+      <ul className="row tight techs">{list(props.skills).map((s, i) => <li key={i} className="tag">{text(s)}</li>)}</ul></li>
+  ),
+  Skills: ({ props }: any) => <Section title={props.title}><ul className="groups"><Children of={props.groups} /></ul></Section>,
+  FollowUps,
+  Answer: ({ props }: any) => <div className="blocks"><Children of={props.blocks} /></div>,
+});
+const schema = library.toJSONSchema();
+
+/** Draws what can be drawn. What cannot is given back as readable words. */
+export default function Blocks({ code }: { code: string }) {
+  const t = useT();
+  const parsed = createParser(schema, library.root).parse(code);
+  const words = readable(code);
+  if (!parsed.root) return words.length ? <ul>{words.map((w, i) => <li key={i}>{w}</li>)}</ul> : null;
+  const broken = parsed.meta.errors.some((e) => e.severity !== "warning");
+  return (
+    <>
+      <Renderer response={code} library={library} isStreaming={false} />
+      {broken && words.length > 0 && <details><summary>{t("answer.partial")}</summary><ul>{words.map((w, i) => <li key={i}>{w}</li>)}</ul></details>}
+    </>
+  );
+}
