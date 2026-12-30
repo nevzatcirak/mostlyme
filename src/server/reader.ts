@@ -1,0 +1,104 @@
+import type { Store } from "./store.js";
+
+/** 1 everyone, 2 signed in, 3 invited. The same numbers as visibility_rank() in the database. */
+export type Viewer = 1 | 2 | 3;
+
+type Evidence =
+  | { basis: "linked"; sources: { title: string; url: string; quote: string }[] }
+  | { basis: "private_source" }
+  | { basis: "self_declared" };
+export type Statement = {
+  subject: string; relation: string; object?: string; detail?: string; from?: string; to?: string; evidence: Evidence;
+};
+type Row = Statement & { subjectId: string; objectId: string | null; subjectIsOwner: boolean; subjectType: string; objectType: string | null };
+
+/** The only way the graph leaves this instance. Every query is limited to what this viewer may see. */
+export class Reader {
+  constructor(private store: Store, private viewer: Viewer) {}
+
+  async profile() {
+    const owner = await this.owner();
+    const { contact, contactVisibility } = await this.store.get("sharing");
+    const rank = { public: 1, known: 2, invited: 3, hidden: 9 }[contactVisibility];
+    const facts = owner ? (await this.facts()).filter((f) => f.subjectIsOwner) : [];
+    return {
+      name: owner?.name ?? null,
+      ...(!owner && { note: "This person has not published a profile yet." }),
+      about: facts.filter((f) => !f.objectId).map(clean),
+      skills: facts.filter((f) => f.relation === "knows" || f.relation === "speaks").map(clean),
+      contact: contact && rank <= this.viewer ? contact : null,
+    };
+  }
+
+  async experience() {
+    return (await this.facts())
+      .filter((f) => f.subjectIsOwner && ["works_at", "studied_at", "member_of", "holds", "wrote"].includes(f.relation))
+      .sort((a, b) => (b.from ?? "").localeCompare(a.from ?? "")).map(clean);
+  }
+
+  async projects() {
+    const [entities, facts] = [await this.entities("project"), await this.facts()];
+    return entities.map(({ id, name }) => {
+      const own = facts.filter((f) => f.subjectId === id);
+      const pick = (relation: string) => own.find((f) => f.relation === relation)?.detail;
+      return {
+        id, name, description: pick("description"), link: pick("link"), uses: own.filter((f) => f.relation === "uses").map((f) => f.object),
+        role: facts.filter((f) => f.subjectIsOwner && f.objectId === id).map((f) => f.relation),
+      };
+    });
+  }
+
+  async project(id: string) {
+    const entity = (await this.entities("project")).find((e) => e.id === id);
+    if (!entity) return null;
+    return { id, name: entity.name, facts: (await this.facts()).filter((f) => f.subjectId === id || f.objectId === id).map(clean) };
+  }
+
+  async search(query: string, limit: number) {
+    const words = fold(query).split(/[^\p{L}\p{N}+#.]+/u).filter(Boolean);
+    return (await this.facts())
+      .map((f) => {
+        const text = fold([f.subject, f.relation.replaceAll("_", " "), f.object, f.detail].filter(Boolean).join(" "));
+        return { f, score: words.filter((w) => text.includes(w)).length };
+      })
+      .filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map((x) => clean(x.f));
+  }
+
+  private async owner() {
+    const [row] = await this.store.db.query("SELECT e.name FROM entities e JOIN entity_access a ON a.id = e.id AND a.rank <= $1 WHERE e.is_owner", [this.viewer]);
+    return row as { name: string } | undefined;
+  }
+  private entities(type: string) {
+    return this.store.db.query<{ id: string; name: string }>(
+      "SELECT e.id::text, e.name FROM entities e JOIN entity_access a ON a.id = e.id AND a.rank <= $1 WHERE e.type = $2 ORDER BY lower(e.name)", [this.viewer, type]);
+  }
+  private async facts(): Promise<Row[]> {
+    const db = this.store.db;
+    const [facts, evidence] = await Promise.all([
+      db.query(
+        `SELECT f.id::text, f.subject_id::text, f.object_id::text, s.name AS subject, s.is_owner, s.type AS subject_type, o.name AS object, o.type AS object_type,
+           f.relation, f.value, f.started, f.ended
+         FROM facts f JOIN fact_access a ON a.id = f.id AND a.rank <= $1 JOIN entities s ON s.id = f.subject_id LEFT JOIN entities o ON o.id = f.object_id
+         ORDER BY f.id`, [this.viewer]),
+      db.query(
+        `SELECT e.fact_id::text, e.quote, s.title, s.url, coalesce(a.rank, 9) <= $1 AS open
+         FROM evidence e JOIN sources s ON s.id = e.source_id AND s.kind = 'repo' LEFT JOIN repo_access a ON a.id = s.repo_id`, [this.viewer]),
+    ]);
+    const byFact = Map.groupBy(evidence, (e) => e.fact_id as string);
+    return facts.map((f) => {
+      const all = byFact.get(f.id) ?? [], open = all.filter((e) => e.open);
+      return {
+        subjectId: f.subject_id, objectId: f.object_id, subjectIsOwner: f.is_owner, subjectType: f.subject_type, objectType: f.object_type,
+        subject: f.subject, relation: f.relation, object: f.object ?? undefined, detail: f.value ?? undefined,
+        from: f.started ?? undefined, to: f.ended ?? undefined,
+        // What a CV says about its own author is a claim, not proof.
+        evidence: open.length ? { basis: "linked", sources: open.map(({ title, url, quote }) => ({ title, url, quote })) }
+          : { basis: all.length ? "private_source" : "self_declared" },
+      } as Row;
+    });
+  }
+}
+
+const clean = ({ subject, relation, object, detail, from, to, evidence }: Row): Statement => ({ subject, relation, object, detail, from, to, evidence });
+/** Ignores case and accents, so "cirak" finds "Çırak". */
+const fold = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("ı", "i");

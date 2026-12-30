@@ -54,4 +54,85 @@ export const migrations: string[][] = [
       detail jsonb NOT NULL DEFAULT '{}'
     )`,
   ],
+  [
+    `CREATE TABLE ontology (
+      kind text NOT NULL CHECK (kind IN ('entity', 'relation')),
+      name text NOT NULL,
+      status text NOT NULL CHECK (status IN ('core', 'proposed', 'approved', 'rejected')),
+      PRIMARY KEY (kind, name)
+    )`,
+    `INSERT INTO ontology (kind, name, status) VALUES 
+      ('entity', 'person', 'core'), ('entity', 'organization', 'core'), ('entity', 'project', 'core'), ('entity', 'skill', 'core'),
+      ('entity', 'publication', 'core'), ('entity', 'certification', 'core'), ('entity', 'language', 'core'),
+      ('relation', 'headline', 'core'), ('relation', 'description', 'core'), ('relation', 'located_in', 'core'), ('relation', 'link', 'core'),
+      ('relation', 'works_at', 'core'), ('relation', 'studied_at', 'core'), ('relation', 'member_of', 'core'), ('relation', 'holds', 'core'),
+      ('relation', 'knows', 'core'), ('relation', 'speaks', 'core'), ('relation', 'built', 'core'), ('relation', 'contributed_to', 'core'),
+      ('relation', 'wrote', 'core'), ('relation', 'uses', 'core')`,
+    `CREATE TABLE sources (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      kind text NOT NULL CHECK (kind IN ('document', 'repo')),
+      title text NOT NULL,
+      url text,
+      repo_id bigint UNIQUE,
+      status text NOT NULL DEFAULT 'reading' CHECK (status IN ('reading', 'ready', 'failed')),
+      error text,
+      found int NOT NULL DEFAULT 0,
+      dropped int NOT NULL DEFAULT 0,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      CHECK ((kind = 'repo') = (repo_id IS NOT NULL))
+    )`,
+    `CREATE TABLE entities (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      type text NOT NULL,
+      key text NOT NULL,
+      name text NOT NULL,
+      is_owner boolean NOT NULL DEFAULT false,
+      repo_id bigint,
+      status text NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'approved', 'rejected')),
+      visibility text NOT NULL DEFAULT 'hidden' CHECK (visibility IN ('hidden', 'public', 'known', 'invited')),
+      UNIQUE (type, key)
+    )`,
+    `CREATE UNIQUE INDEX one_owner ON entities (is_owner) WHERE is_owner`,
+    `CREATE TABLE facts (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      key text NOT NULL UNIQUE,
+      subject_id bigint NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+      relation text NOT NULL,
+      object_id bigint REFERENCES entities(id) ON DELETE CASCADE,
+      value text,
+      started text,
+      ended text,
+      confidence real NOT NULL,
+      status text NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'approved', 'rejected')),
+      visibility text NOT NULL DEFAULT 'hidden' CHECK (visibility IN ('hidden', 'public', 'known', 'invited')),
+      created_at timestamptz NOT NULL DEFAULT now(),
+      CHECK (object_id IS NOT NULL OR value IS NOT NULL)
+    )`,
+    `CREATE TABLE evidence (
+      fact_id bigint NOT NULL REFERENCES facts(id) ON DELETE CASCADE,
+      source_id bigint NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+      quote text NOT NULL,
+      PRIMARY KEY (fact_id, source_id)
+    )`,
+    `CREATE TABLE token_usage (day date PRIMARY KEY, tokens bigint NOT NULL)`,
+    // Who may see what is decided here, once, for every way of reading the graph.
+    // 1 everyone, 2 signed in, 3 invited, 9 nobody.
+    `CREATE FUNCTION visibility_rank(v text) RETURNS int LANGUAGE sql IMMUTABLE AS
+      $$ SELECT CASE v WHEN 'public' THEN 1 WHEN 'known' THEN 2 WHEN 'invited' THEN 3 ELSE 9 END $$`,
+    `CREATE VIEW repo_access AS
+      SELECT r.id, CASE WHEN i.trusted THEN visibility_rank(r.visibility) ELSE 9 END AS rank
+      FROM repos r JOIN installations i ON i.id = r.installation_id`,
+    // A repository that is gone counts as hidden, so losing access never widens anything.
+    `CREATE VIEW entity_access AS
+      SELECT e.id, CASE WHEN e.status = 'approved' THEN greatest(visibility_rank(e.visibility),
+        CASE WHEN e.repo_id IS NULL THEN 0 ELSE coalesce((SELECT a.rank FROM repo_access a WHERE a.id = e.repo_id), 9) END) ELSE 9 END AS rank
+      FROM entities e`,
+    // A fact is as restricted as the fact itself, both of its ends, and its most open source.
+    `CREATE VIEW fact_access AS
+      SELECT f.id, CASE WHEN f.status = 'approved' THEN greatest(visibility_rank(f.visibility), s.rank, coalesce(o.rank, 0),
+        coalesce((SELECT min(CASE WHEN src.kind = 'repo' THEN coalesce(a.rank, 9) ELSE 0 END)
+          FROM evidence ev JOIN sources src ON src.id = ev.source_id LEFT JOIN repo_access a ON a.id = src.repo_id
+          WHERE ev.fact_id = f.id), 9)) ELSE 9 END AS rank
+      FROM facts f JOIN entity_access s ON s.id = f.subject_id LEFT JOIN entity_access o ON o.id = f.object_id`,
+  ],
 ];
