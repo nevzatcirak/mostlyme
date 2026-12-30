@@ -80,6 +80,7 @@ Salt okunurdur, yalnızca herkese açık bilgileri gösterir ve model çalışt�
 - **Kanıtlı sohbet:** Dayanakları gösteren cevaplar, basit sorular için küçük model, ana model hata verirse yedek model.
 - **Uygulanan limitler:** Ziyaretçi başına mesaj, günlük token ve cevap başına model çağrısı.
 - **Herkese açık MCP sunucusu:** Eski ve yeni tüm MCP istemcileri için beş salt okunur araç.
+- **Okuyabildiğin konuşmalar:** Her konuşma, kısa bir özetle, kiminle olduğuyla ve seçtiğin saklama süresiyle (varsayılan 90 gün ya da süresiz) görünür. İstediğini silebilirsin.
 - **Hareketler:** Kimin giriş yaptığı ve neyin değiştiği kaydedilir.
 - **İngilizce ve Türkçe:** [Yeni dil eklemek](CONTRIBUTING.md#add-a-language) tek dosyalık iş.
 
@@ -89,7 +90,7 @@ Salt okunurdur, yalnızca herkese açık bilgileri gösterir ve model çalışt�
 - [x] **Bilgi:** CV, LinkedIn ve GitHub'dan senin onayladığın, kanıtlı bir bilgi grafiği ve herkese açık MCP sunucusu
 - [x] **Sohbet:** kanıtlı cevaplar, kademeli erişim, davetler, uygulanan limitler
 - [x] **Üretken arayüz:** cevaplar zaman çizelgesi, proje kartları, karşılaştırma, gruplanmış beceriler ve takip sorusu düğmeleri taşıyabilir; her iddia kanıtıyla birlikte gelir ([ADR 0004](docs/adr/0004-generative-ui.md))
-- [ ] **Asistan:** panelde konuşma özetleri, bildirimler
+- [ ] **Asistan:** bildirimler
 - [ ] **Ajanlar arası görüşme:** başkalarının ajanları seninkiyle konuşur, hassas sorular onayını bekler
 - [ ] **Yayılma:** ilan uyumu, siteye gömülebilen sohbet, OpenWhoami ile yapılan ajanların vitrini
 

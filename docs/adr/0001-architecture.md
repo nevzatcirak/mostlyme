@@ -48,7 +48,7 @@ Token counts are comparable across providers and need no price table that goes o
 | Access | Done for chat and MCP, see [ADR 0003](0003-chat.md). One policy layer for chat, MCP and A2A, with the tiers `public`, `known` and `invited`. |
 | MCP | Done, see [ADR 0002](0002-knowledge.md). Public, read-only and without a model inside, so callers pay for their own reasoning. |
 | A2A | Signed agent card. Sensitive requests wait for the owner's approval. |
-| Records | Activity log, conversation summaries, adjustable retention and a notice to visitors. |
+| Records | Done, see [ADR 0003](0003-chat.md). Activity log, conversation summaries, adjustable retention and a notice to visitors. |
 
 ## Consequences
 

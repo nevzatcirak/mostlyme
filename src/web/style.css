@@ -150,7 +150,6 @@ main details { margin-top: 16px; }
 
 /* Components inside an answer. Same rows, cards and tags as the rest of the app. */
 .blocks { margin: 0 0 16px; }
-.contents { display: contents; }
 .block { margin: 0 0 20px; }
 .block > h3 { margin: 16px 0 4px; }
 .block .list li > div { flex-basis: 100%; }
@@ -178,7 +177,7 @@ main details { margin-top: 16px; }
   .steps li:not([aria-current]) { font-size: 0; }
   /* As in CIRAK, the menu moves to the bottom on a phone. */
   nav { position: fixed; inset: auto 0 0; z-index: 2; gap: 0; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--hair); }
-  nav a { flex: 1; justify-content: center; font-size: 15px; }
+  nav a { flex: 1; justify-content: center; padding: 0 2px; font-size: 14px; text-align: center; }
   .dash { padding-bottom: 72px; }
   /* A table does not fit 360 px, so each row becomes a short list headed by its label. */
   .compare, .compare tbody, .compare tr, .compare th, .compare td { display: block; }

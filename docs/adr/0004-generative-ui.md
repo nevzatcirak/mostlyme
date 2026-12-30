@@ -40,7 +40,7 @@ Not changed. The built component chunk has no `eval` or `new Function` (zod is s
 ## Limits
 
 - Ids are proved to exist and to have been read, not to support the sentence next to them.
-- OpenUI's `postinstall` sends pseudonymous installation telemetry to PostHog unless `OPENUI_TELEMETRY_DISABLED=1` or `DO_NOT_TRACK=1` is set when running `npm install`. Runtime telemetry is off unless enabled. We did not see it run here.
+- OpenUI's `postinstall` reports each installation to its makers. `.npmrc` switches install scripts off for this repository, in the Docker build too. Its runtime telemetry is off unless somebody turns it on.
 - The built-in functions (`@Count` and so on) stay accepted by the parser. They cannot reach data or the network, and ids they build resolve to nothing.
 - The look was not checked in a real browser, at 360 px or in dark mode here; it uses the theme's variables, and the table becomes stacked rows under 760 px.
 - The database-backed tests could not run on the machine this was written on (out of memory).

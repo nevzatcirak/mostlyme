@@ -12,7 +12,7 @@ import { loadEnv } from "./env.js";
 if (existsSync(".env")) process.loadEnvFile(".env");
 const env = loadEnv();
 const db = await openDb(env.databaseUrl, env.dataDir);
-const { app, auth, knowledge } = createApp(env, db, fetch, (c) => {
+const { app, auth, knowledge, conversations } = createApp(env, db, fetch, (c) => {
   // Each trusted proxy appends the address it saw, so count back from the end. The rest can be forged.
   const forwarded = c.req.header("x-forwarded-for")?.split(",").map((s) => s.trim()) ?? [];
   const seen = env.trustedProxies ? forwarded.at(-env.trustedProxies) : undefined;
@@ -30,12 +30,13 @@ if (existsSync(index)) {
 
 const server = serve({ fetch: app.fetch, port: env.port });
 console.log(`OpenWhoami is running at ${env.publicUrl}`);
+conversations.start();
 const code = await auth.issueSetupCode();
 if (code) console.log(`\n  Nobody owns this instance yet. Open the address above and enter this setup code:\n\n    ${code}\n`);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
-    server.close(() => void db.close().finally(() => process.exit(0)));
+    server.close(() => void conversations.stop().then(() => db.close()).finally(() => process.exit(0)));
     setTimeout(() => process.exit(0), 5000).unref();
   });
 }

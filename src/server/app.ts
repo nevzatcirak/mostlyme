@@ -7,12 +7,13 @@ import { secureHeaders } from "hono/secure-headers";
 import { extractText } from "unpdf";
 import { z } from "zod";
 import {
-  Assistant, Limits, LOGIN_PROVIDERS, Models, Onboarding, MAX_DOCUMENT_BYTES, MAX_MESSAGE, PROVIDER_IDS, Rules, Sharing, VISIBILITIES,
+  Assistant, Limits, LOGIN_PROVIDERS, Models, Onboarding, MAX_DOCUMENT_BYTES, MAX_MESSAGE, PROVIDER_IDS, Retention, Rules, Sharing, VISIBILITIES,
   type LoginProvider, type SettingKey, type Settings, type Status,
 } from "../shared/schema.js";
 import { Agent } from "./agent.js";
 import { Auth, type Identity, type SessionKind } from "./auth.js";
 import { Chat } from "./chat.js";
+import { Conversations } from "./conversations.js";
 import { randomToken, sha256, Vault } from "./crypto.js";
 import type { Db } from "./db.js";
 import type { Env } from "./env.js";
@@ -39,6 +40,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   const llm = new Llm(store, providers, http);
   const knowledge = new Knowledge(store, github, llm);
   const visitors = new Visitors(db);
+  const conversations = new Conversations(store, llm);
   const chat = new Chat(store, visitors, new Agent(store, llm, models ?? openModel(providers)));
   const secure = env.publicUrl.startsWith("https:");
   const names = secure ? { session: "__Host-owm", state: "__Host-owm_state", visitor: "__Host-owm_visitor" } : { session: "owm", state: "owm_state", visitor: "owm_visitor" };
@@ -98,8 +100,8 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   app.get("/api/health", async (c) => { await db.query("SELECT 1"); return c.json({ ok: true }); });
 
   app.get("/api/status", async (c) => {
-    const [assistant, who, onboarding, ghApp, logins, sharing, models] = await Promise.all([
-      store.get("assistant"), auth.owner(), store.get("onboarding"), github.app(), configured(), store.get("sharing"), store.get("models"),
+    const [assistant, who, onboarding, ghApp, logins, sharing, models, retention] = await Promise.all([
+      store.get("assistant"), auth.owner(), store.get("onboarding"), github.app(), configured(), store.get("sharing"), store.get("models"), store.get("retention"),
     ]);
     const session = c.get("session");
     return c.json<Status>({
@@ -111,7 +113,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
       visitor: {
         chat: !!who && sharing.chat && !!models.main,
         access: ACCESS[c.get("visitor")?.rank ?? 1], label: c.get("visitor")?.label ?? null,
-        logins: logins.filter((p) => p !== "github" || ghApp?.open),
+        logins: logins.filter((p) => p !== "github" || ghApp?.open), retentionDays: retention.days,
       },
     });
   });
@@ -295,6 +297,21 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   app.get("/api/audit", owner, async (c) =>
     c.json(await store.auditLog(z.string().regex(/^\d{1,18}$/).optional().parse(c.req.query("before")))));
 
+  // ---- Conversations, for the owner only ----
+  app.get("/api/settings/retention", owner, async (c) => c.json(await store.get("retention")));
+  app.put("/api/settings/retention", owner, async (c) => {
+    const value = await read(c, Retention);
+    await conversations.setRetention(value, (await actor(c)).label);
+    return c.json(value);
+  });
+  app.get("/api/conversations", owner, async (c) =>
+    c.json(await conversations.list(z.string().regex(/^[\d: .+-]{19,40}\|[0-9a-f-]{36}$/).optional().parse(c.req.query("before")))));
+  app.get("/api/conversations/:id", owner, async (c) => c.json(await conversations.get(z.uuid().parse(c.req.param("id")))));
+  app.delete("/api/conversations/:id", owner, async (c) => {
+    await conversations.remove(z.uuid().parse(c.req.param("id")), (await actor(c)).label);
+    return c.json({ ok: true });
+  });
+
   // ---- Chat ----
   app.get("/api/chat", async (c) => {
     const visitor = c.get("visitor");
@@ -363,7 +380,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   });
 
   app.all("/api/*", () => { throw new Problem(404, "not_found"); });
-  return { app, auth, store, knowledge };
+  return { app, auth, store, knowledge, conversations };
 }
 
 const failure = (e: unknown) => {

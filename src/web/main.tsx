@@ -4,6 +4,7 @@ import { LOCALES, type Status } from "../shared/schema.js";
 import { api, ApiError } from "./api.js";
 import { Chat } from "./chat.js";
 import { LocaleContext, messages, translate, useLocale, useT, type Locale } from "./i18n.js";
+import { ConversationsPanel } from "./conversations.js";
 import { KnowledgePanel, SharingPanel } from "./knowledge.js";
 import { AssistantPanel, AuditPanel, LimitsPanel, ModelsPanel, ReposPanel } from "./panels.js";
 import { SignInButton, Unlock, Wizard } from "./setup.js";
@@ -39,7 +40,7 @@ function App() {
 
   const [hash, setHash] = useState(location.hash);
   useEffect(() => { const on = () => { setHash(location.hash); scrollTo(0, 0); }; addEventListener("hashchange", on); return () => removeEventListener("hashchange", on); }, []);
-  const tab: Tab = query.has("installed") && !hash ? "repos" : TABS.find((x) => `#${x}` === hash) ?? "knowledge";
+  const tab: Tab = query.has("installed") && !hash ? "repos" : TABS.find((x) => `#${x}` === hash.split("/")[0]) ?? "knowledge";
   const owner = status?.session === "owner" && status.onboardingDone;
   // The owner sees the chat exactly as a visitor does.
   const dashboard = owner && !(hash === "#ask" && status.visitor.chat);
@@ -57,7 +58,7 @@ function App() {
         {error && <div className="dismiss"><Notice code={error} /><button type="button" className="quiet" aria-label="×" onClick={() => setError(null)}>×</button></div>}
         {failure ? <><Notice code={failure} /><button type="button" onClick={() => void refresh()}>{translate(locale, "retry")}</button></>
           : !status ? <p role="status">{translate(locale, "loading")}</p>
-          : dashboard ? <Dashboard tab={tab} status={status} refresh={refresh} />
+          : dashboard ? <Dashboard tab={tab} status={status} refresh={refresh} conversation={hash.startsWith("#conversations/") ? hash.slice(15) : null} />
           : owner ? <><p className="crumb"><a href="#knowledge">{translate(locale, "nav.back")}</a></p><Public status={status} refresh={refresh} /></>
           : status.session !== "none" ? <Wizard key={status.session} status={status} refresh={refresh} />
           : status.claimed ? <Public status={status} refresh={refresh} />
@@ -92,22 +93,23 @@ function Public({ status, refresh }: { status: Status; refresh(): Promise<void> 
 }
 
 const SETTINGS = ["assistant", "models", "limits", "repos"] as const;
-const TABS = ["knowledge", "sharing", "audit", "settings", ...SETTINGS] as const;
+const TABS = ["conversations", "knowledge", "sharing", "audit", "settings", ...SETTINGS] as const;
 type Tab = (typeof TABS)[number];
 const isSetting = (tab: Tab) => (SETTINGS as readonly Tab[]).includes(tab);
 
 function Nav({ tab }: { tab: Tab }) {
   const t = useT();
   const at = isSetting(tab) ? "settings" : tab;
-  return <nav aria-label={t("nav.label")}>{(["knowledge", "sharing", "audit", "settings"] as const).map((x) => <a key={x} href={`#${x}`} aria-current={x === at ? "page" : undefined}>{t(`nav.${x}`)}</a>)}</nav>;
+  return <nav aria-label={t("nav.label")}>{(["conversations", "knowledge", "sharing", "audit", "settings"] as const).map((x) => <a key={x} href={`#${x}`} aria-current={x === at ? "page" : undefined}>{t(`nav.${x}`)}</a>)}</nav>;
 }
 
-function Dashboard({ tab, status, refresh }: { tab: Tab; status: Status; refresh(): Promise<void> }) {
+function Dashboard({ tab, status, refresh, conversation }: { tab: Tab; status: Status; refresh(): Promise<void>; conversation: string | null }) {
   const t = useT();
   return (
     <div className="dash">
       {isSetting(tab) && <p className="crumb"><a href="#settings">{t("nav.settings")}</a></p>}
-      <h1>{t(`nav.${tab}`)}</h1>
+      <h1>{tab === "conversations" ? t("conversations.title") : t(`nav.${tab}`)}</h1>
+      {tab === "conversations" && <ConversationsPanel status={status} id={conversation} />}
       {tab === "knowledge" && <KnowledgePanel status={status} />}
       {tab === "sharing" && <SharingPanel status={status} onSaved={() => void refresh()} />}
       {tab === "audit" && <AuditPanel />}

@@ -1,5 +1,5 @@
 import { Renderer, createLibrary, createParser, defineComponent, useRenderNode } from "@openuidev/react-lang";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, Fragment, useContext, type ReactNode } from "react";
 import "../shared/schema.js";
 import { ID, MAX_QUESTIONS, makeLibrary, readable } from "../shared/answer.js";
 import { useT } from "./i18n.js";
@@ -13,7 +13,7 @@ const Columns = createContext<string[]>([]);
 
 function Children({ of }: { of: unknown }) {
   const render = useRenderNode();
-  return <>{list(of).map((n, i) => <span key={i} className="contents">{render(n)}</span>)}</>;
+  return <>{list(of).map((n, i) => <Fragment key={i}>{render(n)}</Fragment>)}</>;
 }
 const Section = ({ title, children }: { title: unknown; children: ReactNode }) => <section className="block"><h3>{text(title)}</h3>{children}</section>;
 
