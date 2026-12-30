@@ -14,7 +14,7 @@ Build a self-hosted AI agent that represents you, backs its claims with evidence
 <p align="center"><b>English</b> · <a href="README.tr.md">Türkçe</a></p>
 
 > [!NOTE]
-> **Early days.** The foundation works today: setup, owner sign-in, models, limits and repository permissions. Chat, the knowledge graph and MCP come next. See the [roadmap](#roadmap).
+> **Early days.** Today you can set it up, teach it about yourself and let AI assistants ask about you over MCP. The chat for human visitors comes next. See the [roadmap](#roadmap).
 
 ## Why
 
@@ -67,18 +67,40 @@ Give me the setup code when it starts. Never ask me to paste an API key into thi
 
 Everything can be changed later in the dashboard.
 
+## Teach it about yourself
+
+<img src="docs/images/knowledge.png" alt="Dashboard listing facts found in a CV and repositories, each with its source quote, waiting for approval" width="620">
+
+1. **Add sources.** A CV or LinkedIn PDF, your own notes, and the repositories you have made visible.
+2. **Review the facts.** Each one shows the quote it came from. Quotes and names that are not in the source are thrown away before you see them. Whether the quote really supports the fact is for you to judge.
+3. **Choose who sees them.** Everyone, signed-in visitors, invited people or nobody.
+
+Hide a repository later and everything that rests only on it disappears with it. A fact that another source also backs stays, so hide the fact itself to withdraw it.
+
+## Let AI assistants ask about you
+
+Turn on MCP under **Sharing**, then anyone can connect:
+
+```bash
+claude mcp add --transport http cirak https://your.domain/mcp
+```
+
+It is read-only, shows only what everyone may see, and runs no model, so it costs you nothing. Every answer says whether a claim has a public source, a private one, or is your own word.
+
 ## What works today
 
 - **Any model.** Anthropic, OpenAI, Gemini, OpenRouter, Ollama or any OpenAI-compatible server. Keys are encrypted and never shown again.
 - **Your account, your instance.** GitHub or Google sign-in, tied to your permanent account id.
 - **Repository permissions.** Read-only access to the repositories you pick, with a visibility for each: hidden, everyone, signed-in visitors or invited only.
+- **Knowledge with evidence.** Facts from your documents and repositories, approved by you.
+- **Public MCP server.** Five read-only tools for any MCP client, old or new.
 - **Activity log.** Who signed in and what changed.
 - **English and Turkish.** [Adding a language](CONTRIBUTING.md#add-a-language) is one file.
 
 ## Roadmap
 
 - [x] **Foundation:** setup wizard, sign-in, models, limits, repository permissions
-- [ ] **Knowledge:** import from CV, LinkedIn and GitHub into an evidence-backed graph you approve, and a public MCP server
+- [x] **Knowledge:** import from CV, LinkedIn and GitHub into an evidence-backed graph you approve, and a public MCP server
 - [ ] **Assistant:** chat with generative UI, tiered access, limits in force, conversation summaries, notifications
 - [ ] **Agent to agent:** other people's agents can talk to yours, and sensitive questions wait for your approval
 - [ ] **Reach:** job-fit check, an embeddable widget, a showcase of agents built with OpenWhoami
@@ -94,6 +116,7 @@ The reasoning behind these choices is in [ADR 0001](docs/adr/0001-architecture.m
 | `DATABASE_URL` | built-in database | A Postgres address. |
 | `OPENWHOAMI_SECRET` | created in `DATA_DIR` | Encrypts stored keys. Back it up. |
 | `DATA_DIR` | `./data` | Built-in database and generated secret. |
+| `TRUSTED_PROXIES` | `0` | How many reverse proxies stand in front. Needed to limit MCP callers one by one. Set it only when this server can be reached through the proxy alone, because callers can forge the address otherwise. |
 
 ## Support the project
 

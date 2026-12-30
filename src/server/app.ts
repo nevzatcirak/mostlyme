@@ -1,10 +1,12 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { cors } from "hono/cors";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { secureHeaders } from "hono/secure-headers";
+import { extractText } from "unpdf";
 import { z } from "zod";
 import {
-  Assistant, Limits, LOGIN_PROVIDERS, Models, Onboarding, PROVIDER_IDS, Rules, VISIBILITIES,
+  Assistant, Limits, LOGIN_PROVIDERS, Models, Onboarding, MAX_DOCUMENT_BYTES, PROVIDER_IDS, Rules, Sharing, VISIBILITIES,
   type LoginProvider, type SettingKey, type Settings, type Status,
 } from "../shared/schema.js";
 import { Auth, type Identity, type SessionKind } from "./auth.js";
@@ -13,6 +15,9 @@ import type { Db } from "./db.js";
 import type { Env } from "./env.js";
 import { GitHub } from "./github.js";
 import { Google } from "./google.js";
+import { Knowledge } from "./knowledge.js";
+import { Llm } from "./llm.js";
+import { mcpHandler } from "./mcp.js";
 import { Problem } from "./problem.js";
 import { Providers } from "./providers.js";
 import { Store, type Actor } from "./store.js";
@@ -20,12 +25,13 @@ import { Store, type Actor } from "./store.js";
 type Vars = { Variables: { session: SessionKind | null } };
 type Ctx = Context<Vars>;
 
-export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: typeof fetch = fetch) {
+export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: typeof fetch = fetch, clientIp: (c: Context) => string = () => "local") {
   const store = new Store(db, new Vault(env.secret));
   const auth = new Auth(db);
   const github = new GitHub(store, env.publicUrl, http);
   const google = new Google(store, env.publicUrl, http);
   const providers = new Providers(store, http);
+  const knowledge = new Knowledge(store, github, new Llm(store, providers, http));
   const secure = env.publicUrl.startsWith("https:");
   const names = secure ? { session: "__Host-owm", state: "__Host-owm_state" } : { session: "owm", state: "owm_state" };
   const cookie = { httpOnly: true, secure, sameSite: "Lax", path: "/" } as const;
@@ -39,7 +45,9 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
     xFrameOptions: "DENY", referrerPolicy: "no-referrer",
     strictTransportSecurity: secure ? "max-age=31536000" : false,
   }));
-  app.use("/api/*", bodyLimit({ maxSize: 64 * 1024 }));
+  const small = bodyLimit({ maxSize: 64 * 1024 });
+  const document = bodyLimit({ maxSize: MAX_DOCUMENT_BYTES + 64 * 1024, onError: () => { throw new Problem(413, "document_too_large"); } });
+  app.use("/api/*", (c, next) => (c.req.path === "/api/knowledge/documents" ? document : small)(c, next));
   app.use("/api/*", async (c, next) => {
     c.header("cache-control", "no-store");
     // Changes are only accepted from this instance's own pages.
@@ -194,6 +202,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   setting("rules", Rules);
   setting("models", Models);
   setting("limits", Limits);
+  setting("sharing", Sharing);
   setting("onboarding", Onboarding);
 
   const providerId = (c: Ctx) => z.enum(PROVIDER_IDS).parse(c.req.param("id"));
@@ -228,11 +237,59 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
     return c.json(await github.list());
   });
 
+  // ---- Knowledge ----
+  app.get("/api/knowledge", owner, async (c) => c.json(await knowledge.overview()));
+  app.post("/api/knowledge/documents", owner, async (c) => {
+    const { file, text, title } = await c.req.parseBody();
+    if (file instanceof File) await knowledge.addDocument(file.name.slice(0, 200) || "Document", await readFile(file), (await actor(c)).label);
+    else await knowledge.addDocument(z.string().trim().min(1).max(200).parse(title), z.string().parse(text), (await actor(c)).label);
+    return c.json({ ok: true }, 202);
+  });
+  app.post("/api/knowledge/repos", owner, async (c) => {
+    await knowledge.addRepos((await actor(c)).label);
+    return c.json({ ok: true }, 202);
+  });
+  app.delete("/api/knowledge/sources/:id", owner, async (c) => {
+    await knowledge.removeSource(rowId(c), (await actor(c)).label);
+    return c.json({ ok: true });
+  });
+  app.post("/api/knowledge/review", owner, async (c) => {
+    const { ids, ...input } = await read(c, z.discriminatedUnion("decision", [
+      z.strictObject({ decision: z.literal("approve"), ids: factIds, visibility: z.enum(VISIBILITIES) }),
+      z.strictObject({ decision: z.literal("reject"), ids: factIds }),
+    ]));
+    await knowledge.review(ids, input.decision === "approve" ? { approve: input.visibility } : "reject", (await actor(c)).label);
+    return c.json({ ok: true });
+  });
+  app.put("/api/knowledge/entities/:id", owner, async (c) => {
+    const input = await read(c, z.strictObject({ name: z.string().trim().min(1).max(200).optional(), visibility: z.enum(VISIBILITIES).optional() }));
+    await knowledge.updateEntity(rowId(c), input, (await actor(c)).label);
+    return c.json({ ok: true });
+  });
+  app.put("/api/knowledge/types", owner, async (c) => {
+    const { approved, ...type } = await read(c, z.strictObject({ kind: z.enum(["entity", "relation"]), name: z.string().max(40), approved: z.boolean() }));
+    await knowledge.decideType(type, approved, (await actor(c)).label);
+    return c.json({ ok: true });
+  });
+
   app.get("/api/audit", owner, async (c) =>
     c.json(await store.auditLog(z.string().regex(/^\d{1,18}$/).optional().parse(c.req.query("before")))));
 
+  // ---- Public MCP server: no sign-in, no cookies, only what everyone may see ----
+  const mcp = mcpHandler(store, VERSION);
+  const mcpCalls = new RateLimit(60, 60_000);
+  app.use("/mcp", cors({ origin: "*", exposeHeaders: ["retry-after"] }), small);
+  app.all("/mcp", async (c) => {
+    if (!(await store.get("sharing")).mcp) throw new Problem(404, "not_found");
+    if (!mcpCalls.take(clientIp(c))) {
+      c.header("retry-after", "60");
+      throw new Problem(429, "too_many_requests");
+    }
+    return mcp.fetch(c.req.raw);
+  });
+
   app.all("/api/*", () => { throw new Problem(404, "not_found"); });
-  return { app, auth, store };
+  return { app, auth, store, knowledge };
 }
 
 const failure = (e: unknown) => {
@@ -240,3 +297,32 @@ const failure = (e: unknown) => {
   console.error(e);
   return "internal";
 };
+
+const VERSION = "0.2.0";
+const factIds = z.array(z.string().regex(/^\d{1,18}$/)).min(1).max(1000);
+
+async function readFile(file: File) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (new TextDecoder("latin1").decode(bytes.subarray(0, 5)) === "%PDF-") {
+    try { return (await extractText(bytes, { mergePages: true })).text; } catch { throw new Problem(400, "document_unreadable"); }
+  }
+  // Plain text, Markdown and CSV. Anything else is not valid UTF-8 or carries NUL bytes.
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    if (!text.includes("\0")) return text;
+  } catch { /* reported below */ }
+  throw new Problem(400, "document_unreadable");
+}
+
+/** At most `max` calls per caller in each window. */
+class RateLimit {
+  private counts = new Map<string, number>();
+  private resetAt = 0;
+  constructor(private max: number, private ms: number) {}
+  take(caller: string, now = Date.now()) {
+    if (now >= this.resetAt) { this.counts.clear(); this.resetAt = now + this.ms; }
+    const count = (this.counts.get(caller) ?? 0) + 1;
+    this.counts.set(caller, count);
+    return count <= this.max;
+  }
+}

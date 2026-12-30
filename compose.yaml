@@ -8,6 +8,7 @@ services:
       DATABASE_URL: postgres://openwhoami@db:5432/openwhoami
       # Kept out of the address, where characters such as # would need escaping.
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-0}
       OPENWHOAMI_SECRET: ${OPENWHOAMI_SECRET:-}
     volumes: ["app:/data"]
     depends_on:

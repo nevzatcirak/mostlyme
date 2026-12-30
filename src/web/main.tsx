@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { LOCALES, type Status } from "../shared/schema.js";
 import { api, ApiError } from "./api.js";
 import { LocaleContext, messages, translate, useT, type Locale } from "./i18n.js";
+import { KnowledgePanel, SharingPanel } from "./knowledge.js";
 import nev from "./nev.svg";
 import { AssistantPanel, AuditPanel, LimitsPanel, ModelsPanel, ReposPanel } from "./panels.js";
 import { SignInButton, Unlock, Wizard } from "./setup.js";
@@ -70,11 +71,11 @@ function Public({ status }: { status: Status }) {
   );
 }
 
-const TABS = ["assistant", "models", "limits", "repos", "audit"] as const;
+const TABS = ["knowledge", "sharing", "repos", "assistant", "models", "limits", "audit"] as const;
 type Tab = (typeof TABS)[number];
 function Dashboard({ status, refresh }: { status: Status; refresh(): Promise<void> }) {
   const t = useT();
-  const read = (): Tab => (query.has("installed") && !location.hash ? "repos" : TABS.find((x) => `#${x}` === location.hash) ?? "assistant");
+  const read = (): Tab => (query.has("installed") && !location.hash ? "repos" : TABS.find((x) => `#${x}` === location.hash) ?? "knowledge");
   const [tab, setTab] = useState<Tab>(read);
   useEffect(() => { const on = () => setTab(read()); addEventListener("hashchange", on); return () => removeEventListener("hashchange", on); }, []);
   return (
@@ -82,6 +83,8 @@ function Dashboard({ status, refresh }: { status: Status; refresh(): Promise<voi
       <nav aria-label={t("nav.label")}>{TABS.map((x) => <a key={x} href={`#${x}`} aria-current={x === tab ? "page" : undefined}>{t(`nav.${x}`)}</a>)}</nav>
       <section>
         <h1>{t(`nav.${tab}`)}</h1>
+        {tab === "knowledge" && <KnowledgePanel status={status} />}
+        {tab === "sharing" && <SharingPanel status={status} />}
         {tab === "assistant" && <AssistantPanel onSaved={() => void refresh()} />}
         {tab === "models" && <><p>{t("models.text")}</p><ModelsPanel /></>}
         {tab === "limits" && <LimitsPanel />}

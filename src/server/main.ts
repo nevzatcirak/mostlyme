@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
+import { isIP } from "node:net";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
+import { getConnInfo } from "@hono/node-server/conninfo";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createApp } from "./app.js";
 import { openDb } from "./db.js";
@@ -10,7 +12,13 @@ import { loadEnv } from "./env.js";
 if (existsSync(".env")) process.loadEnvFile(".env");
 const env = loadEnv();
 const db = await openDb(env.databaseUrl, env.dataDir);
-const { app, auth } = createApp(env, db);
+const { app, auth, knowledge } = createApp(env, db, fetch, (c) => {
+  // Each trusted proxy appends the address it saw, so count back from the end. The rest can be forged.
+  const forwarded = c.req.header("x-forwarded-for")?.split(",").map((s) => s.trim()) ?? [];
+  const seen = env.trustedProxies ? forwarded.at(-env.trustedProxies) : undefined;
+  return (seen && isIP(seen) ? seen : undefined) || getConnInfo(c).remote.address || "unknown";
+});
+await knowledge.recover();
 
 const web = fileURLToPath(new URL("../web", import.meta.url));
 const index = join(web, "index.html");

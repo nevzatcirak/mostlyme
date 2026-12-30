@@ -57,9 +57,17 @@ export const Limits = z.strictObject({
 });
 export type Limits = z.infer<typeof Limits>;
 
+/** What the outside world gets. Everything is off until the owner turns it on. */
+export const Sharing = z.strictObject({
+  mcp: z.boolean(),
+  contact: z.string().trim().max(200),
+  contactVisibility: z.enum(["hidden", "public", "known", "invited"]),
+});
+export type Sharing = z.infer<typeof Sharing>;
+
 export const Onboarding = z.strictObject({ done: z.boolean() });
 
-export const settingSchemas = { assistant: Assistant, rules: Rules, models: Models, limits: Limits, onboarding: Onboarding };
+export const settingSchemas = { assistant: Assistant, rules: Rules, models: Models, limits: Limits, sharing: Sharing, onboarding: Onboarding };
 export type SettingKey = keyof typeof settingSchemas;
 export type Settings = { [K in SettingKey]: z.infer<(typeof settingSchemas)[K]> };
 
@@ -68,6 +76,7 @@ export const defaultSettings: Settings = {
   rules: { allowedTopics: [], blockedTopics: [], instructions: "" },
   models: { main: null, fast: null, fallback: null },
   limits: { dailyTokens: 200_000, dailyMessagesPerVisitor: 30, modelCallsPerTurn: 6 },
+  sharing: { mcp: false, contact: "", contactVisibility: "hidden" },
   onboarding: { done: false },
 };
 
@@ -93,3 +102,28 @@ export type Status = {
   githubApp: { slug: string } | null;
   onboardingDone: boolean;
 };
+
+// ---- Knowledge ----
+
+export const CORE_ENTITY_TYPES = ["person", "organization", "project", "skill", "publication", "certification", "language"] as const;
+export const CORE_RELATIONS = [
+  "headline", "description", "located_in", "link", "works_at", "studied_at", "member_of", "holds",
+  "knows", "speaks", "built", "contributed_to", "wrote", "uses",
+] as const;
+export type FactStatus = "proposed" | "approved" | "rejected";
+export type KnowledgeSource = {
+  id: string; kind: "document" | "repo"; title: string; url: string | null;
+  status: "reading" | "ready" | "failed"; error: string | null; found: number; dropped: number;
+};
+export type KnowledgeEntity = { id: string; type: string; name: string; owner: boolean; status: FactStatus; visibility: Visibility };
+export type KnowledgeFact = {
+  id: string; subject: string; relation: string; object: string | null; value: string | null;
+  started: string | null; ended: string | null; confidence: number; status: FactStatus;
+  visibility: Visibility;
+  /** Who really sees it, once the repositories and entries it depends on are taken into account. */
+  effective: Visibility;
+  evidence: { title: string; url: string | null; quote: string }[];
+};
+export type OntologyProposal = { kind: "entity" | "relation"; name: string };
+export type Knowledge = { sources: KnowledgeSource[]; proposals: OntologyProposal[]; entities: KnowledgeEntity[]; facts: KnowledgeFact[] };
+export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;

@@ -42,11 +42,11 @@ Token counts are comparable across providers and need no price table that goes o
 
 | Area | Direction |
 |---|---|
-| Knowledge | Import from CV, LinkedIn and GitHub into a graph with a fixed core ontology. The model may propose facts and new types; nothing is published without approval. Every fact keeps its source, date, confidence and visibility. |
+| Knowledge | Done, see [ADR 0002](0002-knowledge.md). Import from CV, LinkedIn and GitHub into a graph with a fixed core ontology. The model may propose facts and new types; nothing is published without approval. Every fact keeps its source, date, confidence and visibility. |
 | Speed | Precomputed cards for common questions. The graph is used for relations and evidence, because walking it on every question would be slower. |
 | Agent | LangGraph.js loop with call limits, and answers rendered with OpenUI. |
 | Access | One policy layer for chat, MCP and A2A, with the tiers `public`, `known` and `invited`. |
-| MCP | Public, read-only and without a model inside, so callers pay for their own reasoning. |
+| MCP | Done, see [ADR 0002](0002-knowledge.md). Public, read-only and without a model inside, so callers pay for their own reasoning. |
 | A2A | Signed agent card. Sensitive requests wait for the owner's approval. |
 | Records | Activity log, conversation summaries, adjustable retention and a notice to visitors. |
 

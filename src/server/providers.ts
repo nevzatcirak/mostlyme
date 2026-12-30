@@ -37,6 +37,31 @@ export class Providers {
 
   /** Lists the models the saved connection can use. Costs no tokens. */
   async models(id: ProviderId): Promise<string[]> {
+    const { baseUrl, headers } = await this.connection(id);
+    const query = id === "anthropic" ? "?limit=1000" : id === "google" ? "?pageSize=1000" : "";
+    let res: Response;
+    try {
+      res = await this.http(`${baseUrl}/models${query}`, { headers, redirect: "error", signal: AbortSignal.timeout(15_000) });
+    } catch {
+      throw new Problem(502, "provider_unreachable");
+    }
+    // Gemini answers 400 to a bad key.
+    if (id === "google" && res.status === 400) throw new Problem(400, "provider_key_rejected");
+    this.check(id, res);
+    const body: any = await res.json().catch(() => null);
+    const names = id === "google"
+      ? body?.models?.filter((m: any) => m.supportedGenerationMethods?.includes("generateContent")).map((m: any) => String(m.name).replace(/^models\//, ""))
+      : body?.data?.map((m: any) => String(m.id));
+    if (!Array.isArray(names)) throw new Problem(502, "provider_failed", `${id} sent an unexpected model list`);
+    return names.sort();
+  }
+
+  check(id: ProviderId, res: Response) {
+    if (res.status === 401 || res.status === 403) throw new Problem(400, "provider_key_rejected");
+    if (!res.ok) throw new Problem(502, "provider_failed", `${id} answered ${res.status}`);
+  }
+
+  async connection(id: ProviderId) {
     // One statement, so the address and the key belong to the same saved connection.
     const [row] = await this.store.db.query(
       "SELECT (SELECT base_url FROM providers WHERE id = $1) AS base_url, (SELECT sealed FROM secrets WHERE name = $2) AS sealed",
@@ -49,23 +74,7 @@ export class Providers {
       id === "anthropic" ? { "x-api-key": key!, "anthropic-version": "2023-06-01" }
       : id === "google" ? { "x-goog-api-key": key! }
       : key ? { authorization: `Bearer ${key}` } : {};
-    const query = id === "anthropic" ? "?limit=1000" : id === "google" ? "?pageSize=1000" : "";
-    let res: Response;
-    try {
-      res = await this.http(`${baseUrl}/models${query}`, { headers, redirect: "error", signal: AbortSignal.timeout(15_000) });
-    } catch {
-      throw new Problem(502, "provider_unreachable");
-    }
-    if (res.status === 401 || res.status === 403) throw new Problem(400, "provider_key_rejected");
-    // Gemini answers 400 to a bad key.
-    if (id === "google" && res.status === 400) throw new Problem(400, "provider_key_rejected");
-    if (!res.ok) throw new Problem(502, "provider_failed", `${id} answered ${res.status}`);
-    const body: any = await res.json().catch(() => null);
-    const names = id === "google"
-      ? body?.models?.filter((m: any) => m.supportedGenerationMethods?.includes("generateContent")).map((m: any) => String(m.name).replace(/^models\//, ""))
-      : body?.data?.map((m: any) => String(m.id));
-    if (!Array.isArray(names)) throw new Problem(502, "provider_failed", `${id} sent an unexpected model list`);
-    return names.sort();
+    return { baseUrl: baseUrl as string, headers };
   }
 }
 

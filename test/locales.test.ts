@@ -13,7 +13,7 @@ test.each(LOCALES)("%s has every message, with the same placeholders", (locale) 
 
 test("every error code the server sends has a message", () => {
   const en = load("en");
-  const source = ["app", "github", "google", "providers"].map((f) => readFileSync(`src/server/${f}.ts`, "utf8")).join("\n");
+  const source = ["app", "extract", "github", "google", "knowledge", "llm", "providers"].map((f) => readFileSync(`src/server/${f}.ts`, "utf8")).join("\n");
   const codes = [...source.matchAll(/new Problem\(\d+, "(\w+)"|back\(c, "(\w+)"\)/g)].map((m) => m[1] ?? m[2]);
   expect(codes.length).toBeGreaterThan(10);
   for (const code of new Set(codes)) expect(en, code).toHaveProperty([`error.${code}`]);

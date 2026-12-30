@@ -80,3 +80,15 @@ nav a[aria-current] { background: var(--panel); color: var(--action); font-weigh
   nav { flex-direction: row; flex-wrap: wrap; }
   .steps li:not([aria-current]) { font-size: 0; }
 }
+h2 { font-size: 20px; margin: 32px 0 12px; }
+.card h2 { margin-top: 0; }
+.tight { margin: 0; gap: 4px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.tabs button[aria-pressed=true] { background: var(--panel); border-color: var(--action); color: var(--action); }
+.bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.bar .check { margin: 0 auto 0 0; }
+.bar select { width: auto; }
+.facts .check { margin: 0; flex: 1; overflow-wrap: anywhere; }
+.facts small { margin-top: 4px; }
+input[type=file] { padding: 8px; }
+main details { margin-top: 16px; }

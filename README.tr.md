@@ -8,7 +8,7 @@ Seni temsil eden, söylediklerini kanıta dayandıran ve kime ne anlatacağını
 <p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
 
 > [!NOTE]
-> **Proje yolun başında.** Bugün çalışan kısım temel: kurulum, sahip girişi, modeller, limitler ve repo izinleri. Sırada sohbet, bilgi grafiği ve MCP var. Ayrıntılar [yol haritasında](#yol-haritası).
+> **Proje yolun başında.** Bugün kurabilir, kendini anlatabilir ve yapay zekâ asistanlarının MCP ile seni sormasına izin verebilirsin. Sırada insan ziyaretçiler için sohbet var. Ayrıntılar [yol haritasında](#yol-haritası).
 
 ## Hızlı başlangıç
 
@@ -43,18 +43,38 @@ Sunucuda `.env` dosyasına `PUBLIC_URL=https://alan.adin` ekle ve 3000 portunun 
 
 Hepsini sonradan yönetim panelinden değiştirebilirsin.
 
+## Kendini anlat
+
+1. **Kaynak ekle.** CV veya LinkedIn PDF'i, kendi notların ve görünür yaptığın repolar.
+2. **Bilgileri incele.** Her bilginin yanında alındığı cümle yazar. Kaynakta geçmeyen alıntılar ve isimler sana gelmeden elenir. Alıntının bilgiyi gerçekten destekleyip desteklemediğine sen karar verirsin.
+3. **Kimin göreceğini seç.** Herkes, giriş yapanlar, davetliler veya hiç kimse.
+
+Bir repoyu sonradan gizlersen yalnızca ona dayanan her şey de kaybolur. Başka bir kaynağın da desteklediği bilgi kalır; onu kaldırmak için bilginin kendisini gizle.
+
+## Yapay zekâ asistanları seni sorabilsin
+
+**Paylaşım** bölümünden MCP'yi aç, sonra isteyen bağlansın:
+
+```bash
+claude mcp add --transport http cirak https://alan.adin/mcp
+```
+
+Salt okunurdur, yalnızca herkese açık bilgileri gösterir ve model çalıştırmadığı için sana maliyeti olmaz. Her cevap, bilginin açık bir kaynağa mı, gizli bir kaynağa mı yoksa senin beyanına mı dayandığını söyler.
+
 ## Bugün neler çalışıyor
 
 - **İstediğin model:** Anthropic, OpenAI, Gemini, OpenRouter, Ollama veya OpenAI uyumlu herhangi bir sunucu. Anahtarlar şifrelenir ve bir daha gösterilmez.
 - **Sahiplik:** GitHub veya Google girişi, hesabının değişmeyen kimliğine bağlanır.
 - **Repo izinleri:** Yalnızca seçtiğin repolara salt okunur erişim. Her repo için gizli, herkes, giriş yapanlar veya yalnızca davetliler seçilir.
+- **Kanıtlı bilgi:** Belgelerinden ve repolarından çıkan, senin onayladığın bilgiler.
+- **Herkese açık MCP sunucusu:** Eski ve yeni tüm MCP istemcileri için beş salt okunur araç.
 - **Hareketler:** Kimin giriş yaptığı ve neyin değiştiği kaydedilir.
 - **İngilizce ve Türkçe:** [Yeni dil eklemek](CONTRIBUTING.md#add-a-language) tek dosyalık iş.
 
 ## Yol haritası
 
 - [x] **Temel:** kurulum sihirbazı, giriş, modeller, limitler, repo izinleri
-- [ ] **Bilgi:** CV, LinkedIn ve GitHub'dan senin onayladığın, kanıtlı bir bilgi grafiği ve herkese açık MCP sunucusu
+- [x] **Bilgi:** CV, LinkedIn ve GitHub'dan senin onayladığın, kanıtlı bir bilgi grafiği ve herkese açık MCP sunucusu
 - [ ] **Asistan:** üretken arayüzlü sohbet, kademeli erişim, limitlerin uygulanması, konuşma özetleri, bildirimler
 - [ ] **Ajanlar arası görüşme:** başkalarının ajanları seninkiyle konuşur, hassas sorular onayını bekler
 - [ ] **Yayılma:** ilan uyumu, siteye gömülebilen sohbet, OpenWhoami ile yapılan ajanların vitrini

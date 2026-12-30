@@ -128,6 +128,29 @@ export class GitHub {
     }
   }
 
+  /** Reads one repository the owner has made visible. Hidden ones are never read. */
+  async read(id: string) {
+    const [repo] = await this.store.db.query(
+      `SELECT r.full_name, r.installation_id::text, i.account_id = a.account_id AS mine
+       FROM repos r JOIN installations i ON i.id = r.installation_id AND i.trusted CROSS JOIN github_app a
+       WHERE r.id = $1 AND r.visibility <> 'hidden'`, [id]);
+    if (!repo) throw new Problem(409, "repo_hidden");
+    const { clientId } = await this.needApp();
+    const asApp = { authorization: `Bearer ${signAppJwt(clientId, (await this.store.secret("github.private_key"))!)}` };
+    const { token } = await this.json(`${API}/app/installations/${repo.installation_id}/access_tokens`, { method: "POST", headers: asApp });
+    const headers = { authorization: `Bearer ${token}` };
+    const base = `${API}/repos/${repo.full_name.split("/").map(encodeURIComponent).join("/")}`;
+    const [info, languages, readme] = await Promise.all([
+      this.json(base, { headers }), this.json(`${base}/languages`, { headers }),
+      this.request(`${base}/readme`, { headers: { ...headers, accept: "application/vnd.github.raw+json" } }, true),
+    ]);
+    return {
+      name: String(info.name), url: String(info.html_url), description: info.description ? String(info.description) : null,
+      topics: ((info.topics ?? []) as unknown[]).map(String), languages: Object.keys(languages), fork: !!info.fork, mine: !!repo.mine,
+      readme: readme.ok ? await readme.text() : "",
+    };
+  }
+
   async list(): Promise<{ installations: Installation[]; repos: Repo[] }> {
     const installations = await this.store.db.query<Installation>(
       `SELECT i.id::text, i.account_login AS account, i.trusted, coalesce(i.account_id = a.account_id, false) AS owner
@@ -153,7 +176,7 @@ export class GitHub {
 
   // --- HTTP ---
 
-  private async request(url: string, init: RequestInit = {}) {
+  private async request(url: string, init: RequestInit = {}, missingOk = false) {
     let res: Response;
     try {
       res = await this.http(url, {
@@ -163,7 +186,7 @@ export class GitHub {
     } catch {
       throw new Problem(502, "github_failed");
     }
-    if (!res.ok) throw new Problem(502, "github_failed", `GitHub answered ${res.status}`);
+    if (!res.ok && !(missingOk && res.status === 404)) throw new Problem(502, "github_failed", `GitHub answered ${res.status}`);
     return res;
   }
   private async json(url: string, init?: RequestInit): Promise<any> {

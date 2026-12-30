@@ -1,0 +1,88 @@
+import { generateKeyPairSync } from "node:crypto";
+import { beforeEach } from "vitest";
+import { createApp } from "../src/server/app.js";
+import { openDb, type Db } from "../src/server/db.js";
+
+export const URL_ = "https://me.example";
+const pem = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" });
+export const GOOGLE_CLIENT = "123-abc.apps.googleusercontent.com";
+
+type World = {
+  db: Db; api: ReturnType<typeof createApp>; calls: { url: string; init: RequestInit }[];
+  gh: { user: { id: number; login: string }; installations: any[]; repos: any[] };
+  claims: Record<string, unknown>;
+  during: (url: string) => unknown;
+  /** What the model answers, given the prompt. */
+  answer: (prompt: string) => unknown;
+  /** Repository details by full name. */
+  details: Record<string, { info?: object; languages?: object; readme?: string }>;
+};
+export const w = {} as World;
+
+const http: typeof fetch = async (input, init = {}) => {
+  const url = String(input);
+  w.calls.push({ url, init });
+  await w.during(url);
+  const json = (v: unknown, status = 200) => Response.json(v, { status });
+  if (url.includes("/conversions")) return json({ client_id: "Iv1", client_secret: "gh-secret", pem, slug: "cirak-x", owner: { id: 7 } });
+  if (url.endsWith("/login/oauth/access_token")) return json({ access_token: "ghu_x" });
+  if (url === "https://api.github.com/user") return json(w.gh.user);
+  if (url.includes("/access_tokens")) return json({ token: "ghs_x" });
+  if (url.includes("/app/installations?")) return json(w.gh.installations);
+  if (url.includes("/installation/repositories?")) return json({ repositories: w.gh.repos });
+  if (url === "https://oauth2.googleapis.com/token") return json({ id_token: `h.${Buffer.from(JSON.stringify(w.claims)).toString("base64url")}.s` });
+  if (url.endsWith("/models?limit=1000")) return json({ data: [{ id: "m2" }, { id: "m1" }] });
+  if (url.endsWith("/v1/messages")) {
+    const answer = w.answer(JSON.parse(init.body as string).messages[0].content);
+    return json({ content: [{ type: "text", text: typeof answer === "string" ? answer : JSON.stringify(answer) }], usage: { input_tokens: 700, output_tokens: 300 } });
+  }
+  const repo = /^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)(\/\w+)?$/.exec(url);
+  if (repo) {
+    const found = w.details[repo[1]!] ?? {};
+    if (repo[2] === "/languages") return json(found.languages ?? {});
+    if (repo[2] === "/readme") return found.readme === undefined ? json({}, 404) : new Response(found.readme);
+    return json({ name: repo[1]!.split("/")[1], html_url: `https://github.com/${repo[1]}`, ...found.info });
+  }
+  return json({}, 401);
+};
+
+export class Browser {
+  jar = new Map<string, string>();
+  async go(path: string, init: { method?: string; body?: unknown; origin?: string | null } = {}) {
+    const headers: Record<string, string> = { cookie: [...this.jar].map(([k, v]) => `${k}=${v}`).join("; ") };
+    if (init.origin !== null) headers.origin = init.origin ?? URL_;
+    if (init.body !== undefined) headers["content-type"] = "application/json";
+    const res = await w.api.app.request(URL_ + path, { method: init.method ?? "GET", headers, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(";"); const i = pair!.indexOf("=");
+      if (/max-age=0/i.test(c)) this.jar.delete(pair!.slice(0, i)); else this.jar.set(pair!.slice(0, i), pair!.slice(i + 1));
+    }
+    return res;
+  }
+  put = (path: string, body: unknown) => this.go(path, { method: "PUT", body });
+  post = (path: string, body: unknown = {}) => this.go(path, { method: "POST", body });
+  async json(path: string) { return (await this.go(path)).json() as Promise<any>; }
+  async unlock() { return this.post("/api/setup/unlock", { code: (await w.api.auth.issueSetupCode())! }); }
+  async createApp() {
+    const { action } = await (await this.post("/api/setup/github/manifest", { organizations: false })).json() as any;
+    return this.go(`/api/setup/github/callback?code=c&state=${new URL(action).searchParams.get("state")}`);
+  }
+  async login(provider: "github" | "google") {
+    const to = new URL((await this.go(`/api/auth/${provider}/start`)).headers.get("location")!, URL_);
+    if (provider === "google") w.claims = { iss: "https://accounts.google.com", aud: GOOGLE_CLIENT, sub: "g-1", email: "a@b.co", exp: Date.now() / 1000 + 60, nonce: to.searchParams.get("nonce"), ...w.claims };
+    return this.go(`/api/auth/${provider}/callback?code=c&state=${to.searchParams.get("state")}`);
+  }
+  async own() { await this.unlock(); await this.createApp(); await this.login("github"); return this; }
+}
+
+export function useWorld() {
+  beforeEach(async () => {
+    Object.assign(w, {
+      calls: [], claims: {}, during: () => {}, answer: () => [], details: {},
+      gh: { user: { id: 7, login: "ada" }, installations: [], repos: [] },
+    });
+    w.db = await openDb("");
+    w.api = createApp({ publicUrl: URL_, secret: "x".repeat(32) }, w.db, http);
+    return () => w.db.close();
+  });
+}
