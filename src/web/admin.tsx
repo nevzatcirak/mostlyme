@@ -23,11 +23,12 @@ type Props = { status: Status; refresh(): Promise<void>; error: string | null; c
 /** The owner's side: setup, sign-in and the dashboard. */
 export default function Admin({ status, refresh, error, clearError }: Props) {
   const t = useT();
-  const [hash, setHash] = useState(location.hash);
+  // Coming back from GitHub: stay with the repositories, also after the query is gone from the address.
+  const [hash, setHash] = useState(() => location.hash || (new URLSearchParams(location.search).has("installed") ? "#repos" : ""));
   useEffect(() => { const on = () => { setHash(location.hash); scrollTo(0, 0); }; addEventListener("hashchange", on); return () => removeEventListener("hashchange", on); }, []);
   // The page is in the address, so a reload or a link leads back to the same place.
   const [first = "", ...rest] = hash.slice(1).split("/");
-  const setting = SETTINGS.find((x) => x === first) ?? (new URLSearchParams(location.search).has("installed") && !hash ? "repos" : null);
+  const setting = SETTINGS.find((x) => x === first) ?? null;
   const page: Page = setting ? "settings" : MENU.find(([x]) => x === first)?.[0] ?? "knowledge";
   const dashboard = status.session === "owner" && status.onboardingDone;
   return (
