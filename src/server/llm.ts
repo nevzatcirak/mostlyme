@@ -7,12 +7,14 @@ import type { Store } from "./store.js";
 export class Llm {
   constructor(private store: Store, private providers: Providers, private http: typeof fetch) {}
 
-  async complete(system: string, prompt: string): Promise<string> {
-    const { main, fallback } = await this.store.get("models");
-    if (!main) throw new Problem(409, "model_missing");
+  /** `small` asks the small model first, for short jobs. Without one, the main model answers. */
+  async complete(system: string, prompt: string, { small = false } = {}): Promise<string> {
+    const { main, fast, fallback } = await this.store.get("models");
+    const first = (small && fast) || main;
+    if (!first) throw new Problem(409, "model_missing");
     await this.checkBudget();
     try {
-      return await this.ask(main, system, prompt);
+      return await this.ask(first, system, prompt);
     } catch (e) {
       if (!fallback) throw e;
       console.error(`Main model failed, using the backup: ${(e as Error).message}`);

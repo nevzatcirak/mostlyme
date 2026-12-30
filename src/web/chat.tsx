@@ -99,7 +99,7 @@ export function Chat({ status, refresh }: { status: Status; refresh(): Promise<v
           : <button className="primary" disabled={!draft.trim()}>{t("chat.send")}</button>}
       </form>
       <div ref={end} />
-      <small>{t("chat.privacy")}</small>
+      <small>{status.visitor.retentionDays === null ? t("chat.privacyForever") : t("chat.privacy", { days: status.visitor.retentionDays })}</small>
       {messages.length > 0 && !busy && <button type="button" className="quiet" onClick={() => { setMessages([]); setConversation(null); setError(null); }}>{t("chat.new")}</button>}
       <Access status={status} refresh={refresh} />
     </div>
@@ -122,7 +122,7 @@ function Access({ status, refresh }: { status: Status; refresh(): Promise<void> 
 }
 
 /** An answer with numbered notes; each number leads to what the claim rests on. */
-function Answer({ message }: { message: ChatMessage }) {
+export function Answer({ message }: { message: ChatMessage }) {
   const t = useT();
   const base = useId();
   const number = new Map(message.facts.map((f, i) => [f.id, i + 1]));

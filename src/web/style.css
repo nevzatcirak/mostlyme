@@ -155,6 +155,6 @@ main details { margin-top: 16px; }
   .steps li:not([aria-current]) { font-size: 0; }
   /* As in CIRAK, the menu moves to the bottom on a phone. */
   nav { position: fixed; inset: auto 0 0; z-index: 2; gap: 0; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--hair); }
-  nav a { flex: 1; justify-content: center; font-size: 15px; }
+  nav a { flex: 1; justify-content: center; padding: 0 2px; font-size: 14px; text-align: center; }
   .dash { padding-bottom: 72px; }
 }
