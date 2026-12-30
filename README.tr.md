@@ -80,6 +80,7 @@ Salt okunurdur, yalnızca herkese açık bilgileri gösterir ve model çalışt�
 - **Kanıtlı sohbet:** Dayanakları gösteren cevaplar, basit sorular için küçük model, ana model hata verirse yedek model.
 - **Uygulanan limitler:** Ziyaretçi başına mesaj, günlük token ve cevap başına model çağrısı.
 - **Herkese açık MCP sunucusu:** Eski ve yeni tüm MCP istemcileri için beş salt okunur araç.
+- **Bildirimler:** Biri konuşma başlattığında e-posta (kendi SMTP sunucun, TLS zorunlu) ya da Telegram mesajı; hemen ya da günde bir özet olarak. Sen kurana kadar kapalıdır; ayrıntı için [karar kaydına](docs/adr/0005-notifications.md) bak (İngilizce).
 - **Hareketler:** Kimin giriş yaptığı ve neyin değiştiği kaydedilir.
 - **İngilizce ve Türkçe:** [Yeni dil eklemek](CONTRIBUTING.md#add-a-language) tek dosyalık iş.
 
@@ -88,7 +89,8 @@ Salt okunurdur, yalnızca herkese açık bilgileri gösterir ve model çalışt�
 - [x] **Temel:** kurulum sihirbazı, giriş, modeller, limitler, repo izinleri
 - [x] **Bilgi:** CV, LinkedIn ve GitHub'dan senin onayladığın, kanıtlı bir bilgi grafiği ve herkese açık MCP sunucusu
 - [x] **Sohbet:** kanıtlı cevaplar, kademeli erişim, davetler, uygulanan limitler
-- [ ] **Asistan:** üretken arayüz, panelde konuşma özetleri, bildirimler
+- [x] **Bildirimler:** asistanınla biri konuşunca e-posta ve Telegram
+- [ ] **Asistan:** üretken arayüz, panelde konuşma özetleri
 - [ ] **Ajanlar arası görüşme:** başkalarının ajanları seninkiyle konuşur, hassas sorular onayını bekler
 - [ ] **Yayılma:** ilan uyumu, siteye gömülebilen sohbet, OpenWhoami ile yapılan ajanların vitrini
 

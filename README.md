@@ -108,6 +108,7 @@ It is read-only, shows only what everyone may see, and runs no model, so it cost
 - **Chat with evidence.** Streamed answers with notes, a small model for simple questions, and a backup when the main one fails.
 - **Limits in force.** Messages per visitor, tokens per day and model calls per answer.
 - **Public MCP server.** Five read-only tools for any MCP client, old or new.
+- **Notifications.** An email (your own SMTP server, TLS required) or a Telegram message when somebody starts a conversation, at once or as one daily digest. Off until you set it up; see [Settings → Notifications](docs/adr/0005-notifications.md).
 - **Activity log.** Who signed in and what changed.
 - **English and Turkish.** [Adding a language](CONTRIBUTING.md#add-a-language) is one file.
 
@@ -116,7 +117,8 @@ It is read-only, shows only what everyone may see, and runs no model, so it cost
 - [x] **Foundation:** setup wizard, sign-in, models, limits, repository permissions
 - [x] **Knowledge:** import from CV, LinkedIn and GitHub into an evidence-backed graph you approve, and a public MCP server
 - [x] **Chat:** answers with evidence, tiered access, invitations, limits in force
-- [ ] **Assistant:** generative UI, conversation summaries in the dashboard, notifications
+- [x] **Notifications:** email and Telegram when somebody talks to your assistant
+- [ ] **Assistant:** generative UI, conversation summaries in the dashboard
 - [ ] **Agent to agent:** other people's agents can talk to yours, and sensitive questions wait for your approval
 - [ ] **Reach:** job-fit check, an embeddable widget, a showcase of agents built with OpenWhoami
 

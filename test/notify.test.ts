@@ -219,6 +219,7 @@ async function fakeSmtp(host: string) {
         if (data) { data = false; socket.write("250 queued\r\n"); continue; }
         const cmd = piece.toUpperCase();
         if (cmd.startsWith("EHLO")) socket.write("250-fake\r\n250 8BITMIME\r\n");
+        else if (cmd === "STARTTLS") socket.write("502 not supported\r\n");
         else if (cmd === "DATA") { data = true; socket.write("354 go\r\n"); }
         else if (cmd === "QUIT") socket.end("221 bye\r\n");
         else socket.write("250 ok\r\n");
