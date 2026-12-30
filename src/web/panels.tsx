@@ -3,7 +3,7 @@ import {
   AUDIT_PAGE, hasEditableUrl, LOCALES, MODEL_ROLES, PROVIDER_IDS, PROVIDERS, VISIBILITIES,
   type Assistant, type AuditEntry, type Installation, type Limits, type ModelRef, type Models, type ProviderId, type ProviderState, type Repo, type Rules, type Status, type Visibility,
 } from "../shared/schema.js";
-import { api } from "./api.js";
+import { api, ApiError } from "./api.js";
 import { LocaleContext, messages, useT } from "./i18n.js";
 import { Field, Form, Loaded, Notice, useAction, useLoad } from "./ui.js";
 
@@ -50,6 +50,8 @@ function ModelsForm({ models, providers, setProviders, onDone }: Next & { models
   const t = useT();
   const action = useAction();
   const [v, set] = useState<Record<(typeof MODEL_ROLES)[number], ModelRef | null>>({ ...models, main: models.main ?? { provider: "anthropic", model: "" } });
+  /** Connections with something typed in but not saved. */
+  const [open, setOpen] = useState<Partial<Record<ProviderId, boolean>>>({});
   const [known, setKnown] = useState<Partial<Record<ProviderId, string[]>>>({});
   const used = PROVIDER_IDS.filter((id) => MODEL_ROLES.some((r) => v[r]?.provider === id));
   const wrong = MODEL_ROLES.map((r) => v[r]).find((m) => m?.model && known[m.provider] && !known[m.provider]!.includes(m.model));
@@ -57,9 +59,13 @@ function ModelsForm({ models, providers, setProviders, onDone }: Next & { models
     <>
       <h3>{t("models.connections")}</h3>
       {used.map((id) => (
-        <Connection key={id} state={providers.find((p) => p.id === id)!} onSaved={setProviders} onModels={(list) => setKnown((k) => ({ ...k, [id]: list }))} />
+        <Connection key={id} state={providers.find((p) => p.id === id)!} onSaved={setProviders} onDirty={(dirty) => setOpen((o) => ({ ...o, [id]: dirty }))} onModels={(list) => setKnown((k) => ({ ...k, [id]: list }))} />
       ))}
-      <Form action={action} submit={onDone && t("continue")} onSave={async () => { await api("/settings/models", "PUT", v); onDone?.(); }}>
+      <Form action={action} submit={onDone && t("continue")} onSave={async () => {
+        if (used.some((id) => open[id])) throw new ApiError("connection_unsaved");
+        await api("/settings/models", "PUT", v);
+        onDone?.();
+      }}>
         {MODEL_ROLES.map((role) => (
           <fieldset key={role}>
             <legend>{t(`models.${role}`)} <small>{t(`models.${role}Hint`)}</small></legend>
@@ -91,15 +97,17 @@ function ModelsForm({ models, providers, setProviders, onDone }: Next & { models
     </>
   );
 }
-function Connection({ state, onSaved, onModels }: { state: ProviderState; onSaved(p: ProviderState[]): void; onModels(list: string[]): void }) {
+function Connection({ state, onSaved, onDirty, onModels }: { state: ProviderState; onSaved(p: ProviderState[]): void; onDirty(dirty: boolean): void; onModels(list: string[]): void }) {
   const t = useT();
   const action = useAction();
   const [key, setKey] = useState("");
   const [baseUrl, setBaseUrl] = useState(state.baseUrl);
   const [count, setCount] = useState(0);
   const editable = hasEditableUrl(state.id);
+  const dirty = !!key || (editable && baseUrl !== state.baseUrl);
+  useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty]);
   const test = async () => {
-    if (key || (editable && baseUrl !== state.baseUrl)) {
+    if (dirty) {
       onSaved(await api<ProviderState[]>(`/providers/${state.id}`, "PUT", { ...(editable && { baseUrl }), ...(key && { apiKey: key }) }));
       setKey("");
     }
@@ -152,7 +160,6 @@ function LimitsForm({ limits, rules, onDone }: Next & { limits: Limits; rules: R
       await api("/settings/rules", "PUT", { allowedTopics: lines(r.allowed), blockedTopics: lines(r.blocked), instructions: r.instructions });
       onDone?.();
     }}>
-      <Notice>{t("limits.pending")}</Notice>
       {number("dailyTokens", t("limits.dailyTokens"), t("limits.dailyTokensHint"), 1000, 1_000_000_000)}
       <div className="pair">
         {number("dailyMessagesPerVisitor", t("limits.dailyMessages"), undefined, 1, 10_000)}

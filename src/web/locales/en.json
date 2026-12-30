@@ -73,7 +73,6 @@
   "limits.dailyMessages": "Messages per visitor per day",
   "limits.modelCalls": "Model calls per answer",
   "limits.modelCallsHint": "Stops long tool loops",
-  "limits.pending": "The daily token limit already applies to imports. The rest takes effect when chat arrives.",
   "rules.allowed": "Topics it may talk about",
   "rules.allowedHint": "One per line. Empty means anything about you.",
   "rules.blocked": "Topics it must refuse",
@@ -375,5 +374,6 @@
   "error.notify_failed": "The message could not be sent.",
   "answer.unbacked": "No evidence",
   "notify.hostExample": "smtp.example.com",
-  "notify.state.queued": "Goes out at {time}."
+  "notify.state.queued": "Goes out at {time}.",
+  "error.connection_unsaved": "Press \"Save and test\" under Connections first."
 }
