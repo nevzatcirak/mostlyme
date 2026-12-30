@@ -2,6 +2,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { expect, test } from "vitest";
 import { CORE_ENTITY_TYPES, CORE_RELATIONS, type Knowledge, type Visibility } from "../src/shared/schema.js";
 import { Browser, GOOGLE_CLIENT, URL_, useWorld, w } from "./harness.js";
+import { Reader } from "../src/server/reader.js";
 
 useWorld();
 
@@ -282,4 +283,21 @@ test("a project known only from a repository leaves with it", async () => {
   expect((await call("list_projects")).map((p: any) => p.name)).toEqual(["loom", "Secret Loom"]);
   await b.put("/api/repos/10", { visibility: "hidden" });
   expect(await call("list_projects")).toEqual([]);
+});
+
+test("signing in is offered when it would reveal the repository behind a public fact, not for what only invited people see", async () => {
+  const { b, importRepos, approve, upload } = await withRepo();
+  await importRepos();
+  await approve("public");
+  const offered = async () => (await new Reader(w.api.store, 1).hasMore());
+  expect(await offered()).toBe(false);
+  // The CV says the same, so the fact stays public when the repository does not.
+  w.answer = () => [fact({ relation: "built", object: "Loom", object_type: "project", value: null, started: null, quote: "Built Loom" })];
+  await upload("Built Loom in 2020", "more.txt");
+  await approve("public");
+  await b.put("/api/repos/10", { visibility: "invited" });
+  expect(await offered()).toBe(false);
+  await b.put("/api/repos/10", { visibility: "known" });
+  expect(await offered()).toBe(true);
+  expect(await new Reader(w.api.store, 2).hasMore()).toBe(false);
 });

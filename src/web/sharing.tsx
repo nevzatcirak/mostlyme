@@ -43,7 +43,11 @@ function Access({ value, status, save }: Props & { status: Status }) {
   return (
     <>
       <Notice code={action.error} />
-      <section className="share">{toggle("chat")}{value.chat && (status.visitor.chat ? <Copy text={status.publicUrl} /> : <Notice>{t("sharing.noModel")}</Notice>)}</section>
+      <section className="share">{toggle("chat")}{value.chat && (status.visitor.chat ? <Copy text={status.publicUrl} /> : <Notice>{t("sharing.noModel")}</Notice>)}
+        {value.chat && <Field label={t("sharing.chatFor")} hint={t("sharing.chatForHint")}>
+          {(p) => <select {...p} value={value.chatFor} disabled={action.busy} onChange={(e) => { const chatFor = e.target.value as Sharing["chatFor"]; void action.run(() => save({ ...value, chatFor })); }}>{(["everyone", "known"] as const).map((x) => <option key={x} value={x}>{t(`sharing.chatFor.${x}`)}</option>)}</select>}
+        </Field>}
+        {value.chat && value.chatFor === "known" && !status.visitor.logins.length && <Notice>{t("sharing.noLogin")}</Notice>}</section>
       <section className="share">{toggle("mcp")}{value.mcp && <><Copy text={mcp} /><p>Claude Code</p><Copy text={`claude mcp add --transport http ${name} ${mcp}`} /></>}</section>
     </>
   );

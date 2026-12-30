@@ -1,9 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { MAX_MESSAGE, type ChatEvent, type ChatMessage, type Status } from "../shared/schema.js";
 import { api, ApiError } from "./api.js";
 import { Answer, Note } from "./answer.js";
-import { useT } from "./i18n.js";
-import { Icon, StopIcon } from "./icons.js";
+import { useT, type Key } from "./i18n.js";
+import { Icon, StopIcon, type IconName } from "./icons.js";
 import { SignInButton } from "./signin.js";
 import { LanguagePicker, Notice, REPO_URL, useAction, useMedia } from "./ui.js";
 import "./assistant.css";
@@ -31,21 +31,23 @@ export default function AssistantPage(page: Page) {
   const { status } = page;
   const { access, label } = status.visitor;
   // Another kind of access means another conversation.
-  if (status.visitor.chat) return <Chat key={`${access}:${label}`} {...page} />;
+  if (status.visitor.chat && status.visitor.signIn !== "required") return <Chat key={`${access}:${label}`} {...page} />;
   return (
     <div className="visit">
       <Bar status={status} refresh={page.refresh} />
-      <main className="stage"><div className="column"><Greeting status={status}>{t("public.soon")}</Greeting><Notice code={page.error} /></div></main>
+      <main className="stage"><div className="column">{status.visitor.chat ? (
+        <Greeting status={status} extra={<div className="row">{status.visitor.logins.map((p) => <SignInButton key={p} provider={p} visitor />)}</div>}>{t(status.visitor.logins.length ? "chat.signInFirst" : "chat.inviteOnly")}</Greeting>
+      ) : <Greeting status={status}>{t("public.soon")}</Greeting>}<Notice code={page.error} /></div></main>
     </div>
   );
 }
 
 const Face = ({ name }: { name: string }) => <span className="face" aria-hidden="true">{[...name][0]}</span>;
 
-function Greeting({ status, children }: { status: Status; children: string }) {
+function Greeting({ status, children, extra }: { status: Status; children: string; extra?: ReactNode }) {
   const t = useT();
   const { name, person } = status.assistant;
-  return <div className="greeting"><h1>{t("public.greeting", { name })}</h1>{person && <p className="whose">{t("public.whose", { person })}</p>}<p>{children}</p></div>;
+  return <div className="greeting"><h1>{t("public.greeting", { name })}</h1>{person && <p className="whose">{t("public.whose", { person })}</p>}<p>{children}</p>{extra}</div>;
 }
 
 function Bar({ status, refresh, onNew }: { status: Status; refresh(): Promise<void>; onNew?: () => void }) {
@@ -93,6 +95,13 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
   const touch = useMedia("(pointer: coarse)");
   const busy = state !== "idle";
   const { name, person } = status.assistant;
+  // Asking for contact details leads nowhere when this visitor may not see any.
+  const asks: { key: "chat.askWho" | "chat.askWhoPerson" | "chat.askNow" | "chat.askProjects" | "chat.askContact" | "chat.askSkills"; hint: Key; icon: IconName }[] = [
+    { key: person ? "chat.askWhoPerson" : "chat.askWho", hint: "chat.askWho.hint", icon: "person" },
+    { key: "chat.askNow", hint: "chat.askNow.hint", icon: "bolt" },
+    { key: "chat.askProjects", hint: "chat.askProjects.hint", icon: "star" },
+    status.visitor.contact ? { key: "chat.askContact", hint: "chat.askContact.hint", icon: "mail" } : { key: "chat.askSkills", hint: "chat.askSkills.hint", icon: "skills" },
+  ];
 
   useEffect(() => {
     let current = true;
@@ -120,6 +129,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
         if (e.type === "start") setConversation(e.conversation);
         else if (e.type === "looking") setState("looking");
         else if (e.type === "text") { answer.content += e.text; setState("writing"); show(); }
+        else if (e.type === "redo") { answer.content = ""; setState("looking"); show(); }
         else if (e.type === "facts") { answer.facts = e.facts; show(); }
         else if (e.type === "error") throw new ApiError(e.error);
         else finished = true;
@@ -130,6 +140,8 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
         setError(e instanceof ApiError ? e.message : "network");
         // Nothing was answered, so give the question back for another try.
         if (!answer.content) { setMessages(before); setDraft(text); }
+        // The sign-in ran out meanwhile: show the page that offers it again.
+        if (e instanceof ApiError && e.message === "visitor_sign_in") void refresh();
         if (e instanceof ApiError && e.message === "conversation_closed") { setConversation(null); setMessages([]); }
       }
     } finally {
@@ -148,7 +160,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
           {messages.length === 0 ? (
             <div className="start">
               <Greeting status={status}>{t("chat.intro")}</Greeting>
-              <ul className="asks">{(["chat.ask1", "chat.ask2", "chat.ask3", "chat.ask4"] as const).map((k) => <li key={k}><button type="button" disabled={busy} onClick={() => void send(t(k))}>{t(k)}</button></li>)}</ul>
+              <ul className="asks">{asks.map(({ key, hint, icon }) => <li key={key}><button type="button" disabled={busy} onClick={() => void send(t(key, { person }))}><Icon name={icon} /><span>{t(key, { person })}<small>{t(hint)}</small></span></button></li>)}</ul>
             </div>
           ) : (
             <ol className="talk">
@@ -159,6 +171,9 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
                 </li>
               ))}
             </ol>
+          )}
+          {!busy && messages.length > 0 && status.visitor.signIn === "more" && (
+            <aside className="more"><p>{t("chat.more")}</p><div className="row">{status.visitor.logins.map((p) => <SignInButton key={p} provider={p} visitor />)}</div></aside>
           )}
           <p role="status" className={waiting ? "waiting" : "unseen"}>{waiting}</p>
         </div>

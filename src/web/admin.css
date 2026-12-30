@@ -121,7 +121,7 @@
   .head:has(> h1) { flex-wrap: wrap; }
   .head > button { padding-inline: 12px; }
   .top-end > .button { width: 44px; padding: 0; border-color: transparent; }
-  .top-end > .button span { position: absolute; clip-path: inset(50%); }
+  .top-end > .button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .wide { padding-top: 24px; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .steps li:not([aria-current]) { font-size: 0; }
   /* The menu moves within reach of the thumb. */

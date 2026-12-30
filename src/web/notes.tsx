@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { CORE_RELATIONS, type Statement } from "../shared/schema.js";
-import { useT } from "./i18n.js";
+import { period } from "./dates.js";
+import { useLocale, useT } from "./i18n.js";
 
 /** What the answer being drawn rests on, and what a visitor may do from inside it. */
 export type NotesValue = { facts: Statement[]; base: string; send?: (question: string) => void; busy?: boolean; /** Shows the notes elsewhere, for instance beside the conversation. */ open?: (note: number) => void };
@@ -27,7 +28,8 @@ export function Cite({ ids, required = false }: { ids: readonly unknown[]; /** S
 export function Note({ fact }: { fact: Statement }): ReactNode {
   const t = useT();
   const relation = (CORE_RELATIONS as readonly string[]).includes(fact.relation) ? t(`relation.${fact.relation as (typeof CORE_RELATIONS)[number]}`) : fact.relation.replaceAll("_", " ");
-  const dates = fact.from || fact.to ? ` (${fact.from ?? "…"} – ${fact.to ?? "…"})` : "";
+  const { locale } = useLocale();
+  const dates = fact.from || fact.to ? ` (${period(fact.from, fact.to, locale)})` : "";
   return (
     <>
       <b>{fact.subject}</b> {relation} <b>{[fact.object, fact.detail].filter(Boolean).join(", ")}</b>{dates}
