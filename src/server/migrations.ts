@@ -182,4 +182,34 @@ export const migrations: string[][] = [
     `CREATE INDEX messages_by_conversation ON messages (conversation_id, id)`,
     `CREATE TABLE message_counts (day date NOT NULL, who text NOT NULL, count int NOT NULL, PRIMARY KEY (day, who))`,
   ],
+  [
+    // What the owner is told about. `notify_events` is the short-lived copy of what happened,
+    // `notify_outbox` the messages still to send or already sent. Neither holds a secret.
+    `CREATE TABLE notify_events (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      kind text NOT NULL,
+      ref text NOT NULL,
+      payload jsonb NOT NULL,
+      state text NOT NULL CHECK (state IN ('queued', 'waiting', 'digested')),
+      created_at timestamptz NOT NULL,
+      UNIQUE (kind, ref)
+    )`,
+    `CREATE TABLE notify_outbox (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      channel text NOT NULL CHECK (channel IN ('email', 'telegram')),
+      kind text NOT NULL CHECK (kind IN ('event', 'burst', 'digest')),
+      event_ids bigint[] NOT NULL,
+      dedupe_key text NOT NULL,
+      state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'sending', 'sent', 'failed', 'skipped')),
+      attempts int NOT NULL DEFAULT 0,
+      run_after timestamptz NOT NULL,
+      claimed_at timestamptz,
+      error text,
+      created_at timestamptz NOT NULL,
+      done_at timestamptz,
+      UNIQUE (channel, dedupe_key)
+    )`,
+    `CREATE INDEX notify_outbox_due ON notify_outbox (run_after) WHERE state = 'pending'`,
+    `CREATE TABLE notify_state (key text PRIMARY KEY, value text NOT NULL)`,
+  ],
 ];

@@ -30,6 +30,7 @@
     "@modelcontextprotocol/server": "^2.6.0",
     "hono": "^5.0.7",
     "langchain": "^1.6.16",
+    "nodemailer": "^11.4.1",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -39,6 +40,7 @@
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^22.20.8",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

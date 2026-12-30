@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { defaultNotifications, Notifications } from "./notifications.js";
 
 // Our Content-Security-Policy forbids eval, which zod would otherwise probe for.
 z.config({ jitless: true });
@@ -68,7 +69,7 @@ export type Sharing = z.infer<typeof Sharing>;
 
 export const Onboarding = z.strictObject({ done: z.boolean() });
 
-export const settingSchemas = { assistant: Assistant, rules: Rules, models: Models, limits: Limits, sharing: Sharing, onboarding: Onboarding };
+export const settingSchemas = { assistant: Assistant, rules: Rules, models: Models, limits: Limits, sharing: Sharing, onboarding: Onboarding, notifications: Notifications };
 export type SettingKey = keyof typeof settingSchemas;
 export type Settings = { [K in SettingKey]: z.infer<(typeof settingSchemas)[K]> };
 
@@ -79,6 +80,7 @@ export const defaultSettings: Settings = {
   limits: { dailyTokens: 200_000, dailyMessagesPerVisitor: 30, modelCallsPerTurn: 6 },
   sharing: { chat: false, mcp: false, contact: "", contactVisibility: "hidden" },
   onboarding: { done: false },
+  notifications: defaultNotifications,
 };
 
 /** Who may learn anything that comes from a repository. */

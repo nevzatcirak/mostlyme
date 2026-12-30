@@ -5,6 +5,7 @@ import { api, ApiError } from "./api.js";
 import { Chat } from "./chat.js";
 import { LocaleContext, messages, translate, useLocale, useT, type Locale } from "./i18n.js";
 import { KnowledgePanel, SharingPanel } from "./knowledge.js";
+import { NotificationsPanel } from "./notifications.js";
 import { AssistantPanel, AuditPanel, LimitsPanel, ModelsPanel, ReposPanel } from "./panels.js";
 import { SignInButton, Unlock, Wizard } from "./setup.js";
 import { Hello, Notice, REPO_URL, useAction } from "./ui.js";
@@ -91,7 +92,7 @@ function Public({ status, refresh }: { status: Status; refresh(): Promise<void> 
   );
 }
 
-const SETTINGS = ["assistant", "models", "limits", "repos"] as const;
+const SETTINGS = ["assistant", "models", "limits", "notifications", "repos"] as const;
 const TABS = ["knowledge", "sharing", "audit", "settings", ...SETTINGS] as const;
 type Tab = (typeof TABS)[number];
 const isSetting = (tab: Tab) => (SETTINGS as readonly Tab[]).includes(tab);
@@ -118,6 +119,7 @@ function Dashboard({ tab, status, refresh }: { tab: Tab; status: Status; refresh
       {tab === "assistant" && <AssistantPanel onSaved={() => void refresh()} />}
       {tab === "models" && <><p className="lead">{t("models.text")}</p><ModelsPanel /></>}
       {tab === "limits" && <LimitsPanel />}
+      {tab === "notifications" && <NotificationsPanel />}
       {tab === "repos" && <ReposPanel status={status} />}
     </div>
   );

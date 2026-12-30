@@ -21,6 +21,8 @@ import { Google } from "./google.js";
 import { Knowledge } from "./knowledge.js";
 import { Llm } from "./llm.js";
 import { mcpHandler } from "./mcp.js";
+import { Notifier, type NotifierDeps } from "./notify.js";
+import { notifyRoutes } from "./notify-routes.js";
 import { openModel, type OpenModel } from "./models.js";
 import { Problem } from "./problem.js";
 import { Providers } from "./providers.js";
@@ -30,7 +32,7 @@ import { VISITOR_DAYS, Visitors, type Visitor } from "./visitors.js";
 type Vars = { Variables: { session: SessionKind | null; visitor: Visitor | null } };
 type Ctx = Context<Vars>;
 
-export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: typeof fetch = fetch, clientIp: (c: Context) => string = () => "local", models?: OpenModel) {
+export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: typeof fetch = fetch, clientIp: (c: Context) => string = () => "local", models?: OpenModel, notifications?: Partial<NotifierDeps>) {
   const store = new Store(db, new Vault(env.secret));
   const auth = new Auth(db);
   const github = new GitHub(store, env.publicUrl, http);
@@ -39,7 +41,8 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   const llm = new Llm(store, providers, http);
   const knowledge = new Knowledge(store, github, llm);
   const visitors = new Visitors(db);
-  const chat = new Chat(store, visitors, new Agent(store, llm, models ?? openModel(providers)));
+  const notifier = new Notifier(store, env.publicUrl, http, notifications);
+  const chat = new Chat(store, visitors, new Agent(store, llm, models ?? openModel(providers)), (event) => notifier.notify(event));
   const secure = env.publicUrl.startsWith("https:");
   const names = secure ? { session: "__Host-owm", state: "__Host-owm_state", visitor: "__Host-owm_visitor" } : { session: "owm", state: "owm_state", visitor: "owm_visitor" };
   const cookie = { httpOnly: true, secure, sameSite: "Lax", path: "/" } as const;
@@ -236,6 +239,8 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   });
   app.get("/api/providers/:id/models", owner, async (c) => c.json(await providers.models(providerId(c))));
 
+  notifyRoutes(app, notifier, owner, actor);
+
   // ---- Repositories ----
   const rowId = (c: Ctx) => z.string().regex(/^\d{1,18}$/).parse(c.req.param("id"));
   app.get("/api/repos", owner, async (c) => c.json(await github.list()));
@@ -363,7 +368,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   });
 
   app.all("/api/*", () => { throw new Problem(404, "not_found"); });
-  return { app, auth, store, knowledge };
+  return { app, auth, store, knowledge, notifier };
 }
 
 const failure = (e: unknown) => {

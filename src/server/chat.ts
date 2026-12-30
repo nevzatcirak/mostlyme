@@ -1,5 +1,6 @@
 import type { ChatEvent, ChatMessage } from "../shared/schema.js";
 import type { Agent, Turn } from "./agent.js";
+import type { NotifyEvent } from "./notify.js";
 import { Problem } from "./problem.js";
 import { Reader } from "./reader.js";
 import type { Store } from "./store.js";
@@ -12,7 +13,7 @@ const PER_ADDRESS = 5;
 /** Conversations: who may write, what is kept, and the stream of an answer. */
 export class Chat {
   private busy = new Set<string>();
-  constructor(private store: Store, private visitors: Visitors, private agent: Agent) {}
+  constructor(private store: Store, private visitors: Visitors, private agent: Agent, private notify: (event: NotifyEvent) => void = () => {}) {}
 
   /** Turns away an address that is over its limit before anything is stored for it. */
   async admit(address: string) {
@@ -37,6 +38,7 @@ export class Chat {
       const id = conversationId ?? (await db.query(
         "INSERT INTO conversations (visitor_id, visitor_label, rank) VALUES ($1, $2, $3) RETURNING id::text", [visitor.id, visitor.label, visitor.rank]))[0]!.id as string;
       await db.query("INSERT INTO messages (conversation_id, role, content) VALUES ($1, 'visitor', $2)", [id, text]);
+      if (!conversationId) this.notify({ kind: "conversation", ref: id, rank: visitor.rank, label: visitor.label, text });
       return { id, run: (signal: AbortSignal) => this.run(id, visitor, signal) };
     } catch (e) {
       this.busy.delete(visitor.id);

@@ -12,13 +12,14 @@ import { loadEnv } from "./env.js";
 if (existsSync(".env")) process.loadEnvFile(".env");
 const env = loadEnv();
 const db = await openDb(env.databaseUrl, env.dataDir);
-const { app, auth, knowledge } = createApp(env, db, fetch, (c) => {
+const { app, auth, knowledge, notifier } = createApp(env, db, fetch, (c) => {
   // Each trusted proxy appends the address it saw, so count back from the end. The rest can be forged.
   const forwarded = c.req.header("x-forwarded-for")?.split(",").map((s) => s.trim()) ?? [];
   const seen = env.trustedProxies ? forwarded.at(-env.trustedProxies) : undefined;
   return (seen && isIP(seen) ? seen : undefined) || getConnInfo(c).remote.address || "unknown";
 });
 await knowledge.recover();
+notifier.start();
 
 const web = fileURLToPath(new URL("../web", import.meta.url));
 const index = join(web, "index.html");
@@ -35,6 +36,7 @@ if (code) console.log(`\n  Nobody owns this instance yet. Open the address above
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
+    notifier.stop();
     server.close(() => void db.close().finally(() => process.exit(0)));
     setTimeout(() => process.exit(0), 5000).unref();
   });
