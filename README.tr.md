@@ -88,7 +88,8 @@ Salt okunurdur, yalnızca herkese açık bilgileri gösterir ve model çalışt�
 - [x] **Temel:** kurulum sihirbazı, giriş, modeller, limitler, repo izinleri
 - [x] **Bilgi:** CV, LinkedIn ve GitHub'dan senin onayladığın, kanıtlı bir bilgi grafiği ve herkese açık MCP sunucusu
 - [x] **Sohbet:** kanıtlı cevaplar, kademeli erişim, davetler, uygulanan limitler
-- [ ] **Asistan:** üretken arayüz, panelde konuşma özetleri, bildirimler
+- [x] **Üretken arayüz:** cevaplar zaman çizelgesi, proje kartları, karşılaştırma, gruplanmış beceriler ve takip sorusu düğmeleri taşıyabilir; her iddia kanıtıyla birlikte gelir ([ADR 0004](docs/adr/0004-generative-ui.md))
+- [ ] **Asistan:** panelde konuşma özetleri, bildirimler
 - [ ] **Ajanlar arası görüşme:** başkalarının ajanları seninkiyle konuşur, hassas sorular onayını bekler
 - [ ] **Yayılma:** ilan uyumu, siteye gömülebilen sohbet, OpenWhoami ile yapılan ajanların vitrini
 

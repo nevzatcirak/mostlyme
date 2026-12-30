@@ -116,7 +116,8 @@ It is read-only, shows only what everyone may see, and runs no model, so it cost
 - [x] **Foundation:** setup wizard, sign-in, models, limits, repository permissions
 - [x] **Knowledge:** import from CV, LinkedIn and GitHub into an evidence-backed graph you approve, and a public MCP server
 - [x] **Chat:** answers with evidence, tiered access, invitations, limits in force
-- [ ] **Assistant:** generative UI, conversation summaries in the dashboard, notifications
+- [x] **Generative UI:** answers can carry a timeline, project cards, a comparison, grouped skills and follow-up buttons, each claim with its evidence ([ADR 0004](docs/adr/0004-generative-ui.md))
+- [ ] **Assistant:** conversation summaries in the dashboard, notifications
 - [ ] **Agent to agent:** other people's agents can talk to yours, and sensitive questions wait for your approval
 - [ ] **Reach:** job-fit check, an embeddable widget, a showcase of agents built with OpenWhoami
 
