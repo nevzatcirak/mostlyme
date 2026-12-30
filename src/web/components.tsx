@@ -13,7 +13,7 @@ const Columns = createContext<string[]>([]);
 
 function Children({ of }: { of: unknown }) {
   const render = useRenderNode();
-  return <>{list(of).map((n, i) => <span key={i} hidden={false} style={{ display: "contents" }}>{render(n)}</span>)}</>;
+  return <>{list(of).map((n, i) => <span key={i} className="contents">{render(n)}</span>)}</>;
 }
 const Section = ({ title, children }: { title: unknown; children: ReactNode }) => <section className="block"><h3>{text(title)}</h3>{children}</section>;
 

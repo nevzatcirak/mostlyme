@@ -150,6 +150,7 @@ main details { margin-top: 16px; }
 
 /* Components inside an answer. Same rows, cards and tags as the rest of the app. */
 .blocks { margin: 0 0 16px; }
+.contents { display: contents; }
 .block { margin: 0 0 20px; }
 .block > h3 { margin: 16px 0 4px; }
 .block .list li > div { flex-basis: 100%; }
