@@ -1,5 +1,6 @@
 {
   "language": "Türkçe",
+  "languageLabel": "Dil",
   "loading": "Yükleniyor",
   "save": "Kaydet",
   "saved": "Kaydedildi",
@@ -121,7 +122,6 @@
   "error.network": "Sunucuya ulaşılamadı.",
   "error.invalid_input": "Bazı değerler geçerli değil. Alanları kontrol edip tekrar dene.",
   "error.setup_code_wrong": "Kod doğru değil. Her yeniden başlatmada yeni kod üretilir, en sonuncusunu kullan.",
-  "error.too_many_attempts": "Çok fazla deneme yapıldı. On dakika bekleyip tekrar dene.",
   "error.setup_required": "Önce kurulum kodunu gir.",
   "error.github_failed": "GitHub isteği tamamlamadı. Tekrar dene.",
   "error.github_app_missing": "GitHub henüz bağlı değil.",

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import {
-  hasEditableUrl, LOCALES, MODEL_ROLES, PROVIDER_IDS, PROVIDERS, VISIBILITIES,
+  AUDIT_PAGE, hasEditableUrl, LOCALES, MODEL_ROLES, PROVIDER_IDS, PROVIDERS, VISIBILITIES,
   type Assistant, type AuditEntry, type Installation, type Limits, type ModelRef, type Models, type ProviderId, type ProviderState, type Repo, type Rules, type Status, type Visibility,
 } from "../shared/schema.js";
 import { api } from "./api.js";
@@ -230,7 +230,7 @@ function RepoList({ slug }: { slug: string }) {
                 ))}
               </ul>
             )}
-            {installations.filter((i) => i.trusted).slice(1).map((i) => <button key={i.id} type="button" className="quiet" disabled={action.busy} onClick={() => trust(i)}>{t("repos.untrust", { account: i.account })}</button>)}
+            {installations.filter((i) => i.trusted && !i.owner).map((i) => <button key={i.id} type="button" className="quiet" disabled={action.busy} onClick={() => trust(i)}>{t("repos.untrust", { account: i.account })}</button>)}
           </>
         )}
       </Loaded>
@@ -242,6 +242,7 @@ export function AuditPanel() {
   const t = useT();
   const { locale } = useContext(LocaleContext);
   const loaded = useLoad<AuditEntry[]>("/audit");
+  const [atEnd, setAtEnd] = useState(false);
   const action = useAction();
   const describe = (e: AuditEntry) => {
     const d = { ...e.detail };
@@ -260,8 +261,8 @@ export function AuditPanel() {
               <li key={e.id}><div><strong>{e.actor}</strong><span>{describe(e)}</span></div><time dateTime={e.at}>{new Date(e.at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</time></li>
             ))}</ul>
             <Notice code={action.error} />
-            {entries.length > 0 && entries.length % 50 === 0 && (
-              <button type="button" disabled={action.busy} onClick={() => action.run(async () => { const older = await api<AuditEntry[]>(`/audit?before=${entries.at(-1)!.id}`); loaded.setData([...entries, ...older]); })}>{t("audit.more")}</button>
+            {!atEnd && entries.length >= AUDIT_PAGE && (
+              <button type="button" disabled={action.busy} onClick={() => action.run(async () => { const older = await api<AuditEntry[]>(`/audit?before=${entries.at(-1)!.id}`); setAtEnd(older.length < AUDIT_PAGE); loaded.setData([...entries, ...older]); })}>{t("audit.more")}</button>
             )}
           </>
         )}

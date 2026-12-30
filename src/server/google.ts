@@ -1,7 +1,7 @@
 import type { Identity } from "./auth.js";
 import { sha256 } from "./crypto.js";
 import { Problem } from "./problem.js";
-import type { Store } from "./store.js";
+import type { Actor, Store } from "./store.js";
 
 /** Sign in with Google (OpenID Connect, authorization code flow with PKCE). */
 export class Google {
@@ -11,11 +11,12 @@ export class Google {
     const [row] = await this.store.db.query("SELECT client_id FROM google_client");
     return (row?.client_id as string | undefined) ?? null;
   }
-  async save(clientId: string, clientSecret: string, actor: string) {
+  async save(clientId: string, clientSecret: string, actor: Actor) {
     await this.store.db.tx(async (q) => {
+      await this.store.authorize(actor, q);
       await q.query("INSERT INTO google_client (id, client_id) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET client_id = excluded.client_id", [clientId]);
       await this.store.setSecret("google.client_secret", clientSecret, q);
-      await this.store.audit(actor, "google.login_configured", {}, q);
+      await this.store.audit(actor.label, "google.login_configured", {}, q);
     });
   }
 

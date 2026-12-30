@@ -80,7 +80,8 @@ export type Repo = {
   id: string; fullName: string; description: string | null; private: boolean;
   url: string; visibility: Visibility;
 };
-export type Installation = { id: string; account: string; trusted: boolean };
+export type Installation = { id: string; account: string; trusted: boolean; /** Owns the GitHub App. */ owner: boolean };
+export const AUDIT_PAGE = 50;
 export type AuditEntry = { id: string; at: string; actor: string; action: string; detail: Record<string, unknown> };
 export type Status = {
   assistant: Assistant;

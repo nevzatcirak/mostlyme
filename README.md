@@ -22,7 +22,7 @@ People who want to know you skim a CV and guess the rest. OpenWhoami gives them 
 
 ## Quick start
 
-You need Node.js 22 or newer. No database required.
+You need a current LTS release of Node.js (22.12 or newer). No database required.
 
 ```bash
 git clone https://github.com/nevzatcirak/openwhoami.git

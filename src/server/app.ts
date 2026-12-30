@@ -15,7 +15,7 @@ import { GitHub } from "./github.js";
 import { Google } from "./google.js";
 import { Problem } from "./problem.js";
 import { Providers } from "./providers.js";
-import { Store } from "./store.js";
+import { Store, type Actor } from "./store.js";
 
 type Vars = { Variables: { session: SessionKind | null } };
 type Ctx = Context<Vars>;
@@ -29,7 +29,6 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   const secure = env.publicUrl.startsWith("https:");
   const names = secure ? { session: "__Host-owm", state: "__Host-owm_state" } : { session: "owm", state: "owm_state" };
   const cookie = { httpOnly: true, secure, sameSite: "Lax", path: "/" } as const;
-  const unlockAttempts = new Window(10, 10 * 60_000);
 
   const app = new Hono<Vars>();
   app.use(secureHeaders({
@@ -65,7 +64,8 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
     await next();
   };
   const owner = need("owner");
-  const actor = async (c: Ctx) => (c.get("session") === "owner" ? (await auth.owner())!.label : "setup");
+  const actor = async (c: Ctx): Promise<Actor> =>
+    c.get("session") === "owner" ? { label: (await auth.owner())!.label, setup: false } : { label: "setup", setup: true };
   const read = async <T extends z.ZodType>(c: Ctx, schema: T): Promise<z.infer<T>> =>
     schema.parse(await c.req.json().catch(() => null));
   const signIn = async (c: Ctx, kind: SessionKind) => {
@@ -96,7 +96,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   // ---- Setup, until somebody owns the instance ----
   app.post("/api/setup/unlock", async (c) => {
     const { code } = await read(c, z.strictObject({ code: z.string().trim().min(1).max(100) }));
-    if (!unlockAttempts.take()) throw new Problem(429, "too_many_attempts");
+    // 144 random bits cannot be guessed, and a shared attempt limit would let strangers lock the owner out.
     if (!(await auth.checkSetupCode(code))) throw new Problem(403, "setup_code_wrong");
     await signIn(c, "setup");
     return c.json({ ok: true });
@@ -217,13 +217,13 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   app.put("/api/repos/:id", owner, async (c) => {
     const { visibility } = await read(c, z.strictObject({ visibility: z.enum(VISIBILITIES) }));
     const repo = await github.setVisibility(rowId(c), visibility);
-    await store.audit(await actor(c), "repo.visibility", { repo, visibility });
+    await store.audit((await actor(c)).label, "repo.visibility", { repo, visibility });
     return c.json({ ok: true });
   });
   app.put("/api/installations/:id", owner, async (c) => {
     const { trusted } = await read(c, z.strictObject({ trusted: z.boolean() }));
     const account = await github.setTrusted(rowId(c), trusted);
-    await store.audit(await actor(c), "installation.trust", { account, trusted });
+    await store.audit((await actor(c)).label, "installation.trust", { account, trusted });
     if (trusted) await github.sync();
     return c.json(await github.list());
   });
@@ -240,15 +240,3 @@ const failure = (e: unknown) => {
   console.error(e);
   return "internal";
 };
-
-/** At most `max` calls per window, across all callers. */
-class Window {
-  private hits: number[] = [];
-  constructor(private max: number, private ms: number) {}
-  take(now = Date.now()) {
-    this.hits = this.hits.filter((t) => t > now - this.ms);
-    if (this.hits.length >= this.max) return false;
-    this.hits.push(now);
-    return true;
-  }
-}

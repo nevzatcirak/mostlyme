@@ -1,8 +1,9 @@
 import type { Installation, Repo, Visibility } from "../shared/schema.js";
 import { randomToken, sha256, signAppJwt } from "./crypto.js";
 import type { Identity } from "./auth.js";
+import type { Queryable } from "./db.js";
 import { Problem } from "./problem.js";
-import type { Store } from "./store.js";
+import type { Actor, Store } from "./store.js";
 
 type Fetch = typeof fetch;
 const API = "https://api.github.com";
@@ -28,17 +29,18 @@ export class GitHub {
     };
   }
 
-  async convertManifest(code: string, actor: string) {
+  async convertManifest(code: string, actor: Actor) {
     const app = await this.json(`${API}/app-manifests/${encodeURIComponent(code)}/conversions`, { method: "POST" });
     if (!app.client_id || !app.client_secret || !app.pem || !app.slug || !app.owner?.id) throw new Problem(502, "github_failed");
     await this.store.db.tx(async (q) => {
+      await this.store.authorize(actor, q);
       await q.query(
         `INSERT INTO github_app (id, client_id, slug, account_id) VALUES (1, $1, $2, $3)
          ON CONFLICT (id) DO UPDATE SET client_id = excluded.client_id, slug = excluded.slug, account_id = excluded.account_id`,
         [app.client_id, app.slug, app.owner.id]);
       await this.store.setSecret("github.client_secret", app.client_secret, q);
       await this.store.setSecret("github.private_key", app.pem, q);
-      await this.store.audit(actor, "github.app_created", { slug: app.slug }, q);
+      await this.store.audit(actor.label, "github.app_created", { slug: app.slug }, q);
     });
   }
 
@@ -104,10 +106,15 @@ export class GitHub {
       }
     });
 
+    // Trust can be withdrawn while this runs, so check it before asking GitHub and again before saving.
+    const trusted = async (id: string, q: Queryable = db, lock = "") =>
+      (await q.query(`SELECT 1 FROM installations WHERE id = $1 AND trusted ${lock}`, [id])).length > 0;
     for (const { id } of await db.query("SELECT id::text FROM installations WHERE trusted")) {
+      if (!(await trusted(id))) continue;
       const { token } = await this.json(`${API}/app/installations/${id}/access_tokens`, { method: "POST", headers: asApp });
       const repos = await this.pages(`${API}/installation/repositories`, { authorization: `Bearer ${token}` }, (b) => b.repositories);
       await db.tx(async (q) => {
+        if (!(await trusted(id, q, "FOR UPDATE"))) return;
         await q.query("DELETE FROM repos WHERE installation_id = $1 AND NOT (id = ANY($2::bigint[]))", [id, repos.map((r) => r.id)]);
         for (const r of repos) {
           await q.query(
@@ -123,17 +130,20 @@ export class GitHub {
 
   async list(): Promise<{ installations: Installation[]; repos: Repo[] }> {
     const installations = await this.store.db.query<Installation>(
-      "SELECT id::text, account_login AS account, trusted FROM installations ORDER BY trusted DESC, account_login");
+      `SELECT i.id::text, i.account_login AS account, i.trusted, coalesce(i.account_id = a.account_id, false) AS owner
+       FROM installations i LEFT JOIN github_app a ON true ORDER BY lower(i.account_login)`);
     const repos = await this.store.db.query<Repo>(
       `SELECT r.id::text, r.full_name AS "fullName", r.description, r.private, r.url, r.visibility
        FROM repos r JOIN installations i ON i.id = r.installation_id AND i.trusted ORDER BY lower(r.full_name)`);
     return { installations, repos };
   }
   async setTrusted(id: string, trusted: boolean) {
-    const rows = await this.store.db.query("UPDATE installations SET trusted = $2 WHERE id = $1 RETURNING account_login", [id, trusted]);
-    if (!rows[0]) throw new Problem(404, "not_found");
-    if (!trusted) await this.store.db.query("DELETE FROM repos WHERE installation_id = $1", [id]);
-    return rows[0].account_login as string;
+    return this.store.db.tx(async (q) => {
+      const rows = await q.query("UPDATE installations SET trusted = $2 WHERE id = $1 RETURNING account_login", [id, trusted]);
+      if (!rows[0]) throw new Problem(404, "not_found");
+      if (!trusted) await q.query("DELETE FROM repos WHERE installation_id = $1", [id]);
+      return rows[0].account_login as string;
+    });
   }
   async setVisibility(id: string, visibility: Visibility) {
     const rows = await this.store.db.query("UPDATE repos SET visibility = $2 WHERE id = $1 RETURNING full_name", [id, visibility]);

@@ -35,7 +35,7 @@ function App() {
       <header>
         <span className="brand"><img src={nev} alt="NEV" width="49" height="24" /><b>OpenWhoami</b></span>
         <div className="row">
-          <select aria-label="Language" value={locale} onChange={(e) => setLocale(e.target.value as Locale)}>{LOCALES.map((l) => <option key={l} value={l}>{messages[l].language}</option>)}</select>
+          <select aria-label={translate(locale, "languageLabel")} value={locale} onChange={(e) => setLocale(e.target.value as Locale)}>{LOCALES.map((l) => <option key={l} value={l}>{messages[l].language}</option>)}</select>
           {status?.session === "owner" && <SignOut refresh={refresh} />}
         </div>
       </header>
@@ -56,7 +56,7 @@ function App() {
 function SignOut({ refresh }: { refresh(): Promise<void> }) {
   const t = useT();
   const action = useAction();
-  return <button type="button" className="quiet" disabled={action.busy} onClick={() => action.run(async () => { await api("/auth/logout", "POST"); await refresh(); })}>{t("signOut")}</button>;
+  return <><Notice code={action.error} /><button type="button" className="quiet" disabled={action.busy} onClick={() => action.run(async () => { await api("/auth/logout", "POST"); await refresh(); })}>{t("signOut")}</button></>;
 }
 
 function Public({ status }: { status: Status }) {

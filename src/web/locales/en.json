@@ -1,5 +1,6 @@
 {
   "language": "English",
+  "languageLabel": "Language",
   "loading": "Loading",
   "save": "Save",
   "saved": "Saved",
@@ -121,7 +122,6 @@
   "error.network": "The server could not be reached.",
   "error.invalid_input": "Some values are not valid. Check the fields and try again.",
   "error.setup_code_wrong": "That code is not right. A restart creates a new code, so use the latest one.",
-  "error.too_many_attempts": "Too many attempts. Wait ten minutes and try again.",
   "error.setup_required": "Enter the setup code first.",
   "error.github_failed": "GitHub did not complete the request. Try again.",
   "error.github_app_missing": "GitHub is not connected yet.",

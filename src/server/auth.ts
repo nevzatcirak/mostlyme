@@ -55,7 +55,9 @@ export class Auth {
   }
   async session(token: string | undefined): Promise<SessionKind | null> {
     if (!token) return null;
-    const [row] = await this.db.query("SELECT kind FROM sessions WHERE token_hash = $1 AND expires_at > now()", [sha256(token)]);
+    const [row] = await this.db.query(
+      `SELECT kind FROM sessions WHERE token_hash = $1 AND expires_at > now()
+       AND (kind = 'owner' OR NOT EXISTS (SELECT 1 FROM instance WHERE owner_subject IS NOT NULL))`, [sha256(token)]);
     return row?.kind ?? null;
   }
   async endSession(token: string) {

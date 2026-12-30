@@ -12,7 +12,7 @@ Seni temsil eden, söylediklerini kanıta dayandıran ve kime ne anlatacağını
 
 ## Hızlı başlangıç
 
-Node.js 22 veya üstü yeterli, veritabanı gerekmez.
+Node.js'in güncel bir LTS sürümü (22.12 veya üstü) yeterli, veritabanı gerekmez.
 
 ```bash
 git clone https://github.com/nevzatcirak/openwhoami.git

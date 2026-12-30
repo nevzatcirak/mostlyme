@@ -7,7 +7,7 @@ npm test
 npm run typecheck
 ```
 
-`npm run dev` starts the API on port 3000 and the web app on port 5173. The setup code appears in the terminal. Delete `data/` to start over.
+`npm run dev` starts the API on port 3000 and the web app on port 5173. The setup code appears in the terminal. To start over, delete `data/`. If you set `DATABASE_URL`, empty that database too: `data/` also holds the key that opens its stored secrets.
 
 ## Add a language
 

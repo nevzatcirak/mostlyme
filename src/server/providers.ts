@@ -1,6 +1,6 @@
 import { hasEditableUrl, PROVIDER_IDS, PROVIDERS, type ProviderId, type ProviderState } from "../shared/schema.js";
 import { Problem } from "./problem.js";
-import type { Store } from "./store.js";
+import type { Actor, Store } from "./store.js";
 
 /** Connections to model providers. Keys go in, and never come back out through the API. */
 export class Providers {
@@ -14,18 +14,22 @@ export class Providers {
     }));
   }
 
-  async save(id: ProviderId, input: { baseUrl?: string; apiKey?: string | null }, actor: string) {
-    const current = (await this.list()).find((p) => p.id === id)!;
-    const baseUrl = input.baseUrl === undefined ? current.baseUrl : normalizeUrl(id, input.baseUrl);
+  async save(id: ProviderId, input: { baseUrl?: string; apiKey?: string | null }, actor: Actor) {
+    const wanted = input.baseUrl === undefined ? undefined : normalizeUrl(id, input.baseUrl);
     await this.store.db.tx(async (q) => {
-      if (baseUrl !== current.baseUrl) {
+      // One save at a time per provider, so a key is always stored next to the address it came with.
+      await q.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`provider.${id}`]);
+      const [row] = await q.query("SELECT base_url FROM providers WHERE id = $1", [id]);
+      const current = row?.base_url ?? PROVIDERS[id].baseUrl;
+      const baseUrl = wanted ?? current;
+      if (baseUrl !== current) {
         await q.query("INSERT INTO providers (id, base_url) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET base_url = excluded.base_url", [id, baseUrl]);
         // A saved key belongs to the address it was entered for. Never send it to a new one.
         await this.store.setSecret(`provider.${id}`, null, q);
       }
       if (input.apiKey !== undefined) await this.store.setSecret(`provider.${id}`, input.apiKey, q);
-      await this.store.audit(actor, "provider.updated", {
-        provider: id, addressChanged: baseUrl !== current.baseUrl,
+      await this.store.audit(actor.label, "provider.updated", {
+        provider: id, addressChanged: baseUrl !== current,
         key: input.apiKey === undefined ? "unchanged" : input.apiKey === null ? "removed" : "replaced",
       }, q);
     });
@@ -33,10 +37,14 @@ export class Providers {
 
   /** Lists the models the saved connection can use. Costs no tokens. */
   async models(id: ProviderId): Promise<string[]> {
-    const { baseUrl, hasKey } = (await this.list()).find((p) => p.id === id)!;
+    // One statement, so the address and the key belong to the same saved connection.
+    const [row] = await this.store.db.query(
+      "SELECT (SELECT base_url FROM providers WHERE id = $1) AS base_url, (SELECT sealed FROM secrets WHERE name = $2) AS sealed",
+      [id, `provider.${id}`]);
+    const baseUrl = row!.base_url ?? PROVIDERS[id].baseUrl;
+    const key = row!.sealed ? this.store.open(`provider.${id}`, row!.sealed) : null;
     if (!baseUrl) throw new Problem(400, "provider_url_missing");
-    if (PROVIDERS[id].needsKey && !hasKey) throw new Problem(400, "provider_key_missing");
-    const key = await this.store.secret(`provider.${id}`);
+    if (PROVIDERS[id].needsKey && !key) throw new Problem(400, "provider_key_missing");
     const headers: Record<string, string> =
       id === "anthropic" ? { "x-api-key": key!, "anthropic-version": "2023-06-01" }
       : id === "google" ? { "x-goog-api-key": key! }

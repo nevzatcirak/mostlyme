@@ -53,5 +53,5 @@ Token counts are comparable across providers and need no price table that goes o
 ## Consequences
 
 - An owner must be able to read the server log once.
-- Losing `OPENWHOAMI_SECRET` (or `data/secret.key`) makes stored keys unreadable. They have to be entered again.
+- Losing `OPENWHOAMI_SECRET` (or `data/secret.key`) makes stored keys unreadable, including the OAuth client secret that sign-in needs. An owner who is still signed in can enter them again. Otherwise the original secret has to be restored from a backup.
 - Google sign-in needs an OAuth client created by hand, because Google has no equivalent of the manifest flow.

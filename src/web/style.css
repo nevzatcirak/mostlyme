@@ -44,6 +44,7 @@ button:disabled { opacity: .55; cursor: default; }
 header :focus-visible { outline-color: #fff; }
 .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
 header .row { margin: 0; }
+header .notice { margin: 0; padding: 8px 12px; background: var(--bg); }
 .end { justify-content: flex-end; margin-top: 24px; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0 16px; }
 fieldset { border: 0; border-top: 1px solid var(--hair); padding: 16px 0 0; margin: 0 0 8px; }

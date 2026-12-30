@@ -10,7 +10,7 @@ export async function api<T = unknown>(path: string, method = "GET", body?: unkn
   } catch {
     throw new ApiError("network");
   }
-  const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(data?.error ?? "internal");
-  return data as T;
+  if (!res.ok) throw new ApiError((await res.json().catch(() => null))?.error ?? "internal");
+  // The connection can still drop while the body arrives.
+  return res.json().catch(() => { throw new ApiError("network"); }) as Promise<T>;
 }

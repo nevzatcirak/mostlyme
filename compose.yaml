@@ -5,7 +5,9 @@ services:
     ports: ["3000:3000"]
     environment:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
-      DATABASE_URL: postgres://openwhoami:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/openwhoami
+      DATABASE_URL: postgres://openwhoami@db:5432/openwhoami
+      # Kept out of the address, where characters such as # would need escaping.
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       OPENWHOAMI_SECRET: ${OPENWHOAMI_SECRET:-}
     volumes: ["app:/data"]
     depends_on:

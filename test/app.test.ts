@@ -11,10 +11,12 @@ const GOOGLE_CLIENT = "123-abc.apps.googleusercontent.com";
 let db: Db, api: ReturnType<typeof createApp>, calls: { url: string; init: RequestInit }[];
 let gh: { user: { id: number; login: string }; installations: any[]; repos: any[] };
 let claims: Record<string, unknown>;
+let during: (url: string) => unknown;
 
 const http: typeof fetch = async (input, init = {}) => {
   const url = String(input);
   calls.push({ url, init });
+  await during(url);
   const json = (v: unknown, status = 200) => Response.json(v, { status });
   if (url.includes("/conversions")) return json({ client_id: "Iv1", client_secret: "gh-secret", pem, slug: "cirak-x", owner: { id: 7 } });
   if (url.endsWith("/login/oauth/access_token")) return json({ access_token: "ghu_x" });
@@ -57,7 +59,7 @@ class Browser {
 }
 
 beforeEach(async () => {
-  calls = []; claims = {};
+  calls = []; claims = {}; during = () => {};
   gh = { user: { id: 7, login: "ada" }, installations: [], repos: [] };
   db = await openDb("");
   api = createApp({ publicUrl: URL_, secret: "x".repeat(32) }, db, http);
@@ -109,10 +111,24 @@ test("nobody can claim an instance without the setup code", async () => {
   expect(await api.auth.owner()).toBeNull();
 });
 
-test("setup code guesses are limited", async () => {
+test("wrong guesses do not lock the owner out of setup", async () => {
   const b = new Browser();
-  for (let i = 0; i < 10; i++) expect((await b.post("/api/setup/unlock", { code: "no" })).status).toBe(403);
-  expect((await b.unlock()).status).toBe(429);
+  for (let i = 0; i < 20; i++) expect((await b.post("/api/setup/unlock", { code: "no" })).status).toBe(403);
+  expect((await b.unlock()).status).toBe(200);
+});
+
+test("setup access ends with the claim, also for an unlock or change already under way", async () => {
+  const late = new Browser(), slow = new Browser();
+  const { token } = await api.auth.createSession("setup");
+  await slow.unlock();
+  // Ownership is claimed while GitHub is still answering the other browser.
+  during = (url) => (url.includes("/conversions") ? api.auth.claim({ provider: "github", subject: "7", label: "ada" }) : undefined);
+  expect((await slow.createApp()).headers.get("location")).toBe("/?error=not_allowed");
+  expect(await db.query("SELECT * FROM github_app")).toHaveLength(0);
+  expect(await db.query("SELECT * FROM secrets")).toHaveLength(0);
+  late.jar.set("__Host-owm", (await api.auth.createSession("setup")).token);
+  expect((await late.put("/api/setup/google", { clientId: GOOGLE_CLIENT, clientSecret: "google-secret" })).status).toBe(401);
+  expect(await api.auth.session(token)).toBeNull();
 });
 
 test("once owned: the setup code and other setup sessions stop working, and only the same account gets in", async () => {
@@ -228,4 +244,29 @@ test("bad settings are rejected and unknown API paths are JSON 404s", async () =
   expect((await b.put("/api/settings/limits", { dailyTokens: -1, dailyMessagesPerVisitor: 1, modelCallsPerTurn: 1 })).status).toBe(400);
   expect((await b.put("/api/settings/assistant", { name: " ", locale: "en", tone: "friendly" })).status).toBe(400);
   expect((await b.go("/api/nope")).status).toBe(404);
+});
+
+test("an organization can be let go, and a sync under way does not bring it back", async () => {
+  const b = await new Browser().own();
+  gh.installations = [{ id: 1, account: { id: 7, login: "zed" } }, { id: 2, account: { id: 8, login: "acme" } }];
+  await b.post("/api/repos/sync");
+  gh.repos = [{ id: 20, full_name: "acme/x", private: false, html_url: "u" }];
+  const trusted = await (await b.put("/api/installations/2", { trusted: true })).json() as any;
+  // "acme" sorts first, yet the App's owner is still told apart.
+  expect(trusted.installations.map((i: any) => [i.account, i.trusted, i.owner])).toEqual([["acme", true, false], ["zed", true, true]]);
+  await db.query("DELETE FROM repos");
+  during = async (url) => { if (url.includes("/installations/2/access_tokens")) { during = () => {}; await b.put("/api/installations/2", { trusted: false }); } };
+  await b.post("/api/repos/sync");
+  expect(await db.query("SELECT * FROM repos WHERE installation_id = 2")).toHaveLength(0);
+});
+
+test("simultaneous saves keep each key with its own address", async () => {
+  const b = await new Browser().own();
+  const save = (x: string) => b.put("/api/providers/custom", { baseUrl: `https://${x}.example/v1`, apiKey: `key-${x}` });
+  for (let i = 0; i < 5; i++) {
+    await Promise.all([save("a"), save("b")]);
+    await b.go("/api/providers/custom/models");
+    const { url, init } = calls.at(-1)!;
+    expect((init.headers as any).authorization).toBe(`Bearer key-${new URL(url).hostname[0]}`);
+  }
 });
