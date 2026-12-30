@@ -25,7 +25,7 @@ type World = {
 };
 export const w = {} as World;
 
-const http: typeof fetch = async (input, init = {}) => {
+export const http: typeof fetch = async (input, init = {}) => {
   const url = String(input);
   w.calls.push({ url, init });
   await w.during(url);
@@ -96,7 +96,7 @@ export function useWorld() {
 }
 
 /** Streams what the test scripted, a few letters at a time. */
-class ScriptedModel extends BaseChatModel {
+export class ScriptedModel extends BaseChatModel {
   constructor(private model: string, private bound: object = {}) { super({}); }
   _llmType() { return "scripted"; }
   override bindTools(tools: any[], options?: object) { return new ScriptedModel(this.model, { tools, ...options }) as any; }

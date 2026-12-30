@@ -1,7 +1,6 @@
-import { z } from "zod";
+import { z } from "./zod.js";
+import { defaultNotifications, Notifications } from "./notifications.js";
 
-// Our Content-Security-Policy forbids eval, which zod would otherwise probe for.
-z.config({ jitless: true });
 
 export const LOCALES = ["en", "tr"] as const;
 export const LOGIN_PROVIDERS = ["github", "google"] as const;
@@ -68,7 +67,11 @@ export type Sharing = z.infer<typeof Sharing>;
 
 export const Onboarding = z.strictObject({ done: z.boolean() });
 
-export const settingSchemas = { assistant: Assistant, rules: Rules, models: Models, limits: Limits, sharing: Sharing, onboarding: Onboarding };
+/** How long conversations are kept. `null` keeps them until the owner deletes them. */
+export const Retention = z.strictObject({ days: z.number().int().min(1).max(3650).nullable() });
+export type Retention = z.infer<typeof Retention>;
+
+export const settingSchemas = { assistant: Assistant, rules: Rules, models: Models, limits: Limits, sharing: Sharing, onboarding: Onboarding, retention: Retention, notifications: Notifications };
 export type SettingKey = keyof typeof settingSchemas;
 export type Settings = { [K in SettingKey]: z.infer<(typeof settingSchemas)[K]> };
 
@@ -79,6 +82,8 @@ export const defaultSettings: Settings = {
   limits: { dailyTokens: 200_000, dailyMessagesPerVisitor: 30, modelCallsPerTurn: 6 },
   sharing: { chat: false, mcp: false, contact: "", contactVisibility: "hidden" },
   onboarding: { done: false },
+  retention: { days: 90 },
+  notifications: defaultNotifications,
 };
 
 /** Who may learn anything that comes from a repository. */
@@ -103,7 +108,7 @@ export type Status = {
   githubApp: { slug: string } | null;
   onboardingDone: boolean;
   /** What somebody who is not the owner can do here. */
-  visitor: { chat: boolean; access: "public" | "known" | "invited"; label: string | null; logins: LoginProvider[] };
+  visitor: { chat: boolean; access: "public" | "known" | "invited"; label: string | null; logins: LoginProvider[]; /** Days conversations are kept, or null for no end. */ retentionDays: number | null };
 };
 
 // ---- Knowledge ----
@@ -152,3 +157,21 @@ export type ChatEvent =
   | { type: "error"; error: string };
 export type ChatMessage = { role: "visitor" | "assistant"; content: string; facts: Statement[] };
 export type Invite = { id: string; label: string; expiresAt: string; lastUsedAt: string | null };
+
+// ---- Conversations, as the owner reads them ----
+
+export const CONVERSATIONS_PAGE = 20;
+export type Access = "public" | "known" | "invited";
+export type ConversationRow = {
+  id: string;
+  /** An account or an invitation has a label; an anonymous visitor has none. */
+  who: { kind: "account" | "invitation" | "anonymous"; label: string | null };
+  access: Access;
+  startedAt: string;
+  updatedAt: string;
+  messages: number;
+  /** Plain text, or null while there is none yet. */
+  summary: string | null;
+};
+export type ConversationPage = { items: ConversationRow[]; next: string | null };
+export type ConversationDetail = ConversationRow & { thread: (ChatMessage & { at: string })[] };

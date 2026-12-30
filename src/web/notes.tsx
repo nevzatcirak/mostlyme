@@ -1,0 +1,44 @@
+import { createContext, useContext, type ReactNode } from "react";
+import { CORE_RELATIONS, type Statement } from "../shared/schema.js";
+import { useT } from "./i18n.js";
+
+/** What the answer being drawn rests on, and what a visitor may do from inside it. */
+export type NotesValue = { facts: Statement[]; base: string; send?: (question: string) => void; busy?: boolean };
+export const NotesContext = createContext<NotesValue>({ facts: [], base: "n" });
+export const useNotes = () => useContext(NotesContext);
+
+/** Numbers the facts a claim rests on. Ids that were not delivered with the answer show nothing. */
+export function Cite({ ids, required = false }: { ids: readonly unknown[]; /** Say so when nothing backs the claim. */ required?: boolean }) {
+  const t = useT();
+  const { facts, base } = useNotes();
+  const numbers = ids.flatMap((id) => { const i = facts.findIndex((f) => f.id === id); return i < 0 ? [] : [i + 1]; });
+  if (required && !numbers.length) return <span className="tag bare">{t("answer.unbacked")}</span>;
+  return <>{[...new Set(numbers)].map((n) => <sup key={n}><a href={`#${base}${n}`} aria-label={t("chat.note", { n })} onClick={(e) => {
+    // The address after # belongs to the app, so move there without changing it.
+    e.preventDefault();
+    const note = document.getElementById(`${base}${n}`);
+    note?.closest("details")?.setAttribute("open", "");
+    note?.focus();
+  }}>{n}</a></sup>)}</>;
+}
+
+/** One note: the fact in words, and where it comes from. */
+export function Note({ fact }: { fact: Statement }): ReactNode {
+  const t = useT();
+  const relation = (CORE_RELATIONS as readonly string[]).includes(fact.relation) ? t(`relation.${fact.relation as (typeof CORE_RELATIONS)[number]}`) : fact.relation.replaceAll("_", " ");
+  const dates = fact.from || fact.to ? ` (${fact.from ?? "…"} – ${fact.to ?? "…"})` : "";
+  return (
+    <>
+      {fact.subject} · {relation} · {[fact.object, fact.detail].filter(Boolean).join(", ")}{dates}
+      {fact.evidence.basis === "linked"
+        ? fact.evidence.sources.map((s) => <small key={s.url}>{safeUrl(s.url) ? <a href={s.url} target="_blank" rel="noreferrer">{s.title}</a> : s.title}: “{s.quote}”</small>)
+        : <small>{t(fact.evidence.basis === "private_source" ? "chat.privateSource" : "chat.selfDeclared")}</small>}
+    </>
+  );
+}
+
+/** An address is opened only when it is http or https. */
+export function safeUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  try { const u = new URL(raw); return u.protocol === "https:" || u.protocol === "http:" ? u.href : null; } catch { return null; }
+}

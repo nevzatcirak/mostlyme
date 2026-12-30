@@ -1,0 +1,134 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeAll, expect, test } from "vitest";
+import { Citations } from "../src/server/agent.js";
+import { readable, splitAnswer } from "../src/shared/answer.js";
+import type { ChatMessage, Statement } from "../src/shared/schema.js";
+import { Answer } from "../src/web/answer.js";
+import Blocks from "../src/web/components.js";
+
+const fact = (id: string, extra: Partial<Statement> = {}): Statement => ({ id, subject: "Ada", relation: "works_at", object: "Acme", evidence: { basis: "self_declared" }, ...extra });
+const run = (c: Citations, pieces: string[]) => [...pieces.flatMap((p) => [...c.write(p)]), ...c.flush()].map((e) => (e as any).text).join("");
+const block = (inner: string) => "Here it is.\n\n```openui-lang\n" + inner + "\n```\nDone.";
+const timeline = (ids: string) => `root = Answer([t])\nt = Timeline("Work", [i])\ni = TimelineItem("Engineer", ${ids}, "Acme", "2020")`;
+
+test("an id inside a component is checked, however the block is cut into pieces", () => {
+  const text = block(timeline('["f1", "f99", "f12"]'));
+  for (const size of [1, 2, 3, 7, 1000]) {
+    const c = new Citations();
+    c.offer([fact("f1"), fact("f12")]);
+    const out = run(c, text.match(new RegExp(`[\\s\\S]{1,${size}}`, "g"))!);
+    expect(out, `pieces of ${size}`).toBe(block(timeline('["f1", "", "f12"]')));
+    expect(c.used().map((f) => f.id)).toEqual(["f1", "f12"]);
+  }
+});
+
+test("ids written another way are not a way around the check", () => {
+  const c = new Citations();
+  c.offer([fact("f1")]);
+  const out = run(c, [block(timeline("['\\u0066\\u0039\\u0039', 'f1', \"see [f98] and [f1]\"]"))]);
+  expect(out).not.toMatch(/f99|f98/);
+  expect(out).toContain("f1");
+  expect(c.used().map((f) => f.id)).toEqual(["f1"]);
+});
+
+test("text around a block still has its citations checked, and a cut-off block is kept as far as it goes", () => {
+  const c = new Citations();
+  c.offer([fact("f1")]);
+  const out = run(c, ["A [f1] and [f7].\n\n``", "`openui-lang\nroot = Answer([a])\na = FollowUps([\"Why? [f7]", ]);
+  expect(out.startsWith("A [f1] and.\n\n```openui-lang\nroot")).toBe(true);
+  expect(out).not.toContain("f7");
+  // Other fences are ordinary text.
+  const d = new Citations();
+  expect(run(d, ["```js\nlet a = 1;\n```\nok"])).toBe("```js\nlet a = 1;\n```\nok");
+});
+
+/** The component code is fetched on first use, as in the browser; a first draw starts that. */
+beforeAll(async () => { renderToStaticMarkup(createElement(Answer, { message: { role: "assistant", content: "```openui-lang\nroot = Answer([])\n```\n", facts: [] } })); await new Promise((r) => setTimeout(r, 1500)); });
+
+const message = (content: string, facts: Statement[] = []): ChatMessage => ({ role: "assistant", content, facts });
+const draw = (m: ChatMessage) => renderToStaticMarkup(createElement(Answer, { message: m }));
+const drawBlocks = (code: string, facts: Statement[] = [], send?: () => void) => renderToStaticMarkup(createElement(Answer, { send, message: message("```openui-lang\n" + code + "\n```\n", facts) }));
+
+test("the split between text and blocks, and the words of a broken block", () => {
+  expect(splitAnswer("a\n```openui-lang\nroot = X()\n```\nb").map((p) => p.kind)).toEqual(["text", "ui", "text"]);
+  expect(splitAnswer("a\n```openui-lang\nroot = X(").map((p) => p.kind === "ui" && p.closed)).toEqual([false, false]);
+  expect(readable('x = Foo("Hello there", "f1", "https://a.b/c", \'Single one\') // "ignored"')).toEqual(["Hello there", "Single one"]);
+});
+
+test("components are drawn as real headings, lists and tables, with numbered notes", async () => {
+  const facts = [fact("f1", { relation: "link", object: "https://example.com/p", evidence: { basis: "self_declared" } }), fact("f2")];
+  const code = `root = Answer([t, p, c, s, u])
+t = Timeline("Work", [i])
+i = TimelineItem("Engineer", ["f2"], "Acme", "2020", "2023")
+p = Projects("Projects", [pr, bad])
+pr = Project("Site", "A site", ["f1"], ["Go", "SQL"], "f1")
+bad = Project("Evil", "x", ["f2"], [], "f9")
+c = CompareTable("Compare", ["A", "B"], [r])
+r = Row("Speed", ["fast", "slow"], ["f2"])
+s = Skills("Skills", [g])
+g = Group("Code", ["Go"], ["f1"])
+u = FollowUps(["What next?"])`;
+  const html = drawBlocks(code, facts, () => {});
+  // Where nobody can ask, there is nothing to press.
+  expect(drawBlocks(code, facts)).not.toContain("<button");
+  for (const part of ["<h3>Work</h3>", '<ol class="list">', "<table", 'scope="col"', 'scope="row"', "<h3>Skills</h3>", "<button", "What next?"]) expect(html).toContain(part);
+  expect(html).toContain('<a href="https://example.com/p" target="_blank" rel="noreferrer noopener">example.com/p</a>');
+  expect(html).toMatch(/<sup><a href="#[^"]+2"[^>]*>2<\/a><\/sup>/);
+  // A link id that was never delivered shows nothing.
+  expect(html).not.toContain("f9");
+});
+
+test("addresses are links only when they are http or https", () => {
+  const evil = [fact("f1", { relation: "link", object: "javascript:alert(1)" }), fact("f2", { relation: "link", object: "data:text/html,x" })];
+  const html = drawBlocks('root = Answer([p])\np = Projects("P", [a, b])\na = Project("A", "d", ["f1"], [], "f1")\nb = Project("B", "d", ["f2"], [], "https://evil.example/x")', evil);
+  expect(html).not.toMatch(/href="(javascript|data|https:\/\/evil)/);
+  expect(html).toContain("javascript:alert(1)");
+  expect(html).toContain("https://evil.example/x");
+});
+
+test("markup, styles and images from the model are text", () => {
+  const html = drawBlocks('root = Answer([t])\nt = Timeline("<img src=https://x.example/a.png onerror=alert(1)>", [i])\ni = TimelineItem("<script>alert(1)</script>", [], "<b style=\'x\'>p</b>")');
+  expect(html).not.toMatch(/<(img|script|b)[ >]/);
+  expect(html).toContain("&lt;script&gt;");
+  // Whatever the model wrote stays inside the text; the only style attribute is the runtime's own wrapper.
+  expect(html).not.toMatch(/<[^>]*\sstyle=.x/);
+});
+
+test("broken, cut-off or unknown code never blanks the answer", () => {
+  const unknown = drawBlocks('root = Answer([a, b])\na = Hologram("x")\nb = FollowUps(["Still here?"])');
+  expect(unknown).toContain("Still here?");
+  const noRoot = draw(message("Intro.\n\n```openui-lang\nTimelineItem(\"Lost words here\"\n```\n"));
+  expect(noRoot).toContain("Intro.");
+  expect(noRoot).toContain("Lost words here");
+  const cut = draw(message("Hi.\n\n```openui-lang\nroot = Answer([t])\nt = Timeline(\"Cut off ti"));
+  expect(cut).toContain("Hi.");
+  expect(cut).toContain("Cut off ti");
+  for (const garbage of ["", "(((", "root = ", "root = Answer(7)", "root = Answer([1, null, {}])", '"unterminated']) expect(() => drawBlocks(garbage)).not.toThrow();
+  expect(() => renderToStaticMarkup(createElement(Blocks, { code: "root = Answer(" }))).not.toThrow();
+});
+
+test("an entry without any real evidence says so", () => {
+  const html = drawBlocks(`root = Answer([t])
+t = Timeline("Work", [a, b])
+a = TimelineItem("Real", ["f1"])
+b = TimelineItem("Made up", [""])`, [fact("f1")]);
+  expect(html.match(/No evidence/g)).toHaveLength(1);
+  expect(html.indexOf("Made up")).toBeLessThan(html.indexOf("No evidence"));
+});
+
+test("fences: four backticks close a block, code of another kind stays code, and short words survive", () => {
+  expect(splitAnswer("Hi\n```openui-lang\nroot = Answer([])\n````\nBye")).toEqual([
+    { kind: "text", text: "Hi" }, { kind: "ui", code: "root = Answer([])", closed: true }, { kind: "text", text: "Bye" }]);
+  expect(splitAnswer("```text\n```openui-lang\nroot = Answer([])\n```\nBye").map((p) => p.kind)).toEqual(["text"]);
+  expect(readable('x = Group("Go", ["C", "AI"], ["f1"])')).toEqual(["Go", "C", "AI"]);
+});
+
+test("a fence in the middle of a line is never a block, however the text is cut", () => {
+  const whole = 'Inline ```openui-lang\nx = "f99"\n```\n';
+  for (let i = 1; i < whole.length; i++) {
+    const c = new Citations();
+    const out = [...c.write(whole.slice(0, i)), ...c.write(whole.slice(i)), ...c.flush()].map((e) => (e as any).text).join("");
+    expect(out, `cut at ${i}`).toContain('"f99"');
+  }
+});

@@ -5,10 +5,14 @@ import { z } from "zod";
 import type { Statement } from "../shared/schema.js";
 import type { Llm } from "./llm.js";
 import type { OpenModel } from "./models.js";
+import { Citations } from "./citations.js";
+import { makeLibrary, FENCE } from "../shared/answer.js";
+import { createLibrary, defineComponent } from "@openuidev/lang-core";
 import { Problem } from "./problem.js";
 import type { Reader } from "./reader.js";
 import type { Store } from "./store.js";
 
+export { Citations };
 export type Turn = { role: "visitor" | "assistant"; content: string };
 export type AgentEvent = { type: "looking"; tool: string } | { type: "text"; text: string } | { type: "end"; model: string; tokens: number; facts: Statement[] };
 
@@ -46,6 +50,7 @@ export class Agent {
       }
     }
 
+    cited.reset();
     let spoke = false;
     try {
       for await (const event of this.research(await this.open(main), main.model, system, messages, reader, cited, signal)) {
@@ -56,6 +61,7 @@ export class Agent {
       // After the first words, a second model would only repeat or contradict them.
       if (signal.aborted || e instanceof Problem || spoke || !fallback) throw e;
       console.error(`Main model failed, using the backup: ${(e as Error).message}`);
+      cited.reset();
       yield* this.research(await this.open(fallback), fallback.model, system, messages, reader, cited, signal);
     }
   }
@@ -64,7 +70,7 @@ export class Agent {
     await this.llm.checkBudget();
     const prompt = new SystemMessage(`${system}
 
-You have one card with a short profile. If it does not fully answer the question, or the question needs comparison, judgement or detail, reply with the single word ${HAND_OVER}.
+You have one card with a short profile. If it does not fully answer the question, or the question needs comparison, judgement or detail, or a component (timeline, project cards, table, grouped skills) would help, reply with the single word ${HAND_OVER}.
 <card>${card}</card>`);
     let whole: AIMessageChunk | undefined, held = "", open = false;
     let tokens = 0;
@@ -139,6 +145,7 @@ You have one card with a short profile. If it does not fully answer the question
     return [
       `You are ${name}, an AI assistant that answers visitors' questions about ${person ?? "the person who runs this site"}.`,
       `Tone: ${tone}. Answer in the visitor's language, briefly, in plain text or simple Markdown.`,
+      components(),
       `Rules:
 - State only what the facts you were given say. If they do not cover something, say that you do not know. Never guess.
 - After each claim, cite the facts behind it by id in square brackets, like [f12]. Never invent an id.
@@ -182,32 +189,18 @@ function tools(reader: Reader, cited: Citations) {
   ];
 }
 
-/** Lets a citation through only when the model was really given that fact. */
-export class Citations {
-  private offered = new Map<string, Statement>();
-  private cited = new Set<string>();
-  private held = "";
-  offer(facts: Statement[]) { for (const f of facts) this.offered.set(f.id, f); }
-  used() { return [...this.cited].map((id) => this.offered.get(id)!); }
-
-  *write(text: string): Generator<AgentEvent> {
-    this.held += text;
-    // A citation can arrive in pieces, so keep back an unfinished one.
-    const cut = this.held.search(/\s?(?:\[[f\d,\s]{0,60})?$/);
-    const ready = this.check(this.held.slice(0, cut));
-    this.held = this.held.slice(cut);
-    if (ready) yield { type: "text", text: ready };
-  }
-  *flush(): Generator<AgentEvent> {
-    const rest = this.check(this.held);
-    this.held = "";
-    if (rest) yield { type: "text", text: rest };
-  }
-  private check(text: string) {
-    return text.replace(/\s?\[(f\d+(?:\s*,\s*f\d+)*)\]/g, (match, list: string) => {
-      const real = list.split(",").map((s) => s.trim()).filter((id) => this.offered.has(id));
-      for (const id of real) this.cited.add(id);
-      return real.length ? `${match.startsWith("[") ? "" : " "}${real.map((id) => `[${id}]`).join("")}` : "";
-    });
-  }
+/** The component signatures come from the library itself, so the prompt cannot drift from what is drawn. */
+function components() {
+  const lib = makeLibrary(defineComponent as any, createLibrary as any);
+  const signatures = /## Component Signatures\n+([\s\S]*?)\n## /.exec(lib.prompt())?.[1]?.split("\n").filter((l: string) => /^\w+\(/.test(l)).join("\n") ?? "";
+  return `Components (optional). Plain text is the normal answer; a one-line question gets a one-line answer. Only when a list of work or study, several projects, a comparison or grouped skills would be clearer than prose, add ONE block of OpenUI Lang after a short introduction, in a fence:
+\`\`\`${FENCE}
+root = Answer([a, b])
+a = Timeline("Work", [a1])
+a1 = TimelineItem("Engineer", ["f12"], "Acme", "2020", "2023")
+b = FollowUps(["What did they build at Acme?"])
+\`\`\`
+Rules for the block: the first statement is \`root = Answer([...])\`; arguments are positional; strings use double quotes; use only these components:
+${signatures}
+Every claim in a component needs the ids of its facts in its \`facts\` list, and only ids you were given. Do not put an address in the block: for a project's \`link\` give the id of the fact that holds the address. Put FollowUps last, only when it helps, and never as the only content. Never use the fence for anything else.`;
 }

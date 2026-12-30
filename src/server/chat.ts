@@ -1,5 +1,6 @@
 import type { ChatEvent, ChatMessage } from "../shared/schema.js";
 import type { Agent, Turn } from "./agent.js";
+import type { NotifyEvent } from "./notify.js";
 import { Problem } from "./problem.js";
 import { Reader } from "./reader.js";
 import type { Store } from "./store.js";
@@ -12,7 +13,7 @@ const PER_ADDRESS = 5;
 /** Conversations: who may write, what is kept, and the stream of an answer. */
 export class Chat {
   private busy = new Set<string>();
-  constructor(private store: Store, private visitors: Visitors, private agent: Agent) {}
+  constructor(private store: Store, private visitors: Visitors, private agent: Agent, private notify: (event: NotifyEvent) => void = () => {}) {}
 
   /** Turns away an address that is over its limit before anything is stored for it. */
   async admit(address: string) {
@@ -36,7 +37,12 @@ export class Chat {
       await this.visitors.count([[`visitor:${visitor.id}`, max], [`address:${address}`, max * PER_ADDRESS]]);
       const id = conversationId ?? (await db.query(
         "INSERT INTO conversations (visitor_id, visitor_label, rank) VALUES ($1, $2, $3) RETURNING id::text", [visitor.id, visitor.label, visitor.rank]))[0]!.id as string;
-      await db.query("INSERT INTO messages (conversation_id, role, content) VALUES ($1, 'visitor', $2)", [id, text]);
+      await db.tx(async (q) => {
+        // Counts as activity at once, so retention cannot delete it while the answer is written.
+        await q.query("UPDATE conversations SET updated_at = now() WHERE id = $1", [id]);
+        await q.query("INSERT INTO messages (conversation_id, role, content) VALUES ($1, 'visitor', $2)", [id, text]);
+      });
+      if (!conversationId) this.notify({ kind: "conversation", ref: id, rank: visitor.rank, label: visitor.label, text });
       return { id, run: (signal: AbortSignal) => this.run(id, visitor, signal) };
     } catch (e) {
       this.busy.delete(visitor.id);
@@ -71,7 +77,9 @@ export class Chat {
       this.busy.delete(visitor.id);
       // Also keep an answer that broke off, so the record shows what was really said.
       if (said) {
-        await db.query("INSERT INTO messages (conversation_id, role, content, facts, model, tokens) VALUES ($1, 'assistant', $2, $3::bigint[], $4, $5)",
+        // The owner may have deleted the conversation meanwhile; then nothing is kept.
+        await db.query(`INSERT INTO messages (conversation_id, role, content, facts, model, tokens)
+          SELECT id, 'assistant', $2::text, $3::bigint[], $4::text, $5::int FROM conversations WHERE id = $1`,
           [id, said, (end?.facts ?? []).map((f) => f.slice(1)), end?.model ?? null, end?.tokens ?? 0]);
       }
       await db.query("UPDATE conversations SET updated_at = now(), rank = greatest(rank, $2) WHERE id = $1", [id, visitor.rank]);

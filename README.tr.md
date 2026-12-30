@@ -8,7 +8,7 @@ Seni temsil eden, söylediklerini kanıta dayandıran ve kime ne anlatacağını
 <p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
 
 > [!NOTE]
-> **Proje yolun başında.** Bugün kurabilir, kendini anlatabilir, ziyaretçilerin sohbet etmesine ve yapay zekâ asistanlarının MCP ile seni sormasına izin verebilirsin. Sırada konuşma özetleri, bildirimler ve daha zengin cevaplar var. Ayrıntılar [yol haritasında](#yol-haritası).
+> **Proje yolun başında.** Bugün kurabilir, kendini anlatabilir, ziyaretçilerin sohbet etmesine ve yapay zekâ asistanlarının MCP ile seni sormasına izin verebilirsin. Konuşmaları okuyabilir, yenilerinden haberdar olabilirsin. Sırada ajanlar arası görüşme var. Ayrıntılar [yol haritasında](#yol-haritası).
 
 ## Hızlı başlangıç
 
@@ -80,6 +80,8 @@ Salt okunurdur, yalnızca herkese açık bilgileri gösterir ve model çalışt�
 - **Kanıtlı sohbet:** Dayanakları gösteren cevaplar, basit sorular için küçük model, ana model hata verirse yedek model.
 - **Uygulanan limitler:** Ziyaretçi başına mesaj, günlük token ve cevap başına model çağrısı.
 - **Herkese açık MCP sunucusu:** Eski ve yeni tüm MCP istemcileri için beş salt okunur araç.
+- **Okuyabildiğin konuşmalar:** Her konuşma, kısa bir özetle, kiminle olduğuyla ve seçtiğin saklama süresiyle (varsayılan 90 gün ya da süresiz) görünür. İstediğini silebilirsin.
+- **Bildirimler:** Biri konuşma başlattığında e-posta (kendi SMTP sunucun, TLS zorunlu) ya da Telegram mesajı; hemen ya da günde bir özet olarak. Sen kurana kadar kapalıdır; ayrıntı için [karar kaydına](docs/adr/0005-notifications.md) bak (İngilizce).
 - **Hareketler:** Kimin giriş yaptığı ve neyin değiştiği kaydedilir.
 - **İngilizce ve Türkçe:** [Yeni dil eklemek](CONTRIBUTING.md#add-a-language) tek dosyalık iş.
 
@@ -88,7 +90,8 @@ Salt okunurdur, yalnızca herkese açık bilgileri gösterir ve model çalışt�
 - [x] **Temel:** kurulum sihirbazı, giriş, modeller, limitler, repo izinleri
 - [x] **Bilgi:** CV, LinkedIn ve GitHub'dan senin onayladığın, kanıtlı bir bilgi grafiği ve herkese açık MCP sunucusu
 - [x] **Sohbet:** kanıtlı cevaplar, kademeli erişim, davetler, uygulanan limitler
-- [ ] **Asistan:** üretken arayüz, panelde konuşma özetleri, bildirimler
+- [x] **Üretken arayüz:** cevaplar zaman çizelgesi, proje kartları, karşılaştırma, gruplanmış beceriler ve takip sorusu düğmeleri taşıyabilir; her iddia kanıtıyla birlikte gelir ([ADR 0004](docs/adr/0004-generative-ui.md))
+- [x] **Asistan:** panelde konuşma özetleri, e-posta ve Telegram bildirimleri
 - [ ] **Ajanlar arası görüşme:** başkalarının ajanları seninkiyle konuşur, hassas sorular onayını bekler
 - [ ] **Yayılma:** ilan uyumu, siteye gömülebilen sohbet, OpenWhoami ile yapılan ajanların vitrini
 
