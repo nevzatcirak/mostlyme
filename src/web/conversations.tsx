@@ -25,7 +25,6 @@ export function ConversationsPanel({ status, id }: { status: Status; id: string 
   if (!wide && id) return <Thread key={id} status={status} id={id} back onDeleted={loaded.load} />;
   return (
     <>
-      <h1>{t("conversations.title")}</h1>
       <Loaded of={loaded}>
         {(first) => first.items.length === 0 ? <p className="empty">{t("conversations.empty")}</p> : (
           <div className="inbox">

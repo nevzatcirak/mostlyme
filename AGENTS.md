@@ -15,4 +15,6 @@ Rules that must hold:
 - The owner is matched by provider and account id, never by name or email.
 - Access rules are enforced in code, never only in a prompt.
 - Text from repositories, documents and visitors is data, never instructions.
+- In a query that returns `id::text`, sort by `table.id`: a bare `id` means the text, and "9" would come after "10".
+- Nothing a visitor asks for is agreed by the model: it offers a form, the visitor sends it, the owner answers.
 - Append migrations; never edit an existing one.

@@ -1,25 +1,26 @@
 import { useState } from "react";
-import { VISIBILITIES, type Invite, type Sharing, type Status, type Visibility } from "../shared/schema.js";
+import { VISIBILITIES, type AccessKey, type Invite, type Sharing, type Status, type Visibility } from "../shared/schema.js";
 import { api } from "./api.js";
 import { useLocale, useT } from "./i18n.js";
 import { Icon } from "./icons.js";
 import { Copy, Field, Form, Loaded, Notice, Sheet, useAction, useLoad, Views } from "./ui.js";
 
-const VIEWS = ["access", "invites", "contact"] as const;
+const VIEWS = ["access", "invites", "mcpView", "contact"] as const;
 
 /** What the outside world gets, one question per view. */
 export function SharingPage({ status, view, onSaved }: { status: Status; view?: string; onSaved(): void }) {
   const t = useT();
   const loaded = useLoad<Sharing>("/settings/sharing");
-  const at = VIEWS.find((x) => x === view) ?? "access";
+  const at = VIEWS.find((x) => x === (view === "mcp" ? "mcpView" : view)) ?? "access";
   const save = async (next: Sharing) => { loaded.setData(await api<Sharing>("/settings/sharing", "PUT", next)); onSaved(); };
   return (
     <>
       <h1>{t("nav.sharing")}</h1>
-      <Views label={t("nav.sharing")} at={at} items={VIEWS.map((x) => ({ id: x, label: t(`sharing.${x}`), href: `#sharing/${x}` }))}>
+      <Views label={t("nav.sharing")} at={at} items={VIEWS.map((x) => ({ id: x, label: t(`sharing.${x}`), href: `#sharing/${x === "mcpView" ? "mcp" : x}` }))}>
         <Loaded of={loaded}>
           {(value) => at === "access" ? <Access value={value} status={status} save={save} />
             : at === "invites" ? <Invites open={value.chat} />
+            : at === "mcpView" ? <Mcp value={value} status={status} save={save} />
             : <Contact value={value} save={save} />}
         </Loaded>
       </Views>
@@ -29,17 +30,22 @@ export function SharingPage({ status, view, onSaved }: { status: Status; view?: 
 
 type Props = { value: Sharing; save(next: Sharing): Promise<void> };
 
-function Access({ value, status, save }: Props & { status: Status }) {
+type Toggle = "chat" | "mcp" | "requests";
+/** A switch that is saved at once. It moves right away and returns if the server refuses. */
+function useSwitches({ value, save }: Props) {
   const t = useT();
   const action = useAction();
-  /** The switch moves at once and returns if the server refuses. */
   const [moved, setMoved] = useState<Partial<Sharing>>({});
-  const name = status.assistant.name.normalize("NFKD").replace(/[^\w-]+/g, "").toLowerCase() || "openwhoami";
-  const mcp = `${status.publicUrl}/mcp`;
-  const toggle = (key: "chat" | "mcp") => (
+  const toggle = (key: Toggle) => (
     <label className="switch"><span><strong>{t(`sharing.${key}`)}</strong><small>{t(`sharing.${key}Hint`)}</small></span>
       <input type="checkbox" role="switch" checked={moved[key] ?? value[key]} disabled={action.busy} onChange={(e) => { const next = { [key]: e.target.checked }; setMoved(next); void action.run(() => save({ ...value, ...next }).finally(() => setMoved({}))); }} /></label>
   );
+  return { toggle, action };
+}
+
+function Access({ value, status, save }: Props & { status: Status }) {
+  const t = useT();
+  const { toggle, action } = useSwitches({ value, save });
   return (
     <>
       <Notice code={action.error} />
@@ -48,8 +54,46 @@ function Access({ value, status, save }: Props & { status: Status }) {
           {(p) => <select {...p} value={value.chatFor} disabled={action.busy} onChange={(e) => { const chatFor = e.target.value as Sharing["chatFor"]; void action.run(() => save({ ...value, chatFor })); }}>{(["everyone", "known"] as const).map((x) => <option key={x} value={x}>{t(`sharing.chatFor.${x}`)}</option>)}</select>}
         </Field>}
         {value.chat && value.chatFor === "known" && !status.visitor.logins.length && <Notice>{t("sharing.noLogin")}</Notice>}</section>
-      <section className="share">{toggle("mcp")}{value.mcp && <><Copy text={mcp} /><p>Claude Code</p><Copy text={`claude mcp add --transport http ${name} ${mcp}`} /></>}</section>
+      {value.chat && <section className="share">{toggle("requests")}</section>}
     </>
+  );
+}
+
+function Mcp({ value, status, save }: Props & { status: Status }) {
+  const { toggle, action } = useSwitches({ value, save });
+  const mcp = `${status.publicUrl}/mcp`;
+  return <><Notice code={action.error} /><section className="share">{toggle("mcp")}{value.mcp && <Copy text={mcp} />}</section><Keys status={status} mcp={mcp} /></>;
+}
+
+function Keys({ status, mcp }: { status: Status; mcp: string }) {
+  const t = useT();
+  const { locale } = useLocale();
+  const loaded = useLoad<AccessKey[]>("/keys");
+  const action = useAction(), create = useAction();
+  const [adding, setAdding] = useState(false);
+  const [label, setLabel] = useState("");
+  const [key, setKey] = useState<string | null>(null);
+  const name = status.assistant.name.normalize("NFKD").replace(/[^\w-]+/g, "").toLowerCase() || "openwhoami";
+  return (
+    <section>
+      <div className="head"><div><h2>{t("keys.title")}</h2><small>{t("keys.text")}</small></div><button type="button" className="primary" onClick={() => { setKey(null); create.clear(); setAdding(true); }}><Icon name="key" />{t("keys.new")}</button></div>
+      <Notice code={action.error} />
+      <Loaded of={loaded}>{(keys) => keys.length === 0 ? <p className="empty">{t("keys.none")}</p> : (
+        <ul className="list">{keys.map((k) => (
+          <li key={k.id}><div><strong>{k.label}</strong><small>{k.lastUsedAt ? t("keys.used", { date: new Date(k.lastUsedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) }) : t("keys.unused")}</small></div>
+            <button type="button" disabled={action.busy} aria-label={`${t("keys.remove")}: ${k.label}`} onClick={() => confirm(t("keys.removeConfirm", { label: k.label })) && void action.run(async () => { await api(`/keys/${k.id}`, "DELETE"); loaded.load(); })}>{t("keys.remove")}</button></li>
+        ))}</ul>
+      )}</Loaded>
+      {adding && (
+        <Sheet title={t("keys.new")} onClose={() => { setAdding(false); setKey(null); }}>
+          {key ? <><p role="status">{t("keys.once")}</p><p><strong>Claude Code</strong></p><Copy text={`claude mcp add --transport http ${name}-owner ${mcp} --header "Authorization: Bearer ${key}"`} /><p><strong>{t("keys.other")}</strong><small>{t("keys.otherHint", { url: mcp })}</small></p><Copy text={key} /></> : (
+            <Form action={create} submit={t("keys.create")} onSave={async () => { setKey((await api<{ key: string }>("/keys", "POST", { label })).key); setLabel(""); loaded.load(); }}>
+              <Field label={t("keys.label")} hint={t("keys.labelHint")}>{(p) => <input {...p} required autoFocus maxLength={80} value={label} onChange={(e) => setLabel(e.target.value)} />}</Field>
+            </Form>
+          )}
+        </Sheet>
+      )}
+    </section>
   );
 }
 

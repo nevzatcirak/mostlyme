@@ -1,7 +1,7 @@
 import nodemailer, { type SendMailOptions } from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport/index.js";
 import {
-  defaultNotifications, Notifications, type Delivery, type NotificationsState, type NotificationsUpdate, type NotifyChannel, NOTIFY_CHANNELS,
+  ADDRESS, defaultNotifications, Notifications, type Delivery, type NotificationsState, type NotificationsUpdate, type NotifyChannel, NOTIFY_CHANNELS,
 } from "../shared/notifications.js";
 import type { Queryable } from "./db.js";
 import { Problem } from "./problem.js";
@@ -12,14 +12,18 @@ import type { Actor, Store } from "./store.js";
  * `ref` identifies the thing that happened, so the same event is never queued twice.
  */
 export type NotifyEvent = {
-  kind: "conversation"; ref: string;
+  kind: "conversation" | "request"; ref: string;
   /** 1 anonymous, 2 signed in, 3 invited. */
   rank: 1 | 2 | 3; label: string | null; text: string;
+  /** Only for a request. */
+  details?: { kind: "meeting" | "message"; email: string; time: string };
 };
-type Stored = { kind: NotifyEvent["kind"]; ref: string; payload: Pick<NotifyEvent, "rank" | "label" | "text">; at: Date };
+type Stored = { kind: NotifyEvent["kind"]; ref: string; payload: Pick<NotifyEvent, "rank" | "label" | "text" | "details">; at: Date };
 
 /** A new conversation is sent at once up to this many times an hour for each channel. The rest is sent as one message. */
 export const BURST_AFTER = 5;
+/** Somebody is waiting for an answer to a request, so more of them are sent one by one. */
+export const REQUEST_BURST_AFTER = 20;
 export const DIGEST_MAX = 20;
 export const QUESTION_LENGTH = 200;
 /** Pauses before the second, third and fourth try. After the fourth failure the message is given up. */
@@ -70,27 +74,30 @@ export class Notifier {
     const config = await this.store.get("notifications");
     const channels = enabled(config);
     if (!channels.length) return;
-    if (config.who === "known" && event.rank < 2) return;
+    const request = event.kind === "request";
+    if (!request && config.who === "known" && event.rank < 2) return;
     const now = this.deps.now();
-    const digest = config.when === "digest";
+    // A request is not news for tomorrow morning.
+    const digest = config.when === "digest" && !request;
     await this.store.db.tx(async (q) => {
       // One queue writer at a time, so the hourly limit is counted without a gap.
       await q.query("SELECT pg_advisory_xact_lock(hashtext('notify.queue'))");
       // Holds off a delete until the copy exists and can be deleted with it. No copy of what is already gone.
-      if (!(await q.query("SELECT 1 FROM conversations WHERE id = $1::uuid FOR KEY SHARE", [event.ref])).length) return;
+      const source = request ? "SELECT 1 FROM requests WHERE id = $1::bigint FOR KEY SHARE" : "SELECT 1 FROM conversations WHERE id = $1::uuid FOR KEY SHARE";
+      if (!(await q.query(source, [event.ref])).length) return;
       const [row] = await q.query(
         `INSERT INTO notify_events (kind, ref, payload, state, created_at) VALUES ($1, $2, $3::jsonb, $4, $5)
          ON CONFLICT (kind, ref) DO NOTHING RETURNING id::text`,
-        [event.kind, event.ref, JSON.stringify({ rank: event.rank, label: event.label, text: event.text.slice(0, 2000) }), digest ? "waiting" : "queued", now]);
+        [event.kind, event.ref, JSON.stringify({ rank: event.rank, label: event.label, text: event.text.slice(0, 2000), ...(event.details && { details: event.details }) }), digest ? "waiting" : "queued", now]);
       if (!row || digest) return;
-      for (const channel of channels) await this.place(q, channel, row.id, now);
+      for (const channel of channels) await this.place(q, channel, row.id, now, request ? REQUEST_BURST_AFTER : BURST_AFTER);
     });
     if (this.deps.eager && !digest) this.kick();
   }
 
-  private async place(q: Queryable, channel: NotifyChannel, id: string, now: Date) {
+  private async place(q: Queryable, channel: NotifyChannel, id: string, now: Date, limit: number) {
     const recent = await q.query("SELECT created_at FROM notify_outbox WHERE channel = $1 AND kind = 'event' AND created_at > $2 ORDER BY created_at", [channel, new Date(+now - HOUR)]);
-    if (recent.length < BURST_AFTER) {
+    if (recent.length < limit) {
       await q.query("INSERT INTO notify_outbox (channel, kind, event_ids, dedupe_key, run_after, created_at) VALUES ($1, 'event', $2::bigint[], $3, $4, $4) ON CONFLICT DO NOTHING", [channel, [id], `event:${id}`, now]);
       return;
     }
@@ -210,7 +217,7 @@ export class Notifier {
       this.store.get("notifications"),
       this.store.db.query("SELECT name FROM secrets WHERE name IN ($1, $2)", [SMTP_SECRET, TELEGRAM_SECRET]),
       this.store.db.query(
-        `SELECT id::text, channel, kind, state, attempts, created_at, run_after, error FROM notify_outbox WHERE state <> 'skipped' ORDER BY id DESC LIMIT 10`),
+        `SELECT id::text, channel, kind, state, attempts, created_at, run_after, error FROM notify_outbox WHERE state <> 'skipped' ORDER BY notify_outbox.id DESC LIMIT 10`),
     ]);
     const has = new Set(names.map((r) => r.name));
     return {
@@ -267,9 +274,21 @@ export class Notifier {
     await this.store.audit(actor.label, "notifications.tested", { channel });
   }
 
+  /** Sends one mail to somebody else, now, with the owner's mail server. Only ever called for an answer the owner gave. */
+  async mail(to: string, message: Message & { calendar?: string | null }) {
+    const { config, smtp } = await this.snapshot();
+    if (!ADDRESS.test(to)) throw new Problem(400, "invalid_input");
+    await within(30_000, this.sendEmail({ ...config, email: { ...config.email, to } }, smtp, message));
+  }
+  /** The address mail is sent from and the owner's own, or null when no mail server is set up. */
+  async mailbox() {
+    const { host, from, to } = (await this.store.get("notifications")).email;
+    return host && from ? { from, own: to || null } : null;
+  }
+
   // ---- Sending ----
 
-  private async sendEmail(config: Config, password: string | null, message: Message) {
+  private async sendEmail(config: Config, password: string | null, message: Message & { calendar?: string | null }) {
     const c = config.email;
     if (!c.host || !c.from || !c.to) throw new Problem(400, "notify_email_incomplete");
     if (c.user && password === null) throw new Problem(400, "notify_password_missing");
@@ -278,6 +297,7 @@ export class Notifier {
         from: c.from, to: c.to, envelope: { from: c.from, to: [c.to] },
         // Plain text only. Nothing from a visitor goes into a header.
         subject: message.subject, text: message.text,
+        ...(message.calendar && { icalEvent: { method: "REQUEST", content: message.calendar } }),
       });
     } catch (e) {
       throw new Problem(502, smtpFailure(e));
@@ -319,11 +339,16 @@ export class Notifier {
     const { name, locale } = await this.store.get("assistant");
     const t = text(locale), who = clean(name), zone = config.timeZone;
     const stamp = (d: Date, long: boolean) => new Intl.DateTimeFormat(locale, { timeZone: zone, ...(long ? { dateStyle: "medium", timeStyle: "short" } : { timeStyle: "short" }) }).format(d);
-    const link = `${t.dashboard} ${this.dashboard}#conversations${kind === "event" ? `/${events[0]!.ref}` : ""}`;
+    const only = kind === "event" ? events[0]! : null;
+    const link = `${t.dashboard} ${this.dashboard}${only?.kind === "request" ? "#requests" : `#conversations${only ? `/${only.ref}` : ""}`}`;
     // Conversations deleted in the meantime are left out, also from the count.
     const total = events.length;
     if (kind === "event") {
       const e = events[0]!;
+      if (e.kind === "request") {
+        const d = e.payload.details, lines = [`${t.fromLabel}: ${shorten(e.payload.label ?? "")}`, `${t.contactLabel}: ${shorten(d?.email ?? "")}`, ...(d?.time ? [`${t.timeLabel}: ${shorten(d.time)}`] : []), `${t.messageLabel}: “${shorten(e.payload.text, 1000)}”`];
+        return { subject: t.requestSubject(who, d?.kind === "meeting"), text: [t.request(who, d?.kind === "meeting"), "", ...lines, "", link].join("\n") };
+      }
       return { subject: t.newSubject(who), text: [t.new(who), "", ...details(t, e, `${stamp(e.at, true)} (${clean(zone)})`), "", link].join("\n") };
     }
     // A list. Telegram stops early enough to stay under its size limit, and says how many are left.
@@ -424,6 +449,9 @@ const TEXT = {
     burst: (k: number, since: string) => `Many conversations started within an hour, so they are collected here: ${k} since ${since}.`,
     burstSubject: (n: string, k: number) => `${n}: ${k} more conversations`,
     more: (k: number) => `…and ${k} more.`,
+    fromLabel: "Name", contactLabel: "Email", timeLabel: "Suggested time", messageLabel: "Message",
+    request: (n: string, meeting: boolean) => (meeting ? `Somebody asked ${n} for a meeting with you.` : `Somebody left you a message with ${n}.`),
+    requestSubject: (n: string, meeting: boolean) => (meeting ? `${n}: meeting request` : `${n}: new message`),
     testSubject: "test", test: (n: string) => `This is a test from ${n}. If you can read this, notifications work.`,
   },
   tr: {
@@ -435,6 +463,9 @@ const TEXT = {
     burst: (k: number, since: string) => `Bir saat içinde çok fazla konuşma başladı, o yüzden burada toplandı: ${since} saatinden beri ${k}.`,
     burstSubject: (n: string, k: number) => `${n}: ${k} konuşma daha`,
     more: (k: number) => `…ve ${k} tane daha.`,
+    fromLabel: "Ad", contactLabel: "E-posta", timeLabel: "Önerilen zaman", messageLabel: "Mesaj",
+    request: (n: string, meeting: boolean) => (meeting ? `${n} üzerinden seninle görüşmek isteyen biri var.` : `${n} sana bir mesaj iletiyor.`),
+    requestSubject: (n: string, meeting: boolean) => (meeting ? `${n}: görüşme isteği` : `${n}: yeni mesaj`),
     testSubject: "deneme", test: (n: string) => `Bu, ${n} tarafından gönderilen bir deneme mesajı. Bunu okuyabiliyorsan bildirimler çalışıyor.`,
   },
 };

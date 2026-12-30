@@ -3,7 +3,8 @@ import type { Status } from "../shared/schema.js";
 import { api } from "./api.js";
 import { useT, type Key } from "./i18n.js";
 import { Icon } from "./icons.js";
-import { ConversationsPanel, RetentionPanel } from "./conversations.js";
+import { RetentionPanel } from "./conversations.js";
+import { InboxPage } from "./inbox.js";
 import { KnowledgePage } from "./knowledge.js";
 import { NotificationsPanel } from "./notifications.js";
 import { AssistantPanel, AuditPanel, LimitsPanel, ModelsPanel, ReposPanel } from "./panels.js";
@@ -13,9 +14,9 @@ import { SignInButton } from "./signin.js";
 import { LanguagePicker, Notice, useAction, useMedia, Views, WIDE } from "./ui.js";
 import "./admin.css";
 
-const SETTINGS = ["assistant", "models", "limits", "rules", "notifications", "repos", "privacy", "account"] as const;
+const SETTINGS = ["assistant", "models", "limits", "rules", "notifications", "repos", "privacy", "audit", "account"] as const;
 type Setting = (typeof SETTINGS)[number];
-const MENU = [["conversations", "chats"], ["knowledge", "knowledge"], ["sharing", "sharing"], ["audit", "activity"], ["settings", "settings"]] as const;
+const MENU = [["inbox", "inbox"], ["knowledge", "knowledge"], ["sharing", "sharing"], ["settings", "settings"]] as const;
 type Page = (typeof MENU)[number][0];
 
 type Props = { status: Status; refresh(): Promise<void>; error: string | null; clearError(): void };
@@ -30,12 +31,22 @@ export default function Admin({ status, refresh, error, clearError }: Props) {
   // The page is in the address, so a reload or a link leads back to the same place.
   const [first = "", ...rest] = hash.slice(1).split("/");
   const setting = SETTINGS.find((x) => x === first) ?? null;
-  const page: Page = setting ? "settings" : MENU.find(([x]) => x === first)?.[0] ?? "knowledge";
+  const page: Page = setting ? "settings" : first === "requests" || first === "conversations" ? "inbox" : MENU.find(([x]) => x === first)?.[0] ?? "knowledge";
+  // Requests arrive while the dashboard is open. A failed look changes nothing on the page.
+  const [waiting, setWaiting] = useState(status.newRequests);
+  useEffect(() => setWaiting(status.newRequests), [status]);
+  useEffect(() => {
+    if (!dashboard) return;
+    const look = () => { if (!document.hidden) api<Status>("/status").then((s) => setWaiting(s.newRequests), () => {}); };
+    look();
+    const timer = setInterval(look, 60_000);
+    return () => clearInterval(timer);
+  }, [dashboard, page]);
   return (
     <div className="admin">
       <header className="top">
         <a className="brand" href="/admin"><Nev />OpenWhoami</a>
-        {dashboard && <nav className="menu" aria-label={t("nav.label")}>{MENU.map(([x, icon]) => <a key={x} href={`#${x}`} aria-current={x === page ? "page" : undefined}><Icon name={icon} /><span>{t(`nav.${x}`)}</span></a>)}</nav>}
+        {dashboard && <nav className="menu" aria-label={t("nav.label")}>{MENU.map(([x, icon]) => <a key={x} href={x === "inbox" ? "#requests" : `#${x}`} aria-current={x === page ? "page" : undefined}><span className="pill"><Icon name={icon} />{x === "inbox" && waiting > 0 && <span className="badge">{waiting}<span className="unseen"> {t("nav.waiting")}</span></span>}</span><span>{t(`nav.${x}`)}</span></a>)}</nav>}
         <div className="top-end">
           {dashboard ? status.visitor.chat && <a className="button" href={status.publicUrl} target="_blank" rel="noreferrer"><span>{t("nav.open")}</span><Icon name="open" /></a>
             : <><LanguagePicker />{status.session === "owner" && <SignOut refresh={refresh} />}</>}
@@ -44,10 +55,9 @@ export default function Admin({ status, refresh, error, clearError }: Props) {
       <main className={dashboard ? "page wide" : "page"}>
         {error && <div className="dismiss"><Notice code={error} /><button type="button" className="quiet square" aria-label={t("close")} onClick={clearError}><Icon name="close" /></button></div>}
         {dashboard ? (
-          page === "conversations" ? <ConversationsPanel status={status} id={rest[0] ?? null} />
+          page === "inbox" ? <InboxPage status={status} waiting={waiting} refresh={refresh} tab={first === "conversations" ? "conversations" : "requests"} id={rest[0] ?? null} />
           : page === "knowledge" ? <KnowledgePage status={status} view={rest[0]} />
           : page === "sharing" ? <SharingPage status={status} view={rest[0]} onSaved={() => void refresh()} />
-          : page === "audit" ? <><h1>{t("nav.audit")}</h1><AuditPanel /></>
           : <SettingsPage status={status} refresh={refresh} at={setting} />
         ) : status.session !== "none" ? <Wizard key={status.session} status={status} refresh={refresh} />
           : status.claimed ? <><h1>{t("public.ownerSignIn")}</h1>{status.logins.map((p) => <SignInButton key={p} provider={p} />)}</>
@@ -75,6 +85,7 @@ function SettingsPage({ status, refresh, at }: { status: Status; refresh(): Prom
         {tab === "notifications" && <NotificationsPanel />}
         {tab === "repos" && <ReposPanel status={status} />}
         {tab === "privacy" && <RetentionPanel onSaved={() => void refresh()} />}
+        {tab === "audit" && <AuditPanel />}
         {tab === "account" && <ul className="list">
           <li><div><strong>{status.owner?.label}</strong><small>{t(status.owner?.provider === "google" ? "signin.google" : "signin.github")}</small></div><SignOut refresh={refresh} /></li>
           <li><div><strong>{t("languageLabel")}</strong><small>{t("settings.language")}</small></div><LanguagePicker /></li>

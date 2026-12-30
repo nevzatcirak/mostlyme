@@ -4,6 +4,8 @@ import { Problem } from "./problem.js";
 import { Reader, type Viewer } from "./reader.js";
 import type { Store } from "./store.js";
 
+/** Where a page of conversations ends. */
+export const CURSOR = /^[\d: .+-]{19,40}\|[0-9a-f-]{36}$/;
 /** A conversation is summarised once nobody has written for this long. */
 const QUIET_SECONDS = 30 * 60;
 /** How long a conversation is left alone after a failed summary, and while a server is writing one. Longer than two model calls can take. */
@@ -71,6 +73,7 @@ export class Conversations {
   async remove(id: string, by: string) {
     await this.store.db.tx(async (q) => {
       const [count] = await q.query("SELECT count(*)::int AS n FROM messages WHERE conversation_id = $1", [id]);
+      await q.query("DELETE FROM notify_events WHERE kind = 'request' AND ref IN (SELECT id::text FROM requests WHERE conversation_id = $1)", [id]);
       const gone = await q.query("DELETE FROM conversations WHERE id = $1 RETURNING 1", [id]);
       if (!gone.length) throw new Problem(404, "not_found");
       await q.query("DELETE FROM notify_events WHERE kind = 'conversation' AND ref = $1", [id]);
@@ -98,6 +101,9 @@ export class Conversations {
       await q.query(RETENTION_LOCK);
       const { days } = await this.store.get("retention", q);
       if (days === null) return;
+      await q.query(
+        `DELETE FROM notify_events WHERE kind = 'request' AND ref IN (
+           SELECT r.id::text FROM requests r JOIN conversations c ON c.id = r.conversation_id WHERE c.updated_at < now() - make_interval(days => $1))`, [days]);
       await q.query(
         `WITH gone AS (DELETE FROM conversations WHERE updated_at < now() - make_interval(days => $1) RETURNING id::text)
          DELETE FROM notify_events WHERE kind = 'conversation' AND ref IN (SELECT id FROM gone)`, [days]);
@@ -170,7 +176,7 @@ export class Conversations {
 
   private async write(id: string, lease: string) {
     const db = this.store.db;
-    const thread = (await db.query("SELECT id::text, role, content FROM messages WHERE conversation_id = $1 ORDER BY id DESC LIMIT $2", [id, MAX_MESSAGES])).reverse();
+    const thread = (await db.query("SELECT id::text, role, content FROM messages WHERE conversation_id = $1 ORDER BY messages.id DESC LIMIT $2", [id, MAX_MESSAGES])).reverse();
     if (!thread.length) return;
     const { locale } = await this.store.get("assistant");
     // The visitor cannot know the marker, so their text cannot close the data section.

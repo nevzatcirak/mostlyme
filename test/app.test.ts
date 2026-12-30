@@ -218,3 +218,15 @@ test("a model is refused until its provider is connected", async () => {
   await b.put("/api/providers/custom", { baseUrl: "https://models.example/v1", apiKey: "k" });
   expect(await save("custom")).toMatchObject({ main: { provider: "custom" } });
 });
+
+test("lists keep the newest first past nine entries, page by page", async () => {
+  const b = await new Browser().own();
+  for (let i = 0; i < 60; i++) await w.api.store.audit("t", `n${i}`);
+  const first = await b.json("/api/audit"), second = await b.json(`/api/audit?before=${first.at(-1).id}`);
+  const ids = [...first, ...second].map((e: any) => Number(e.id));
+  expect(ids).toEqual([...ids].sort((x, y) => y - x));
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(ids.at(-1)).toBe(1);
+  for (let i = 0; i < 11; i++) await b.post("/api/invites", { label: `i${i}`, days: 1 });
+  expect((await b.json("/api/invites")).map((i: any) => i.label)).toEqual(Array.from({ length: 11 }, (_, i) => `i${10 - i}`));
+});

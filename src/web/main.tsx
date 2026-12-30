@@ -44,7 +44,7 @@ function App() {
       if (atAdmin) {
         const place = next.session === "owner" && !location.hash ? takePlace() : null;
         if (place) location.hash = place;
-      } else if (next.dashboard && (!next.claimed || location.hash.startsWith("#conversations"))) {
+      } else if (next.dashboard && (!next.claimed || /^#(conversations|requests)/.test(location.hash))) {
         // Nobody has set this up yet, or an older notification led here.
         return location.replace(`/admin${location.hash}`);
       }

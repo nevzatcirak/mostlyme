@@ -1,9 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { MAX_MESSAGE, type ChatEvent, type ChatMessage, type Status } from "../shared/schema.js";
+import { MAX_MESSAGE, type ChatEvent, type ChatMessage, type ChatState, type RequestDraft, type Status } from "../shared/schema.js";
 import { api, ApiError } from "./api.js";
 import { Answer, Note } from "./answer.js";
 import { useT, type Key } from "./i18n.js";
 import { Icon, StopIcon, type IconName } from "./icons.js";
+import { RequestForm, Sent } from "./request-form.js";
 import { SignInButton } from "./signin.js";
 import { LanguagePicker, Notice, REPO_URL, useAction, useMedia } from "./ui.js";
 import "./assistant.css";
@@ -87,6 +88,8 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
   const [state, setState] = useState<"idle" | "thinking" | "looking" | "writing">("idle");
   const [error, setError] = useState<string | null>(pageError);
   const [notes, setNotes] = useState<{ message: ChatMessage; note: number | null } | null>(null);
+  const [form, setForm] = useState<RequestDraft | null>(null);
+  const [sent, setSent] = useState<ChatState["requests"]>([]);
   const running = useRef<AbortController | null>(null);
   const stage = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -105,16 +108,16 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
 
   useEffect(() => {
     let current = true;
-    api<{ id: string; messages: ChatMessage[] } | null>("/chat").then((c) => {
-      if (current && c && !running.current) { setConversation(c.id); setMessages(c.messages); }
+    api<ChatState | null>("/chat").then((c) => {
+      if (current && c && !running.current) { setConversation(c.id); setMessages(c.messages); setSent(c.requests); }
     }, () => {});
     return () => { current = false; running.current?.abort(); };
   }, []);
   useEffect(() => { if (pageError) setError(pageError); }, [pageError]);
-  useLayoutEffect(() => { const s = stage.current; if (s && follow.current && messages.length) s.scrollTop = s.scrollHeight; }, [messages, state]);
+  useLayoutEffect(() => { const s = stage.current; if (s && follow.current && messages.length) s.scrollTop = s.scrollHeight; }, [messages, state, form, sent]);
   useLayoutEffect(() => { const b = box.current; if (b) { b.style.height = "auto"; b.style.height = `${b.scrollHeight}px`; } }, [draft]);
 
-  const fresh = () => { setMessages([]); setConversation(null); setError(null); setNotes(null); clearError(); if (!touch) box.current?.focus(); };
+  const fresh = () => { setMessages([]); setConversation(null); setError(null); setNotes(null); setForm(null); setSent([]); clearError(); if (!touch) box.current?.focus(); };
   const send = async (text: string) => {
     if (busy || !text.trim()) return;
     const stop = (running.current = new AbortController());
@@ -129,6 +132,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
         if (e.type === "start") setConversation(e.conversation);
         else if (e.type === "looking") setState("looking");
         else if (e.type === "text") { answer.content += e.text; setState("writing"); show(); }
+        else if (e.type === "request") setForm(e.draft);
         else if (e.type === "redo") { answer.content = ""; setState("looking"); show(); }
         else if (e.type === "facts") { answer.facts = e.facts; show(); }
         else if (e.type === "error") throw new ApiError(e.error);
@@ -142,7 +146,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
         if (!answer.content) { setMessages(before); setDraft(text); }
         // The sign-in ran out meanwhile: show the page that offers it again.
         if (e instanceof ApiError && e.message === "visitor_sign_in") void refresh();
-        if (e instanceof ApiError && e.message === "conversation_closed") { setConversation(null); setMessages([]); }
+        if (e instanceof ApiError && e.message === "conversation_closed") { setConversation(null); setMessages([]); setForm(null); setSent([]); }
       }
     } finally {
       running.current = null;
@@ -172,7 +176,9 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
               ))}
             </ol>
           )}
-          {!busy && messages.length > 0 && status.visitor.signIn === "more" && (
+          {!busy && form && conversation && <RequestForm key={JSON.stringify(form)} draft={form} conversation={conversation} person={person} onCancel={() => setForm(null)} onSent={(all) => { setSent(all); setForm(null); }} />}
+          {sent.length > 0 && <Sent requests={sent} />}
+          {!busy && !form && messages.length > 0 && status.visitor.signIn === "more" && (
             <aside className="more"><p>{t("chat.more")}</p><div className="row">{status.visitor.logins.map((p) => <SignInButton key={p} provider={p} visitor />)}</div></aside>
           )}
           <p role="status" className={waiting ? "waiting" : "unseen"}>{waiting}</p>
