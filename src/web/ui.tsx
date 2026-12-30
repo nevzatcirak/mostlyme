@@ -68,3 +68,9 @@ export function Form({ onSave, submit, action, children, extra }: {
     </form>
   );
 }
+
+/** The assistant introducing itself. */
+export function Hello({ name, children }: { name: string; children: ReactNode }) {
+  const t = useT();
+  return <div className="hello"><span className="face" aria-hidden="true">{[...name][0]}</span><div><h1>{t("public.greeting", { name })}</h1><p>{children}</p></div></div>;
+}

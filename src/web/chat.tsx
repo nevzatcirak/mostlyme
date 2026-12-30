@@ -3,7 +3,7 @@ import { CORE_RELATIONS, MAX_MESSAGE, type ChatEvent, type ChatMessage, type Sta
 import { api, ApiError } from "./api.js";
 import { useT } from "./i18n.js";
 import { SignInButton } from "./setup.js";
-import { Notice, useAction } from "./ui.js";
+import { Hello, Notice, useAction } from "./ui.js";
 
 /** Reads the answer line by line while it is being written. */
 async function* ask(text: string, conversation: string | null, signal: AbortSignal): AsyncGenerator<ChatEvent> {
@@ -77,8 +77,7 @@ export function Chat({ status, refresh }: { status: Status; refresh(): Promise<v
     <div className="chat">
       {messages.length === 0 && (
         <>
-          <h1>{t("public.greeting", { name: status.assistant.name })}</h1>
-          <p>{t("chat.intro")}</p>
+          <Hello name={status.assistant.name}>{t("chat.intro")}</Hello>
           <div className="row">{(["chat.ask1", "chat.ask2", "chat.ask3"] as const).map((k) => <button key={k} type="button" disabled={busy} onClick={() => void send(t(k))}>{t(k)}</button>)}</div>
         </>
       )}
