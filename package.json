@@ -28,6 +28,8 @@
     "@langchain/langgraph": "^1.8.2",
     "@langchain/openai": "^1.9.1",
     "@modelcontextprotocol/server": "^2.6.0",
+    "@openuidev/lang-core": "^1.4.3",
+    "@openuidev/react-lang": "^1.4.3",
     "hono": "^5.0.7",
     "langchain": "^1.6.16",
     "pg": "^8.23.1",
