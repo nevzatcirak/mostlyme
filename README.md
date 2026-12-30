@@ -30,7 +30,7 @@ cd openwhoami
 npm install && npm run build && npm start
 ```
 
-Open http://localhost:3000 and enter the setup code from your terminal. The wizard asks for the rest.
+Open http://localhost:3000/admin and enter the setup code from your terminal. The wizard asks for the rest. Visitors get the assistant at http://localhost:3000, and nothing else.
 
 <details>
 <summary><b>Run it with Docker and Postgres</b></summary>
@@ -41,7 +41,7 @@ docker compose up -d --build
 docker compose logs app     # shows the setup code
 ```
 
-On a server, add `PUBLIC_URL=https://your.domain` to `.env` and put an HTTPS proxy in front of port 3000.
+On a server, add `PUBLIC_URL=https://your.domain` to `.env` and put an HTTPS proxy in front of port 3000. To keep the dashboard off the internet, see [Only the assistant in public](#only-the-assistant-in-public).
 </details>
 
 <details>
@@ -69,25 +69,35 @@ Everything can be changed later in the dashboard.
 
 ## Teach it about yourself
 
-<img src="docs/images/knowledge.png" alt="Dashboard listing facts found in a CV and repositories, each with its source quote, waiting for approval" width="620">
+<img src="docs/images/knowledge.png" alt="Dashboard listing facts found in a CV and repositories, grouped, with some selected for approval" width="820">
 
 1. **Add sources.** A CV or LinkedIn PDF, your own notes, and the repositories you have made visible.
-2. **Review the facts.** Each one shows the quote it came from. Quotes and names that are not in the source are thrown away before you see them. Whether the quote really supports the fact is for you to judge.
+2. **Review the facts.** They come in groups, and each one shows the quote it came from. Quotes and names that are not in the source are thrown away before you see them. Whether the quote really supports the fact is for you to judge.
 3. **Choose who sees them.** Everyone, signed-in visitors, invited people or nobody.
 
 Hide a repository later and everything that rests only on it disappears with it. A fact that another source also backs stays, so hide the fact itself to withdraw it.
 
 ## Let people ask
 
-<img src="docs/images/chat.png" alt="An answer with numbered notes that open the evidence behind each claim" width="620">
+<img src="docs/images/chat.png" alt="An answer with numbered notes, and the evidence behind each claim beside it" width="820">
 
-Turn on chat under **Sharing**. The assistant answers only from facts that the visitor may see:
+Turn on the assistant page under **Sharing**. The assistant answers only from facts that the visitor may see:
 
 - **Everyone** sees what you made public.
 - **Signed-in visitors** also see what you share with people who show who they are, through GitHub or Google.
 - **Invited people** open a link you create for them. You can withdraw it at any time.
 
 Claims carry numbered notes that show what they rest on. The model picks the notes, and code removes any that point to a fact it was not given. For GitHub sign-in by visitors, tick "Let other people's accounts use this app" when you create the GitHub App.
+
+## Only the assistant in public
+
+The dashboard can live on its own port, so the public address has no sign-in page and no administration at all:
+
+```bash
+ADMIN_URL=http://localhost:3001
+```
+
+Publish port 3000 and keep 3001 to yourself, for example through an SSH tunnel: `ssh -L 3001:localhost:3001 your.server`. Docker Compose already binds it to the server itself only. Set this before you create the GitHub App, or add `<ADMIN_URL>/api/auth/github/callback` to its callback addresses.
 
 ## Let AI assistants ask about you
 
@@ -131,6 +141,8 @@ The reasoning behind these choices is in the [decision records](docs/adr).
 |---|---|---|
 | `PUBLIC_URL` | `http://localhost:3000` | The exact address people use. Sign-in depends on it. |
 | `PORT` | `3000` | |
+| `ADMIN_URL` | same as `PUBLIC_URL` | Gives the dashboard its own address and port. The public one then serves only the assistant. |
+| `ADMIN_PORT` | `3001` | The dashboard's port, used when `ADMIN_URL` is set. |
 | `DATABASE_URL` | built-in database | A Postgres address. |
 | `OPENWHOAMI_SECRET` | created in `DATA_DIR` | Encrypts stored keys. Back it up. |
 | `DATA_DIR` | `./data` | Built-in database and generated secret. |

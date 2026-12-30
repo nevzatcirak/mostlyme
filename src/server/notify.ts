@@ -51,7 +51,7 @@ export class Notifier {
   private timer: NodeJS.Timeout | undefined;
   private draining: Promise<void> | undefined;
 
-  constructor(private store: Store, private publicUrl: string, private http: typeof fetch, deps: Partial<NotifierDeps> = {}) {
+  constructor(private store: Store, /** Where the owner reads conversations. */ private dashboard: string, private http: typeof fetch, deps: Partial<NotifierDeps> = {}) {
     this.deps = { mailer: (o) => nodemailer.createTransport(o), now: () => new Date(), eager: true, ...deps };
   }
 
@@ -319,7 +319,7 @@ export class Notifier {
     const { name, locale } = await this.store.get("assistant");
     const t = text(locale), who = clean(name), zone = config.timeZone;
     const stamp = (d: Date, long: boolean) => new Intl.DateTimeFormat(locale, { timeZone: zone, ...(long ? { dateStyle: "medium", timeStyle: "short" } : { timeStyle: "short" }) }).format(d);
-    const link = `${t.dashboard} ${this.publicUrl}/#conversations${kind === "event" ? `/${events[0]!.ref}` : ""}`;
+    const link = `${t.dashboard} ${this.dashboard}#conversations${kind === "event" ? `/${events[0]!.ref}` : ""}`;
     // Conversations deleted in the meantime are left out, also from the count.
     const total = events.length;
     if (kind === "event") {

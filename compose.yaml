@@ -2,9 +2,12 @@ services:
   app:
     build: .
     restart: unless-stopped
-    ports: ["3000:3000"]
+    ports: ["3000:3000", "127.0.0.1:${ADMIN_PORT:-3001}:${ADMIN_PORT:-3001}"]
     environment:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      # Set it to move the dashboard to its own port, reachable from this machine only.
+      ADMIN_URL: ${ADMIN_URL:-}
+      ADMIN_PORT: ${ADMIN_PORT:-3001}
       DATABASE_URL: postgres://openwhoami@db:5432/openwhoami
       # Kept out of the address, where characters such as # would need escaping.
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}

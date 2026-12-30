@@ -9,7 +9,7 @@ type Fetch = typeof fetch;
 const API = "https://api.github.com";
 
 export class GitHub {
-  constructor(private store: Store, private publicUrl: string, private http: Fetch) {}
+  constructor(private store: Store, private publicUrl: string, private http: Fetch, private adminUrl = publicUrl) {}
 
   // --- The App that belongs to this instance ---
 
@@ -18,9 +18,9 @@ export class GitHub {
       name: `${name.normalize("NFKD").replace(/[^\w -]/g, "").trim().slice(0, 20) || "assistant"}-${randomToken(4).replace(/[^a-zA-Z0-9]/g, "x")}`,
       url: this.publicUrl,
       description: "Private connection for a self-hosted OpenWhoami assistant.",
-      redirect_url: `${this.publicUrl}/api/setup/github/callback`,
-      callback_urls: [`${this.publicUrl}/api/auth/github/callback`],
-      setup_url: `${this.publicUrl}/?installed=1`,
+      redirect_url: `${this.adminUrl}/api/setup/github/callback`,
+      callback_urls: [...new Set([this.publicUrl, this.adminUrl])].map((base) => `${base}/api/auth/github/callback`),
+      setup_url: `${this.adminUrl}/admin?installed=1`,
       // A private App can only be installed on its owner's account. Installations
       // on any other account stay untrusted until the owner approves them.
       public: open,
@@ -56,24 +56,24 @@ export class GitHub {
 
   // --- Sign-in. The user token is used once, to read who signed in, and is not stored ---
 
-  async authorizeUrl(state: string, verifier: string) {
+  async authorizeUrl(state: string, verifier: string, base: string) {
     const { clientId } = await this.needApp();
     const url = new URL("https://github.com/login/oauth/authorize");
     url.search = new URLSearchParams({
-      client_id: clientId, state, redirect_uri: `${this.publicUrl}/api/auth/github/callback`,
+      client_id: clientId, state, redirect_uri: `${base}/api/auth/github/callback`,
       code_challenge: sha256(verifier), code_challenge_method: "S256",
     }).toString();
     return url.toString();
   }
 
-  async identify(code: string, verifier: string): Promise<Identity> {
+  async identify(code: string, verifier: string, base: string): Promise<Identity> {
     const { clientId } = await this.needApp();
     const token = await this.json("https://github.com/login/oauth/access_token", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         client_id: clientId, client_secret: await this.store.secret("github.client_secret"),
-        code, code_verifier: verifier, redirect_uri: `${this.publicUrl}/api/auth/github/callback`,
+        code, code_verifier: verifier, redirect_uri: `${base}/api/auth/github/callback`,
       }),
     });
     if (!token.access_token) throw new Problem(400, "login_failed");

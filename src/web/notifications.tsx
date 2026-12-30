@@ -2,29 +2,38 @@ import { useState } from "react";
 import type { Delivery, NotificationsState, NotificationsUpdate } from "../shared/notifications.js";
 import { api } from "./api.js";
 import { useLocale, useT } from "./i18n.js";
-import { Field, Form, Loaded, Notice, useAction, useLoad } from "./ui.js";
+import { Field, Form, Loaded, Notice, Sheet, useAction, useLoad } from "./ui.js";
 
 type Props = { state: NotificationsState; set(state: NotificationsState): void };
 const hours = Array.from({ length: 24 }, (_, h) => h);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+const FORMS = { email: EmailForm, telegram: TelegramForm, when: ScheduleForm };
+type Part = keyof typeof FORMS;
+
 export function NotificationsPanel() {
   const t = useT();
   const loaded = useLoad<NotificationsState>("/notifications");
+  const [part, setPart] = useState<Part | null>(null);
+  const Open = part && FORMS[part];
   return (
-    <>
-      <p className="lead">{t("notify.text")}</p>
-      <Loaded of={loaded}>
-        {(state) => (
+    <Loaded of={loaded}>
+      {(state) => {
+        const { email, telegram, when } = state.config;
+        const now: Record<Part, string> = {
+          email: email.enabled ? t("notify.on", { to: email.to }) : t("notify.off"),
+          telegram: telegram.enabled ? t("notify.on", { to: telegram.chatId }) : t("notify.off"),
+          when: t(when === "digest" ? "notify.whenDigest" : "notify.whenInstant"),
+        };
+        return (
           <>
-            <EmailForm state={state} set={loaded.setData} />
-            <TelegramForm state={state} set={loaded.setData} />
-            <ScheduleForm state={state} set={loaded.setData} />
+            <ul className="list">{(["email", "telegram", "when"] as const).map((x) => <li key={x}><div><strong>{t(`notify.${x}`)}</strong><small>{now[x]}</small></div><button type="button" aria-label={`${t("change")}: ${t(`notify.${x}`)}`} onClick={() => setPart(x)}>{t("change")}</button></li>)}</ul>
             <Recent items={state.recent} />
+            {Open && <Sheet title={t(`notify.${part}`)} onClose={() => setPart(null)}><Open state={state} set={loaded.setData} /></Sheet>}
           </>
-        )}
-      </Loaded>
-    </>
+        );
+      }}
+    </Loaded>
   );
 }
 
@@ -40,7 +49,6 @@ function EmailForm({ state, set }: Props) {
   const dirty = password !== "" || !same(v, state.config.email);
   return (
     <section>
-      <h2>{t("notify.email")}</h2>
       <p>{t("notify.emailText")}</p>
       <Form action={save} onSave={async () => { const saved = await put({ email: v, ...(password && { smtpPassword: password }) }, set); setV(stored(v, saved.email)); setPassword((p) => (p === password ? "" : p)); }}
         extra={<>
@@ -79,7 +87,6 @@ function TelegramForm({ state, set }: Props) {
   const dirty = token !== "" || !same(v, state.config.telegram);
   return (
     <section>
-      <h2>{t("notify.telegram")}</h2>
       <p>{t("notify.telegramText")}</p>
       <Form action={save} onSave={async () => { const saved = await put({ telegram: v, ...(token && { telegramToken: token }) }, set); setV(stored(v, saved.telegram)); setToken((x) => (x === token ? "" : x)); }}
         extra={<>
@@ -113,7 +120,6 @@ function ScheduleForm({ state, set }: Props) {
   const zones = [...new Set(["UTC", v.timeZone, ...Intl.supportedValuesOf("timeZone")])];
   return (
     <section>
-      <h2>{t("notify.when")}</h2>
       <Form action={action} onSave={() => put({ schedule: v }, set)}>
         <Field label={t("notify.when")}>
           {(p) => (

@@ -9,8 +9,8 @@ test("setup with GitHub: unlock, create the App, sign in, own the instance", asy
   expect((await b.json("/api/status"))).toMatchObject({ claimed: false, session: "none", assistant: { name: "Cirak" } });
   expect((await b.unlock()).status).toBe(200);
   expect((await b.put("/api/settings/assistant", { name: "Jeeves", locale: "tr", tone: "playful" })).status).toBe(200);
-  expect((await b.createApp()).headers.get("location")).toBe("/");
-  expect((await b.login("github")).headers.get("location")).toBe("/");
+  expect((await b.createApp()).headers.get("location")).toBe("/admin");
+  expect((await b.login("github")).headers.get("location")).toBe("/admin");
   expect(await b.json("/api/status")).toMatchObject({ claimed: true, session: "owner", owner: { label: "ada", provider: "github" }, logins: ["github"], assistant: { name: "Jeeves" } });
 });
 
@@ -18,7 +18,7 @@ test("setup with Google needs no GitHub App, and GitHub can be connected later",
   const b = new Browser();
   await b.unlock();
   expect((await b.put("/api/setup/google", { clientId: GOOGLE_CLIENT, clientSecret: "google-secret" })).status).toBe(200);
-  expect((await b.login("google")).headers.get("location")).toBe("/");
+  expect((await b.login("google")).headers.get("location")).toBe("/admin");
   expect(await b.json("/api/status")).toMatchObject({ session: "owner", owner: { label: "a@b.co", provider: "google" }, githubApp: null, logins: ["google"] });
   await b.createApp();
   w.gh.installations = [{ id: 1, account: { id: 7, login: "ada" } }, { id: 2, account: { id: 8, login: "stranger" } }];
@@ -27,7 +27,7 @@ test("setup with Google needs no GitHub App, and GitHub can be connected later",
   expect(installations.map((i: any) => [i.account, i.trusted])).toEqual([["ada", true], ["stranger", false]]);
   expect(repos).toHaveLength(1);
   // The App also allows GitHub sign-in, but that identity does not own the instance.
-  expect((await new Browser().login("github")).headers.get("location")).toBe("/?error=not_owner");
+  expect((await new Browser().login("github")).headers.get("location")).toBe("/admin?error=not_owner");
 });
 
 test.each([["nonce", "other"], ["aud", "other"], ["iss", "https://evil.example"], ["exp", 1], ["sub", ""]])("Google token with a wrong %s is refused", async (key, value) => {
@@ -35,7 +35,7 @@ test.each([["nonce", "other"], ["aud", "other"], ["iss", "https://evil.example"]
   await b.unlock();
   await b.put("/api/setup/google", { clientId: GOOGLE_CLIENT, clientSecret: "google-secret" });
   w.claims = { [key]: value };
-  expect((await b.login("google")).headers.get("location")).toBe("/?error=login_failed");
+  expect((await b.login("google")).headers.get("location")).toBe("/admin?error=login_failed");
   expect(await w.api.auth.owner()).toBeNull();
 });
 
@@ -43,7 +43,7 @@ test("nobody can claim an instance without the setup code", async () => {
   const b = new Browser();
   await b.unlock(); await b.createApp();
   const stranger = new Browser();
-  expect((await stranger.go("/api/auth/github/start")).headers.get("location")).toBe("/?error=setup_required");
+  expect((await stranger.go("/api/auth/github/start")).headers.get("location")).toBe("/admin?error=setup_required");
   expect((await stranger.post("/api/setup/unlock", { code: "guess" })).status).toBe(403);
   expect((await stranger.post("/api/setup/github/manifest", { open: false })).status).toBe(401);
   expect(await w.api.auth.owner()).toBeNull();
@@ -61,7 +61,7 @@ test("setup access ends with the claim, also for an unlock or change already und
   await slow.unlock();
   // Ownership is claimed while GitHub is still answering the other browser.
   w.during = (url) => (url.includes("/conversions") ? w.api.auth.claim({ provider: "github", subject: "7", label: "ada" }) : undefined);
-  expect((await slow.createApp()).headers.get("location")).toBe("/?error=not_allowed");
+  expect((await slow.createApp()).headers.get("location")).toBe("/admin?error=not_allowed");
   expect(await w.db.query("SELECT * FROM github_app")).toHaveLength(0);
   expect(await w.db.query("SELECT * FROM secrets")).toHaveLength(0);
   late.jar.set("__Host-owm", (await w.api.auth.createSession("setup")).token);
@@ -77,10 +77,10 @@ test("once owned: the setup code and other setup sessions stop working, and only
   expect(await w.api.auth.issueSetupCode()).toBeNull();
   // A reused username with a different account id is a different person.
   w.gh.user = { id: 99, login: "ada" };
-  expect((await new Browser().login("github")).headers.get("location")).toBe("/?error=not_owner");
+  expect((await new Browser().login("github")).headers.get("location")).toBe("/admin?error=not_owner");
   // A renamed account is still the owner.
   w.gh.user = { id: 7, login: "ada-l" };
-  expect((await b.login("github")).headers.get("location")).toBe("/");
+  expect((await b.login("github")).headers.get("location")).toBe("/admin");
   expect((await b.json("/api/status")).owner.label).toBe("ada-l");
 });
 
@@ -93,11 +93,11 @@ test("a callback works once, and only in the browser that started it", async () 
   const b = await new Browser().own();
   const state = new URL((await b.go("/api/auth/github/start")).headers.get("location")!).searchParams.get("state");
   const path = `/api/auth/github/callback?code=c&state=${state}`;
-  expect((await new Browser().go(path)).headers.get("location")).toBe("/?error=login_failed");
+  expect((await new Browser().go(path)).headers.get("location")).toBe("/admin?error=login_failed");
   const saved = new Map(b.jar);
-  expect((await b.go(path)).headers.get("location")).toBe("/");
+  expect((await b.go(path)).headers.get("location")).toBe("/admin");
   b.jar = saved;
-  expect((await b.go(path)).headers.get("location")).toBe("/?error=login_failed");
+  expect((await b.go(path)).headers.get("location")).toBe("/admin?error=login_failed");
 });
 
 test("PKCE verifier sent to GitHub matches the challenge", async () => {
