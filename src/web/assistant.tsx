@@ -2,8 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, ty
 import { MAX_MESSAGE, type ChatEvent, type ChatMessage, type Status } from "../shared/schema.js";
 import { api, ApiError } from "./api.js";
 import { Answer, Note } from "./answer.js";
-import { useT } from "./i18n.js";
-import { Icon, StopIcon } from "./icons.js";
+import { useT, type Key } from "./i18n.js";
+import { Icon, StopIcon, type IconName } from "./icons.js";
 import { SignInButton } from "./signin.js";
 import { LanguagePicker, Notice, REPO_URL, useAction, useMedia } from "./ui.js";
 import "./assistant.css";
@@ -95,6 +95,13 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
   const touch = useMedia("(pointer: coarse)");
   const busy = state !== "idle";
   const { name, person } = status.assistant;
+  // Asking for contact details leads nowhere when this visitor may not see any.
+  const asks: { key: "chat.askWho" | "chat.askWhoPerson" | "chat.askNow" | "chat.askProjects" | "chat.askContact" | "chat.askSkills"; hint: Key; icon: IconName }[] = [
+    { key: person ? "chat.askWhoPerson" : "chat.askWho", hint: "chat.askWho.hint", icon: "person" },
+    { key: "chat.askNow", hint: "chat.askNow.hint", icon: "bolt" },
+    { key: "chat.askProjects", hint: "chat.askProjects.hint", icon: "star" },
+    status.visitor.contact ? { key: "chat.askContact", hint: "chat.askContact.hint", icon: "mail" } : { key: "chat.askSkills", hint: "chat.askSkills.hint", icon: "skills" },
+  ];
 
   useEffect(() => {
     let current = true;
@@ -133,6 +140,8 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
         setError(e instanceof ApiError ? e.message : "network");
         // Nothing was answered, so give the question back for another try.
         if (!answer.content) { setMessages(before); setDraft(text); }
+        // The sign-in ran out meanwhile: show the page that offers it again.
+        if (e instanceof ApiError && e.message === "visitor_sign_in") void refresh();
         if (e instanceof ApiError && e.message === "conversation_closed") { setConversation(null); setMessages([]); }
       }
     } finally {
@@ -151,7 +160,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
           {messages.length === 0 ? (
             <div className="start">
               <Greeting status={status}>{t("chat.intro")}</Greeting>
-              <ul className="asks">{(["chat.ask1", "chat.ask2", "chat.ask3", "chat.ask4"] as const).map((k) => <li key={k}><button type="button" disabled={busy} onClick={() => void send(t(k))}>{t(k)}</button></li>)}</ul>
+              <ul className="asks">{asks.map(({ key, hint, icon }) => <li key={key}><button type="button" disabled={busy} onClick={() => void send(t(key, { person }))}><Icon name={icon} /><span>{t(key, { person })}<small>{t(hint)}</small></span></button></li>)}</ul>
             </div>
           ) : (
             <ol className="talk">

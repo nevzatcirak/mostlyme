@@ -141,6 +141,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
         chat: !!who && sharing.chat && !!models.main,
         access: ACCESS[rank], label: c.get("visitor")?.label ?? null,
         logins: visitorLogins,
+        contact: !!sharing.contact && rank >= { public: 1, known: 2, invited: 3, hidden: 9 }[sharing.contactVisibility],
         signIn: rank > 1 ? "none" : sharing.chatFor === "known" ? "required" : visitorLogins.length && (await new Reader(store, rank).hasMore()) ? "more" : "none",
         retentionDays: retention.days,
       },

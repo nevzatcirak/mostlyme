@@ -116,7 +116,7 @@ export type Status = {
   githubApp: { slug: string } | null;
   onboardingDone: boolean;
   /** What somebody who is not the owner can do here. */
-  visitor: { chat: boolean; access: "public" | "known" | "invited"; label: string | null; logins: LoginProvider[]; /** Signing in is needed to ask at all, or would show more. */ signIn: "none" | "more" | "required"; /** Days conversations are kept, or null for no end. */ retentionDays: number | null };
+  visitor: { chat: boolean; access: "public" | "known" | "invited"; label: string | null; logins: LoginProvider[]; /** Whether this visitor may see how to reach the owner. */ contact: boolean; /** Signing in is needed to ask at all, or would show more. */ signIn: "none" | "more" | "required"; /** Days conversations are kept, or null for no end. */ retentionDays: number | null };
 };
 
 // ---- Knowledge ----

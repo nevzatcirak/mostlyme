@@ -71,15 +71,16 @@ const library = makeLibrary(defineComponent, createLibrary as any, {
     const t = useT();
     let columns = list(props.columns).map(text), corner = "";
     // Some models also name the column of the labels.
-    const cells = Math.max(0, ...list(props.rows).map((r: any) => list(r?.props?.cells).length));
-    if (cells && columns.length === cells + 1) { corner = columns[0]!; columns = columns.slice(1); }
+    const cells = list(props.rows).map((r: any) => list(r?.props?.cells).length);
+    // Only when every row says so; a single short row just has an empty end.
+    if (cells.length && cells.every((n) => n > 0 && n === columns.length - 1)) { corner = columns[0]!; columns = columns.slice(1); }
     return (
       <Section title={props.title}>
-        <table className="compare">
+        <div className="compare-box"><table className="compare">
           <caption className="unseen">{text(props.title)}</caption>
           <thead><tr>{corner ? <th scope="col">{corner}</th> : <td><span className="unseen">{t("answer.row")}</span></td>}{columns.map((c, i) => <th key={i} scope="col">{c}</th>)}</tr></thead>
           <tbody><Columns value={columns}><Children of={props.rows} /></Columns></tbody>
-        </table>
+        </table></div>
       </Section>
     );
   },

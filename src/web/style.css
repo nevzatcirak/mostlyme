@@ -132,6 +132,7 @@ dialog::backdrop { background: var(--veil); }
 .cards .techs { margin-bottom: 10px; }
 .asks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .asks button { text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
+.compare-box { overflow-x: auto; }
 .compare { width: 100%; border-collapse: collapse; }
 .compare th, .compare td { text-align: left; vertical-align: top; padding: 10px 16px 10px 0; border-bottom: 1px solid var(--hair); overflow-wrap: anywhere; }
 .compare th { overflow-wrap: break-word; }

@@ -13,8 +13,12 @@ export class Reader {
   /** Whether somebody who signs in would see more. Says nothing about what. */
   async hasMore() {
     if (this.viewer > 1) return false;
-    if ((await this.store.get("sharing")).contactVisibility === "known" && (await this.store.get("sharing")).contact) return true;
-    return (await this.store.db.query("SELECT 1 FROM fact_access WHERE rank = 2 LIMIT 1")).length > 0;
+    const { contact, contactVisibility } = await this.store.get("sharing");
+    if (contact && contactVisibility === "known") return true;
+    // Either a fact, or a repository behind a fact that everybody sees already.
+    return (await this.store.db.query(
+      `SELECT 1 FROM fact_access WHERE rank = 2
+       UNION ALL SELECT 1 FROM evidence e JOIN fact_access f ON f.id = e.fact_id AND f.rank = 1 JOIN sources s ON s.id = e.source_id AND s.kind = 'repo' JOIN repo_access a ON a.id = s.repo_id AND a.rank = 2 LIMIT 1`)).length > 0;
   }
 
   async profile() {

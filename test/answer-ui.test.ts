@@ -139,6 +139,9 @@ test("a table whose label column also has a name keeps every heading over its ow
   expect(html).toMatch(/<thead><tr><th scope="col">Project<\/th><th scope="col">What it does<\/th><th scope="col">Area<\/th><\/tr><\/thead>/);
   expect(html).toContain('<td data-label="What it does">Weaves</td>');
   expect(html).toContain('<td data-label="Area">Textiles</td>');
+  // One short row among full ones keeps its place.
+  const short = drawBlocks('root = Answer([c])\nc = CompareTable("P", ["Speed", "Memory"], [r, s])\nr = Row("a", ["fast", "small"], ["f1"])\ns = Row("b", ["slow"], ["f1"])', [fact("f1")]);
+  expect(short).toContain('<td data-label="Speed">slow</td>');
 });
 
 test("months are written for people, and an open end stays open", () => {
@@ -147,4 +150,5 @@ test("months are written for people, and an open end stays open", () => {
   expect(period(null, "2017-06", "en")).toBe("Jun 2017");
   expect(period("2020", "2023", "en")).toBe("2020 – 2023");
   expect(period("2024-13", null, "en")).toBe("2024-13 –");
+  expect(period(null, "0050-03", "en")).toBe("Mar 50");
 });

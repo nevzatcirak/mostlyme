@@ -27,7 +27,7 @@ export function makeLibrary(define: Define, create: Make, render: Renderers = {}
   });
   const projects = d("Projects", "Project cards.", { title: z.string(), items: z.array(project.ref) });
   const row = d("Row", "One row of a comparison; one cell per column.", { label: z.string(), cells: z.array(z.string()), facts });
-  const table = d("CompareTable", "A comparison of several things side by side.", { title: z.string(), columns: z.array(z.string()), rows: z.array(row.ref) });
+  const table = d("CompareTable", "A comparison of several things side by side. Columns name the cells, not the labels of the rows.", { title: z.string(), columns: z.array(z.string()), rows: z.array(row.ref) });
   const group = d("Group", "A named group of skills.", { name: z.string(), skills: z.array(z.string()), facts });
   const skills = d("Skills", "Skills grouped by area.", { title: z.string(), groups: z.array(group.ref) });
   const ups = d("FollowUps", `Up to ${MAX_QUESTIONS} short questions the visitor may want to ask next. Each becomes a button that sends it.`, { questions: z.array(z.string()) });
