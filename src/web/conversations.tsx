@@ -18,7 +18,7 @@ const useWho = () => {
 
 /** The owner's view of what visitors said: a list, one conversation, and how long they are kept. */
 export function ConversationsPanel({ status, id }: { status: Status; id: string | null }) {
-  return id ? <Thread status={status} id={id} /> : <List />;
+  return id ? <Thread key={id} status={status} id={id} /> : <List />;
 }
 
 function List() {
@@ -61,23 +61,23 @@ function List() {
         }}
       </Loaded>
       <h2>{t("conversations.retention")}</h2>
-      <RetentionPanel />
+      <RetentionPanel onSaved={() => { setMore(null); loaded.load(); }} />
     </>
   );
 }
 
-function RetentionPanel() {
+function RetentionPanel({ onSaved }: { onSaved(): void }) {
   const loaded = useLoad<Retention>("/settings/retention");
-  return <Loaded of={loaded}>{(value) => <RetentionForm value={value} />}</Loaded>;
+  return <Loaded of={loaded}>{(value) => <RetentionForm value={value} onSaved={onSaved} />}</Loaded>;
 }
 
-function RetentionForm({ value }: { value: Retention }) {
+function RetentionForm({ value, onSaved }: { value: Retention; onSaved(): void }) {
   const t = useT();
   const action = useAction();
   const [forever, setForever] = useState(value.days === null);
   const [days, setDays] = useState(String(value.days ?? 90));
   return (
-    <Form action={action} onSave={() => api("/settings/retention", "PUT", { days: forever ? null : Number(days) })}>
+    <Form action={action} onSave={async () => { await api("/settings/retention", "PUT", { days: forever ? null : Number(days) }); onSaved(); }}>
       <label className="check"><input type="checkbox" checked={forever} onChange={(e) => setForever(e.target.checked)} /><span>{t("conversations.forever")}</span></label>
       {!forever && (
         <Field label={t("conversations.retentionDays")} hint={t("conversations.retentionHint")}>

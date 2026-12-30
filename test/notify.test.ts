@@ -65,8 +65,10 @@ async function owner(over: NotificationsUpdate = {}) {
   expect(res.status, await res.clone().text()).toBe(200);
   return b;
 }
-const ev = (n: number, over: Partial<NotifyEvent> = {}): NotifyEvent => ({ kind: "conversation", ref: `c${n}`, rank: 1, label: null, text: `Question ${n}`, ...over });
-async function happen(...events: NotifyEvent[]) { for (const e of events) w.api.notifier.notify(e); await w.api.notifier.idle(); }
+const ev = (n: number, over: Partial<NotifyEvent> = {}): NotifyEvent => ({ kind: "conversation", ref: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, rank: 1, label: null, text: `Question ${n}`, ...over });
+async function happen(...events: NotifyEvent[]) {
+  for (const e of events) await w.db.query("INSERT INTO conversations (id, rank) VALUES ($1, $2) ON CONFLICT DO NOTHING", [e.ref, e.rank]);
+  for (const e of events) { w.api.notifier.notify(e); await w.api.notifier.idle(); } }
 const at = (iso: string) => { now = new Date(iso); return now; };
 const tick = (iso?: string) => w.api.notifier.tick(iso ? at(iso) : now);
 const everything = async () => JSON.stringify(await Promise.all(["settings", "secrets", "audit_log", "notify_events", "notify_outbox", "notify_state", "conversations", "messages"].map((t) => w.db.query(`SELECT * FROM ${t}`))));
@@ -608,4 +610,35 @@ test("retention also removes the copies, and questions waiting for a digest that
   await settings(b, { schedule: { when: "instant", hour: 8, timeZone: "UTC", who: "everyone" } });
   await tick(new Date(+now + 8 * 86_400_000).toISOString());
   expect(await everything()).not.toContain("Still waiting");
+});
+
+test("a conversation deleted before its notification is queued leaves no copy", async () => {
+  await owner();
+  w.api.notifier.notify(ev(1, { text: "Gone already" })); // No such conversation any more.
+  await w.api.notifier.idle();
+  expect(await everything()).not.toContain("Gone already");
+});
+
+test("a digest never goes back to an earlier date when the time zone changes", async () => {
+  const b = await owner({ schedule: { when: "digest", hour: 0, timeZone: "UTC", who: "everyone" } });
+  for (const [n, day] of [[1, "2026-03-01"], [2, "2026-03-02"]] as const) { at(`${day}T00:10:00Z`); await happen(ev(n)); await tick(`${day}T00:20:00Z`); }
+  expect(mails).toHaveLength(2);
+  await settings(b, { schedule: { when: "digest", hour: 0, timeZone: "America/New_York", who: "everyone" } });
+  at("2026-03-02T00:31:00Z");
+  await happen(ev(3));
+  await tick();
+  expect(mails, "still 1 March in New York").toHaveLength(2);
+  await tick("2026-03-03T05:01:00Z");
+  expect(mails).toHaveLength(3);
+  expect(mails[2]!.body).toContain("Question 3");
+});
+
+test("three rounds at once still send one after another, and idle waits for all of them", async () => {
+  await owner({ telegram: { enabled: false, chatId: "-100123" } });
+  await happen(ev(1), ev(2), ev(3));
+  const rounds = [w.api.notifier.drain(now), w.api.notifier.drain(now), w.api.notifier.drain(now)];
+  await w.api.notifier.idle();
+  expect((await w.db.query("SELECT state FROM notify_outbox")).map((r) => r.state)).toEqual(["sent", "sent", "sent"]);
+  await Promise.all(rounds);
+  expect(mails).toHaveLength(3);
 });

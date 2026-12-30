@@ -8,6 +8,7 @@ import { ConversationsPanel } from "./conversations.js";
 import { KnowledgePanel, SharingPanel } from "./knowledge.js";
 import { NotificationsPanel } from "./notifications.js";
 import { AssistantPanel, AuditPanel, LimitsPanel, ModelsPanel, ReposPanel } from "./panels.js";
+import { takePlace } from "./place.js";
 import { SignInButton, Unlock, Wizard } from "./setup.js";
 import { Hello, Notice, REPO_URL, useAction } from "./ui.js";
 import "./style.css";
@@ -32,7 +33,12 @@ function App() {
     setFailure(null);
     const refused = await invited;
     if (refused) setError(refused);
-    try { setStatus(await api<Status>("/status")); } catch (e) { setFailure(e instanceof ApiError ? e.message : "internal"); }
+    try {
+      const next = await api<Status>("/status");
+      const place = next.session === "owner" && !location.hash ? takePlace() : null;
+      if (place) location.hash = place;
+      setStatus(next);
+    } catch (e) { setFailure(e instanceof ApiError ? e.message : "internal"); }
   }, []);
   useEffect(() => void refresh(), [refresh]);
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);

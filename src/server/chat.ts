@@ -37,7 +37,11 @@ export class Chat {
       await this.visitors.count([[`visitor:${visitor.id}`, max], [`address:${address}`, max * PER_ADDRESS]]);
       const id = conversationId ?? (await db.query(
         "INSERT INTO conversations (visitor_id, visitor_label, rank) VALUES ($1, $2, $3) RETURNING id::text", [visitor.id, visitor.label, visitor.rank]))[0]!.id as string;
-      await db.query("INSERT INTO messages (conversation_id, role, content) VALUES ($1, 'visitor', $2)", [id, text]);
+      await db.tx(async (q) => {
+        // Counts as activity at once, so retention cannot delete it while the answer is written.
+        await q.query("UPDATE conversations SET updated_at = now() WHERE id = $1", [id]);
+        await q.query("INSERT INTO messages (conversation_id, role, content) VALUES ($1, 'visitor', $2)", [id, text]);
+      });
       if (!conversationId) this.notify({ kind: "conversation", ref: id, rank: visitor.rank, label: visitor.label, text });
       return { id, run: (signal: AbortSignal) => this.run(id, visitor, signal) };
     } catch (e) {

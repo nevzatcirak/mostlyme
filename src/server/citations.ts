@@ -2,9 +2,10 @@ import { FENCE, ID, mapStrings } from "../shared/answer.js";
 import type { Statement } from "../shared/schema.js";
 import type { AgentEvent } from "./agent.js";
 
-const OPENER = /(^|\n)([ \t]*)```[ \t]*([\w.+-]*)[ \t]*\n/;
-const CLOSER = /(^|\n)[ \t]*```[ \t]*\n/;
-const CLOSER_END = /(^|\n)[ \t]*```[ \t]*$/;
+// A line start is always a real "\n" here: `drain` puts one in front where the text begins a line.
+const OPENER = /(\n)([ \t]*)```[ \t]*([\w.+-]*)[ \t]*\n/;
+const CLOSER = /(^|\n)[ \t]*`{3,}[ \t]*\n/;
+const CLOSER_END = /(^|\n)[ \t]*`{3,}[ \t]*$/;
 
 /**
  * Lets a citation through only when the model was really given that fact.

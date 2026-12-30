@@ -76,6 +76,8 @@ export class Notifier {
     await this.store.db.tx(async (q) => {
       // One queue writer at a time, so the hourly limit is counted without a gap.
       await q.query("SELECT pg_advisory_xact_lock(hashtext('notify.queue'))");
+      // Holds off a delete until the copy exists and can be deleted with it. No copy of what is already gone.
+      if (!(await q.query("SELECT 1 FROM conversations WHERE id = $1::uuid FOR KEY SHARE", [event.ref])).length) return;
       const [row] = await q.query(
         `INSERT INTO notify_events (kind, ref, payload, state, created_at) VALUES ($1, $2, $3::jsonb, $4, $5)
          ON CONFLICT (kind, ref) DO NOTHING RETURNING id::text`,
@@ -95,7 +97,7 @@ export class Notifier {
     // Too many for one hour: the rest waits in a single message that goes out when the hour has room again.
     const [burst] = await q.query(
       `UPDATE notify_outbox SET event_ids = event_ids || $2::bigint
-       WHERE id = (SELECT id FROM notify_outbox WHERE channel = $1 AND kind = 'burst' AND state = 'pending' ORDER BY id DESC LIMIT 1) RETURNING id`, [channel, id]);
+       WHERE id = (SELECT id FROM notify_outbox WHERE channel = $1 AND kind = 'burst' AND state = 'pending' ORDER BY id DESC LIMIT 1) AND state = 'pending' RETURNING id`, [channel, id]);
     if (!burst) {
       const when = new Date(+new Date(recent[0]!.created_at) + HOUR);
       await q.query("INSERT INTO notify_outbox (channel, kind, event_ids, dedupe_key, run_after, created_at) VALUES ($1, 'burst', $2::bigint[], $3, $4, $5) ON CONFLICT DO NOTHING", [channel, [id], `burst:${id}`, when, now]);
@@ -130,10 +132,10 @@ export class Notifier {
     const channels = enabled(config);
     await this.store.db.tx(async (q) => {
       await q.query("SELECT pg_advisory_xact_lock(hashtext('notify.queue'))");
-      // Claims the date, so a second round, a restart or a second process finds it taken.
+      // Only ever moves forward, also when the time zone changes. Claims the date, so a second round, a restart or a second process finds it taken.
       const claimed = await q.query(
         `INSERT INTO notify_state (key, value) VALUES ('digest_day', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value
-         WHERE notify_state.value <> excluded.value RETURNING value`, [local.date]);
+         WHERE notify_state.value < excluded.value RETURNING value`, [local.date]);
       if (!claimed.length) return;
       const taken = await q.query("UPDATE notify_events SET state = 'digested' WHERE state = 'waiting' AND created_at <= $1 RETURNING id::text", [now]);
       const ids = taken.map((r) => r.id as string).sort((a, b) => Number(a) - Number(b));
@@ -145,11 +147,12 @@ export class Notifier {
   }
 
   drain(now = this.deps.now()): Promise<void> {
-    this.draining = (this.draining ?? Promise.resolve()).then(() => this.drainNow(now)).finally(() => { this.draining = undefined; });
-    return this.draining;
+    const mine: Promise<void> = (this.draining ?? Promise.resolve()).catch(() => {}).then(() => this.drainNow(now)).finally(() => { if (this.draining === mine) this.draining = undefined; });
+    return (this.draining = mine);
   }
-  private async drainNow(now: Date) {
+  private async drainNow(from: Date) {
     for (let n = 0; n < 50; n++) {
+      const now = this.clock(from);
       const [row] = await this.store.db.query(
         `UPDATE notify_outbox SET state = 'sending', claimed_at = $1
          WHERE id = (SELECT id FROM notify_outbox WHERE state = 'pending' AND run_after <= $1 ORDER BY run_after, id LIMIT 1 FOR UPDATE SKIP LOCKED)
@@ -159,22 +162,25 @@ export class Notifier {
     }
   }
 
-  private async attempt(id: string, channel: NotifyChannel, kind: Delivery["kind"], ids: string[], attempts: number, now: Date) {
+  /** Sending takes time, so each step reads the clock again. */
+  private clock(from: Date) { return new Date(Math.max(+from, +this.deps.now())); }
+
+  private async attempt(id: string, channel: NotifyChannel, kind: Delivery["kind"], ids: string[], attempts: number, from: Date) {
     const db = this.store.db;
     try {
       const snap = await this.snapshot();
       const events = await this.events(ids);
       if (!enabled(snap.config).includes(channel) || !events.length) {
-        await db.query("UPDATE notify_outbox SET state = 'skipped', done_at = $2 WHERE id = $1", [id, now]);
+        await db.query("UPDATE notify_outbox SET state = 'skipped', done_at = $2 WHERE id = $1", [id, this.clock(from)]);
         return;
       }
       const message = await this.compose(kind, events, snap.config, channel);
       await within(60_000, channel === "email" ? this.sendEmail(snap.config, snap.smtp, message) : this.sendTelegram(snap.config, snap.telegram, message.text));
-      await db.query("UPDATE notify_outbox SET state = 'sent', attempts = $2, error = NULL, done_at = $3 WHERE id = $1", [id, attempts + 1, now]);
+      await db.query("UPDATE notify_outbox SET state = 'sent', attempts = $2, error = NULL, done_at = $3 WHERE id = $1", [id, attempts + 1, this.clock(from)]);
     } catch (e) {
       // Only a short code is kept. What the server said may carry anything, so it is dropped here.
       const code = e instanceof Problem ? e.code : "notify_failed";
-      const tries = attempts + 1;
+      const tries = attempts + 1, now = this.clock(from);
       if (PERMANENT.has(code) || tries > RETRY_AFTER_MS.length) {
         await db.query("UPDATE notify_outbox SET state = 'failed', attempts = $2, error = $3, done_at = $4 WHERE id = $1", [id, tries, code, now]);
         console.error(`Notifications: gave up on a ${channel} message (${code}).`);

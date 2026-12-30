@@ -373,5 +373,7 @@
   "error.notify_timeout": "Sunucu çok geç yanıt verdi.",
   "error.notify_interrupted": "Sunucu gönderirken yeniden başladı. Mesaj ulaşmış da olabilir, ulaşmamış da.",
   "error.notify_failed": "Mesaj gönderilemedi.",
-  "answer.unbacked": "Dayanak yok"
+  "answer.unbacked": "Dayanak yok",
+  "notify.hostExample": "smtp.example.com",
+  "notify.state.queued": "{time} gibi gönderilecek."
 }

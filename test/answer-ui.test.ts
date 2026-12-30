@@ -103,6 +103,7 @@ test("broken, cut-off or unknown code never blanks the answer", () => {
   expect(noRoot).toContain("Lost words here");
   const cut = draw(message("Hi.\n\n```openui-lang\nroot = Answer([t])\nt = Timeline(\"Cut off ti"));
   expect(cut).toContain("Hi.");
+  expect(cut).toContain("Cut off ti");
   for (const garbage of ["", "(((", "root = ", "root = Answer(7)", "root = Answer([1, null, {}])", '"unterminated']) expect(() => drawBlocks(garbage)).not.toThrow();
   expect(() => renderToStaticMarkup(createElement(Blocks, { code: "root = Answer(" }))).not.toThrow();
 });
@@ -114,4 +115,20 @@ a = TimelineItem("Real", ["f1"])
 b = TimelineItem("Made up", [""])`, [fact("f1")]);
   expect(html.match(/No evidence/g)).toHaveLength(1);
   expect(html.indexOf("Made up")).toBeLessThan(html.indexOf("No evidence"));
+});
+
+test("fences: four backticks close a block, code of another kind stays code, and short words survive", () => {
+  expect(splitAnswer("Hi\n```openui-lang\nroot = Answer([])\n````\nBye")).toEqual([
+    { kind: "text", text: "Hi" }, { kind: "ui", code: "root = Answer([])", closed: true }, { kind: "text", text: "Bye" }]);
+  expect(splitAnswer("```text\n```openui-lang\nroot = Answer([])\n```\nBye").map((p) => p.kind)).toEqual(["text"]);
+  expect(readable('x = Group("Go", ["C", "AI"], ["f1"])')).toEqual(["Go", "C", "AI"]);
+});
+
+test("a fence in the middle of a line is never a block, however the text is cut", () => {
+  const whole = 'Inline ```openui-lang\nx = "f99"\n```\n';
+  for (let i = 1; i < whole.length; i++) {
+    const c = new Citations();
+    const out = [...c.write(whole.slice(0, i)), ...c.write(whole.slice(i)), ...c.flush()].map((e) => (e as any).text).join("");
+    expect(out, `cut at ${i}`).toContain('"f99"');
+  }
 });

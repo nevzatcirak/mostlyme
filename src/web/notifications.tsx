@@ -28,7 +28,9 @@ export function NotificationsPanel() {
   );
 }
 
-const put = async (body: NotificationsUpdate, set: Props["set"]) => set(await api<NotificationsState>("/notifications", "PUT", body));
+const put = async (body: NotificationsUpdate, set: Props["set"]) => { const state = await api<NotificationsState>("/notifications", "PUT", body); set(state); return state.config; };
+/** Takes over what the server stored, unless the owner went on typing meanwhile. */
+const stored = <T,>(sent: T, saved: T) => (now: T) => (same(now, sent) ? saved : now);
 
 function EmailForm({ state, set }: Props) {
   const t = useT();
@@ -40,14 +42,14 @@ function EmailForm({ state, set }: Props) {
     <section>
       <h2>{t("notify.email")}</h2>
       <p>{t("notify.emailText")}</p>
-      <Form action={save} onSave={async () => { await put({ email: v, ...(password && { smtpPassword: password }) }, set); setPassword(""); }}
+      <Form action={save} onSave={async () => { const saved = await put({ email: v, ...(password && { smtpPassword: password }) }, set); setV(stored(v, saved.email)); setPassword((p) => (p === password ? "" : p)); }}
         extra={<>
           <button type="button" disabled={dirty || test.busy || save.busy} onClick={() => test.run(() => api("/notifications/test/email", "POST"))}>{t("notify.test")}</button>
-          {state.smtpPassword && <button type="button" className="quiet" disabled={save.busy} onClick={() => save.run(() => put({ smtpPassword: null }, set))}>{t("notify.passwordRemove")}</button>}
+          {state.smtpPassword && <button type="button" className="quiet" disabled={save.busy} onClick={() => save.run(async () => { const off = { ...state.config.email, enabled: false }; await put({ email: off, smtpPassword: null }, set); setV((now) => ({ ...now, enabled: false })); })}>{t("notify.passwordRemove")}</button>}
         </>}>
         <label className="check"><input type="checkbox" checked={v.enabled} onChange={(e) => setV({ ...v, enabled: e.target.checked })} /><span>{t("notify.enable")}</span></label>
         <div className="pair">
-          <Field label={t("notify.host")}>{(p) => <input {...p} maxLength={253} autoComplete="off" spellCheck={false} placeholder="smtp.example.com" value={v.host} onChange={(e) => setV({ ...v, host: e.target.value })} />}</Field>
+          <Field label={t("notify.host")}>{(p) => <input {...p} maxLength={253} autoComplete="off" spellCheck={false} placeholder={t("notify.hostExample")} value={v.host} onChange={(e) => setV({ ...v, host: e.target.value })} />}</Field>
           <Field label={t("notify.port")} hint={t("notify.portHint")}>
             {(p) => <input {...p} type="number" required min={1} max={65535} value={Number.isNaN(v.port) ? "" : v.port} onChange={(e) => setV({ ...v, port: e.target.valueAsNumber })} />}
           </Field>
@@ -79,10 +81,10 @@ function TelegramForm({ state, set }: Props) {
     <section>
       <h2>{t("notify.telegram")}</h2>
       <p>{t("notify.telegramText")}</p>
-      <Form action={save} onSave={async () => { await put({ telegram: v, ...(token && { telegramToken: token }) }, set); setToken(""); }}
+      <Form action={save} onSave={async () => { const saved = await put({ telegram: v, ...(token && { telegramToken: token }) }, set); setV(stored(v, saved.telegram)); setToken((x) => (x === token ? "" : x)); }}
         extra={<>
           <button type="button" disabled={dirty || test.busy || save.busy} onClick={() => test.run(() => api("/notifications/test/telegram", "POST"))}>{t("notify.test")}</button>
-          {state.telegramToken && <button type="button" className="quiet" disabled={save.busy} onClick={() => save.run(() => put({ telegramToken: null }, set))}>{t("notify.tokenRemove")}</button>}
+          {state.telegramToken && <button type="button" className="quiet" disabled={save.busy} onClick={() => save.run(async () => { const off = { ...state.config.telegram, enabled: false }; await put({ telegram: off, telegramToken: null }, set); setV((now) => ({ ...now, enabled: false })); })}>{t("notify.tokenRemove")}</button>}
         </>}>
         <label className="check"><input type="checkbox" checked={v.enabled} onChange={(e) => setV({ ...v, enabled: e.target.checked })} /><span>{t("notify.enable")}</span></label>
         <div className="pair">
@@ -158,7 +160,7 @@ function Recent({ items }: { items: Delivery[] }) {
               <div>
                 <strong>{t(`notify.${d.channel}.label`)}</strong>
                 <span className={d.state === "failed" ? "mark bad" : d.state === "sent" ? "mark" : "mark wait"}>{t(`notify.kind.${d.kind}`)}</span>
-                <small>{d.state === "pending" && d.attempts === 0 ? t("notify.state.sending") : t(`notify.state.${d.state}`, { attempts: d.attempts })}</small>
+                <small>{d.state === "pending" && d.attempts === 0 ? t("notify.state.queued", { time: new Date(d.next ?? d.at).toLocaleTimeString(locale, { timeStyle: "short" }) }) : t(`notify.state.${d.state}`, { attempts: d.attempts })}</small>
                 {d.error && d.state !== "sent" && <small className="bad">{t(`error.${d.error}`)}</small>}
               </div>
               <time dateTime={d.at}>{new Date(d.at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</time>

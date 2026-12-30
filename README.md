@@ -14,7 +14,7 @@ Build a self-hosted AI agent that represents you, backs its claims with evidence
 <p align="center"><b>English</b> · <a href="README.tr.md">Türkçe</a></p>
 
 > [!NOTE]
-> **Early days.** Today you can set it up, teach it about yourself, and let people chat with it and AI assistants ask it over MCP. Notifications and richer answers come next. See the [roadmap](#roadmap).
+> **Early days.** Today you can set it up, teach it about yourself, and let people chat with it and AI assistants ask it over MCP. You can read those conversations and get notified about new ones. Agents talking to agents come next. See the [roadmap](#roadmap).
 
 ## Why
 

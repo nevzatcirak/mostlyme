@@ -8,7 +8,7 @@ Seni temsil eden, söylediklerini kanıta dayandıran ve kime ne anlatacağını
 <p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
 
 > [!NOTE]
-> **Proje yolun başında.** Bugün kurabilir, kendini anlatabilir, ziyaretçilerin sohbet etmesine ve yapay zekâ asistanlarının MCP ile seni sormasına izin verebilirsin. Sırada konuşma özetleri, bildirimler ve daha zengin cevaplar var. Ayrıntılar [yol haritasında](#yol-haritası).
+> **Proje yolun başında.** Bugün kurabilir, kendini anlatabilir, ziyaretçilerin sohbet etmesine ve yapay zekâ asistanlarının MCP ile seni sormasına izin verebilirsin. Konuşmaları okuyabilir, yenilerinden haberdar olabilirsin. Sırada ajanlar arası görüşme var. Ayrıntılar [yol haritasında](#yol-haritası).
 
 ## Hızlı başlangıç
 

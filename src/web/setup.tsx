@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Status } from "../shared/schema.js";
 import { api } from "./api.js";
 import { useT, type Key } from "./i18n.js";
+import { keepPlace } from "./place.js";
 import { AssistantPanel, CreateGitHubApp, LimitsPanel, ModelsPanel, ReposPanel } from "./panels.js";
 import { Field, Form, Notice, REPO_URL, useAction } from "./ui.js";
 
@@ -84,7 +85,7 @@ function SignIn({ status, refresh }: { status: Status; refresh(): Promise<void> 
 
 export function SignInButton({ provider, visitor = false }: { provider: "github" | "google"; visitor?: boolean }) {
   const t = useT();
-  return <p><a className={visitor ? "button" : "button primary"} href={`/api/auth/${provider}/start${visitor ? "?visitor" : ""}`}>{t(provider === "github" ? "signin.withGithub" : "signin.withGoogle")}</a></p>;
+  return <p><a className={visitor ? "button" : "button primary"} href={`/api/auth/${provider}/start${visitor ? "?visitor" : ""}`} onClick={() => { if (!visitor) keepPlace(); }}>{t(provider === "github" ? "signin.withGithub" : "signin.withGoogle")}</a></p>;
 }
 
 function GoogleClient({ refresh }: { refresh(): Promise<void> }) {

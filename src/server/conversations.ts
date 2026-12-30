@@ -6,8 +6,9 @@ import type { Store } from "./store.js";
 
 /** A conversation is summarised once nobody has written for this long. */
 const QUIET_SECONDS = 30 * 60;
-/** How long a conversation is left alone after a failed summary, and while a server is writing one. */
-const RETRY_SECONDS = 10 * 60;
+/** How long a conversation is left alone after a failed summary, and while a server is writing one. Longer than two model calls can take. */
+const RETRY_SECONDS = 15 * 60;
+const RETENTION_LOCK = "SELECT pg_advisory_xact_lock(hashtext('conversations.retention'))";
 const EVERY_MS = 60_000;
 /** At most this many summaries per round, so a failing model is not asked all night. */
 const PER_ROUND = 5;
@@ -81,6 +82,7 @@ export class Conversations {
 
   async setRetention(value: Retention, by: string) {
     await this.store.db.tx(async (q) => {
+      await q.query(RETENTION_LOCK);
       await q.query(
         `INSERT INTO settings (key, value) VALUES ('retention', $1::jsonb)
          ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`, [JSON.stringify(value)]);
@@ -91,11 +93,15 @@ export class Conversations {
 
   /** Deletes conversations that have been quiet for longer than the period. Messages and summaries go with them. */
   async purge() {
-    const { days } = await this.store.get("retention");
-    if (days === null) return;
-    await this.store.db.query(
-      `WITH gone AS (DELETE FROM conversations WHERE updated_at < now() - make_interval(days => $1) RETURNING id::text)
-       DELETE FROM notify_events WHERE kind = 'conversation' AND ref IN (SELECT id FROM gone)`, [days]);
+    await this.store.db.tx(async (q) => {
+      // Under the same lock as a change of the setting, so an old period never deletes after a longer one is saved.
+      await q.query(RETENTION_LOCK);
+      const { days } = await this.store.get("retention", q);
+      if (days === null) return;
+      await q.query(
+        `WITH gone AS (DELETE FROM conversations WHERE updated_at < now() - make_interval(days => $1) RETURNING id::text)
+         DELETE FROM notify_events WHERE kind = 'conversation' AND ref IN (SELECT id FROM gone)`, [days]);
+    });
   }
 
   // ---- Background work ----
@@ -132,14 +138,15 @@ export class Conversations {
     for (let i = 0; i < PER_ROUND && !this.stopped; i++) {
       // A spent budget or a missing model is not the conversation's fault: wait for the next round without asking.
       try { await this.llm.checkBudget(); } catch { return; }
-      const id = await this.claim();
-      if (!id) return;
+      const claim = await this.claim();
+      if (!claim) return;
+      const { id, lease } = claim;
       try {
-        await this.write(id);
+        await this.write(id, lease);
       } catch (e) {
         const wait = e instanceof Problem && (e.code === "token_limit" || e.code === "model_missing");
         // Keep the claim as a pause for ordinary failures; release it when the problem is not this conversation's.
-        if (wait) await this.store.db.query("UPDATE conversations SET summary_retry_at = NULL WHERE id = $1", [id]);
+        if (wait) await this.store.db.query("UPDATE conversations SET summary_retry_at = NULL WHERE id = $1 AND summary_retry_at = $2::timestamptz", [id, lease]);
         if (!(e instanceof Problem)) console.error("Summary failed:", e);
         if (wait) return;
       }
@@ -147,7 +154,7 @@ export class Conversations {
   }
 
   /** Takes the oldest conversation that needs a summary. The claim is atomic, so two servers never take the same one. */
-  private async claim(): Promise<string | null> {
+  private async claim(): Promise<{ id: string; lease: string } | null> {
     const [row] = await this.store.db.query(
       `UPDATE conversations SET summary_retry_at = now() + make_interval(secs => $2)
        WHERE id = (
@@ -157,11 +164,11 @@ export class Conversations {
            AND (SELECT max(m.id) FROM messages m WHERE m.conversation_id = c.id) > c.summary_upto
            AND (SELECT max(m.created_at) FROM messages m WHERE m.conversation_id = c.id) < now() - make_interval(secs => $1)
          ORDER BY c.updated_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-       RETURNING id::text`, [this.quietSeconds, RETRY_SECONDS]);
-    return (row?.id as string | undefined) ?? null;
+       RETURNING id::text, summary_retry_at::text AS lease`, [this.quietSeconds, RETRY_SECONDS]);
+    return (row as { id: string; lease: string } | undefined) ?? null;
   }
 
-  private async write(id: string) {
+  private async write(id: string, lease: string) {
     const db = this.store.db;
     const thread = (await db.query("SELECT id::text, role, content FROM messages WHERE conversation_id = $1 ORDER BY id DESC LIMIT $2", [id, MAX_MESSAGES])).reverse();
     if (!thread.length) return;
@@ -172,15 +179,15 @@ export class Conversations {
     const reply = await this.llm.complete(SYSTEM(LANGUAGE[locale], marker), `${marker}\n${text}\n${marker}`, { small: true });
     const summary = plain(reply);
     if (!summary) throw new Problem(502, "provider_failed", "empty summary");
-    // Messages that arrived meanwhile stay uncovered, so the summary is refreshed after the next quiet time.
-    await db.query("UPDATE conversations SET summary = $2, summary_upto = $3, summary_retry_at = NULL WHERE id = $1", [id, summary, thread.at(-1)!.id]);
+    // Only while the claim is still ours. Messages that arrived meanwhile stay uncovered, so the summary is refreshed after the next quiet time.
+    await db.query("UPDATE conversations SET summary = $2, summary_upto = $3, summary_retry_at = NULL WHERE id = $1 AND summary_retry_at = $4::timestamptz", [id, summary, thread.at(-1)!.id, lease]);
   }
 }
 
 /** A summary is only ever text: no markup survives, whitespace is flattened, and it stays short. */
 export function plain(text: string) {
   const flat = text.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/[*_`#>\[\]<]/g, "").replace(/\s+/g, " ").trim();
-  return flat.length <= MAX_SUMMARY ? flat : `${flat.slice(0, MAX_SUMMARY).replace(/\s\S*$/, "")}…`;
+  return flat.length <= MAX_SUMMARY ? flat : `${flat.slice(0, MAX_SUMMARY - 1).replace(/\s\S*$/, "")}…`;
 }
 
 function row(r: Record<string, any>): ConversationRow {

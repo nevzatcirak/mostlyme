@@ -76,7 +76,7 @@ export function mapStrings(code: string, edit: (value: string) => string): strin
 /** The words in a program, for when it cannot be drawn. */
 export function readable(code: string): string[] {
   const found: string[] = [];
-  mapStrings(code, (v) => { if (v.trim().length > 2 && !ID.test(v.trim()) && !/^https?:\/\//.test(v.trim())) found.push(v.trim()); return v; });
+  mapStrings(code, (v) => { if (v.trim() && !ID.test(v.trim()) && !/^https?:\/\//.test(v.trim())) found.push(v.trim()); return v; });
   return found;
 }
 
@@ -84,19 +84,23 @@ export type Part = { kind: "text"; text: string } | { kind: "ui"; code: string; 
 /** Cuts an answer into plain text and OpenUI Lang blocks. A block that is not closed was cut off. */
 export function splitAnswer(content: string): Part[] {
   const parts: Part[] = [];
-  const open = new RegExp(`(?:^|\\n)[ \\t]*\`\`\`[ \\t]*(?:${FENCE}|openui)[ \\t]*\\n`);
-  let rest = content;
-  for (;;) {
-    const m = open.exec(rest);
-    if (!m) break;
-    const before = rest.slice(0, m.index);
-    if (before.trim()) parts.push({ kind: "text", text: before });
-    const body = rest.slice(m.index + m[0].length);
-    const close = /(?:^|\n)[ \t]*```[ \t]*(?:\n|$)/.exec(body);
-    if (!close) { parts.push({ kind: "ui", code: body, closed: false }); rest = ""; break; }
-    parts.push({ kind: "ui", code: body.slice(0, close.index), closed: true });
-    rest = body.slice(close.index + close[0].length);
+  let lines: string[] = [], inside: "text" | "ui" | "code" = "text";
+  const push = (closed = true) => {
+    const body = lines.join("\n");
+    if (inside === "ui") parts.push({ kind: "ui", code: body, closed });
+    else if (body.trim()) parts.push({ kind: "text", text: body });
+    lines = [];
+  };
+  for (const line of content.split("\n")) {
+    const opens = inside === "text" ? /^[ \t]*```[ \t]*([\w.+-]*)[ \t]*$/.exec(line) : null;
+    if (opens && (opens[1] === FENCE || opens[1] === "openui")) { push(); inside = "ui"; continue; }
+    if (opens) inside = "code"; // Code of another kind stays text, whatever it contains.
+    else if (inside !== "text" && /^[ \t]*`{3,}[ \t]*$/.test(line)) {
+      if (inside === "ui") { push(); inside = "text"; continue; }
+      inside = "text";
+    }
+    lines.push(line);
   }
-  if (rest.trim()) parts.push({ kind: "text", text: rest });
+  push(false);
   return parts;
 }

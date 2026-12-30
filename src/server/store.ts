@@ -10,8 +10,8 @@ export type Actor = { label: string; setup: boolean };
 export class Store {
   constructor(readonly db: Db, private vault: Vault) {}
 
-  async get<K extends SettingKey>(key: K): Promise<Settings[K]> {
-    const [row] = await this.db.query("SELECT value FROM settings WHERE key = $1", [key]);
+  async get<K extends SettingKey>(key: K, q: Queryable = this.db): Promise<Settings[K]> {
+    const [row] = await q.query("SELECT value FROM settings WHERE key = $1", [key]);
     // Settings saved by an older version lack newer fields; those get their defaults.
     const parsed = settingSchemas[key].safeParse(row && { ...defaultSettings[key], ...row.value });
     return (parsed.success ? parsed.data : defaultSettings[key]) as Settings[K];
