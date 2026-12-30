@@ -33,40 +33,60 @@ import { VISITOR_DAYS, Visitors, type Visitor } from "./visitors.js";
 type Vars = { Variables: { session: SessionKind | null; visitor: Visitor | null } };
 type Ctx = Context<Vars>;
 
-export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: typeof fetch = fetch, clientIp: (c: Context) => string = () => "local", models?: OpenModel, notifications?: Partial<NotifierDeps>) {
+export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, db: Db, http: typeof fetch = fetch, clientIp: (c: Context) => string = () => "local", models?: OpenModel, notifications?: Partial<NotifierDeps>) {
   const store = new Store(db, new Vault(env.secret));
   const auth = new Auth(db);
-  const github = new GitHub(store, env.publicUrl, http);
-  const google = new Google(store, env.publicUrl, http);
+  const github = new GitHub(store, env.publicUrl, http, env.adminUrl);
+  const google = new Google(store, http);
   const providers = new Providers(store, http);
   const llm = new Llm(store, providers, http);
   const knowledge = new Knowledge(store, github, llm);
   const visitors = new Visitors(db);
   const conversations = new Conversations(store, llm);
-  const notifier = new Notifier(store, env.publicUrl, http, notifications);
+  const notifier = new Notifier(store, `${env.adminUrl ?? env.publicUrl}/admin`, http, notifications);
   const chat = new Chat(store, visitors, new Agent(store, llm, models ?? openModel(providers)), (event) => notifier.notify(event));
-  const secure = env.publicUrl.startsWith("https:");
-  const names = secure ? { session: "__Host-owm", state: "__Host-owm_state", visitor: "__Host-owm_visitor" } : { session: "owm", state: "owm_state", visitor: "owm_visitor" };
-  const cookie = { httpOnly: true, secure, sameSite: "Lax", path: "/" } as const;
+  // The dashboard's own port marks its requests, see main.ts. A header could be forged, a port cannot.
+  const atDashboard = (c: Context) => !env.adminUrl || (c.env as { dashboard?: boolean } | undefined)?.dashboard === true;
+  const base = (c: Context) => (env.adminUrl && atDashboard(c) ? env.adminUrl : env.publicUrl);
+  const isSecure = (c: Context) => base(c).startsWith("https:");
+  const names = {
+    session: (c: Context) => (isSecure(c) ? "__Host-owm" : "owm"),
+    state: (c: Context) => (isSecure(c) ? "__Host-owm_state" : "owm_state"),
+    visitor: (c: Context) => (isSecure(c) ? "__Host-owm_visitor" : "owm_visitor"),
+  };
+  const cookie = (c: Context) => ({ httpOnly: true, secure: isSecure(c), sameSite: "Lax", path: "/" }) as const;
 
   const app = new Hono<Vars>();
-  app.use(secureHeaders({
+  const headers = (secure: boolean) => secureHeaders({
     contentSecurityPolicy: {
       defaultSrc: ["'self'"], imgSrc: ["'self'", "data:"], frameAncestors: ["'none'"], baseUri: ["'none'"],
       objectSrc: ["'none'"], formAction: ["'self'", "https://github.com"],
     },
     xFrameOptions: "DENY", referrerPolicy: "no-referrer",
     strictTransportSecurity: secure ? "max-age=31536000" : false,
-  }));
+  });
+  const safe = headers(true), local = headers(false);
+  app.use((c, next) => (isSecure(c) ? safe : local)(c, next));
+  // With a separate dashboard, the public address knows only what a visitor needs. Everything else does not exist there.
+  app.use(async (c, next) => {
+    if (!atDashboard(c) && (/^\/admin(\/|$)/.test(c.req.path) || (c.req.path.startsWith("/api/") && !VISITOR_API.test(c.req.path)))) throw new Problem(404, "not_found");
+    await next();
+  });
+  app.get("/", async (c, next) => {
+    if (env.adminUrl && atDashboard(c)) return c.redirect("/admin");
+    // GitHub Apps created before the dashboard moved still send their owner here.
+    if (!env.adminUrl && c.req.query("installed") !== undefined) return c.redirect("/admin?installed=1");
+    await next();
+  });
   const small = bodyLimit({ maxSize: 64 * 1024 });
   const document = bodyLimit({ maxSize: MAX_DOCUMENT_BYTES + 64 * 1024, onError: () => { throw new Problem(413, "document_too_large"); } });
   app.use("/api/*", (c, next) => (c.req.path === "/api/knowledge/documents" ? document : small)(c, next));
   app.use("/api/*", async (c, next) => {
     c.header("cache-control", "no-store");
     // Changes are only accepted from this instance's own pages.
-    if (c.req.method !== "GET" && c.req.method !== "HEAD" && c.req.header("origin") !== env.publicUrl) throw new Problem(403, "bad_origin");
-    c.set("session", await auth.session(getCookie(c, names.session)));
-    c.set("visitor", await visitors.find(getCookie(c, names.visitor)));
+    if (c.req.method !== "GET" && c.req.method !== "HEAD" && c.req.header("origin") !== base(c)) throw new Problem(403, "bad_origin");
+    c.set("session", atDashboard(c) ? await auth.session(getCookie(c, names.session(c))) : null);
+    c.set("visitor", await visitors.find(getCookie(c, names.visitor(c))));
     await next();
   });
   app.onError((e, c) => {
@@ -91,13 +111,13 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   const read = async <T extends z.ZodType>(c: Ctx, schema: T): Promise<z.infer<T>> =>
     schema.parse(await c.req.json().catch(() => null));
   const signIn = async (c: Ctx, kind: SessionKind) => {
-    const old = getCookie(c, names.session);
+    const old = getCookie(c, names.session(c));
     if (old) await auth.endSession(old);
     const { token, maxAge } = await auth.createSession(kind);
-    setCookie(c, names.session, token, { ...cookie, maxAge });
+    setCookie(c, names.session(c), token, { ...cookie(c), maxAge });
   };
-  const remember = (c: Ctx, token: string) => setCookie(c, names.visitor, token, { ...cookie, maxAge: VISITOR_DAYS * 86400 });
-  const back = (c: Ctx, error?: string) => c.redirect(error ? `/?error=${error}` : "/");
+  const remember = (c: Ctx, token: string) => setCookie(c, names.visitor(c), token, { ...cookie(c), maxAge: VISITOR_DAYS * 86400 });
+  const back = (c: Ctx, visitor: boolean, error?: string) => c.redirect(`${visitor || !atDashboard(c) ? "/" : "/admin"}${error ? `?error=${error}` : ""}`);
 
   // ---- Open to everyone ----
   app.get("/api/health", async (c) => { await db.query("SELECT 1"); return c.json({ ok: true }); });
@@ -108,6 +128,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
     ]);
     const session = c.get("session");
     return c.json<Status>({
+      dashboard: atDashboard(c), publicUrl: env.publicUrl,
       assistant, claimed: !!who, session: session ?? "none",
       owner: session === "owner" && who ? { label: who.label, provider: who.provider } : null,
       logins: who ? logins.filter((p) => p === who.provider) : logins,
@@ -134,7 +155,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   app.post("/api/setup/github/manifest", need("setup", "owner"), async (c) => {
     const { open } = await read(c, z.strictObject({ open: z.boolean() }));
     const state = await auth.createState("manifest", null, open);
-    setCookie(c, names.state, state, { ...cookie, maxAge: 3600 });
+    setCookie(c, names.state(c), state, { ...cookie(c), maxAge: 3600 });
     const { name } = await store.get("assistant");
     return c.json({
       action: `https://github.com/settings/apps/new?state=${state}`,
@@ -144,17 +165,18 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
 
   const takeState = async (c: Ctx, kind: "manifest" | LoginProvider) => {
     const state = c.req.query("state");
-    const mine = getCookie(c, names.state);
-    deleteCookie(c, names.state, { ...cookie });
-    return state && state === mine ? auth.takeState(kind, state) : null;
+    const [mine, who] = (getCookie(c, names.state(c)) ?? "").split("~");
+    deleteCookie(c, names.state(c), cookie(c));
+    // Even a sign-in that fails has to lead back to the page it began on.
+    return { visitor: who === "v", state: state && state === mine ? await auth.takeState(kind, state) : null };
   };
 
   app.get("/api/setup/github/callback", async (c) => {
     const code = c.req.query("code");
-    const state = await takeState(c, "manifest");
-    if (!c.get("session") || !state || !code) return back(c, "github_failed");
-    try { await github.convertManifest(code, state.visitor /* created for visitors too */, await actor(c)); } catch (e) { return back(c, failure(e)); }
-    return c.get("session") === "owner" ? c.redirect("/?installed=1") : back(c);
+    const { state } = await takeState(c, "manifest");
+    if (!c.get("session") || !state || !code) return back(c, false, "github_failed");
+    try { await github.convertManifest(code, state.visitor /* created for visitors too */, await actor(c)); } catch (e) { return back(c, false, failure(e)); }
+    return c.get("session") === "owner" ? c.redirect("/admin?installed=1") : back(c, false);
   });
 
   app.put("/api/setup/google", need("setup", "owner"), async (c) => {
@@ -174,43 +196,44 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
 
   for (const provider of LOGIN_PROVIDERS) {
     app.get(`/api/auth/${provider}/start`, async (c) => {
-      if (!(await auth.owner()) && c.get("session") !== "setup") return back(c, "setup_required");
-      const verifier = randomToken();
       const visitor = c.req.query("visitor") !== undefined;
+      if (!visitor && !atDashboard(c)) throw new Problem(404, "not_found");
+      if (!(await auth.owner()) && c.get("session") !== "setup") return back(c, visitor, "setup_required");
+      const verifier = randomToken();
       const state = await auth.createState(provider, verifier, visitor);
-      setCookie(c, names.state, state, { ...cookie, maxAge: 3600 });
-      try { return c.redirect(await signIns[provider].authorizeUrl(state, verifier)); } catch (e) { return back(c, failure(e)); }
+      setCookie(c, names.state(c), visitor ? `${state}~v` : state, { ...cookie(c), maxAge: 3600 });
+      try { return c.redirect(await signIns[provider].authorizeUrl(state, verifier, base(c))); } catch (e) { return back(c, visitor, failure(e)); }
     });
 
     app.get(`/api/auth/${provider}/callback`, async (c) => {
       const code = c.req.query("code");
-      const state = await takeState(c, provider);
-      if (!state?.verifier || !code) return back(c, "login_failed");
+      const { state, visitor } = await takeState(c, provider);
+      if (!state?.verifier || !code || (!state.visitor && !atDashboard(c))) return back(c, visitor, "login_failed");
       let user: Identity;
-      try { user = await signIns[provider].identify(code, state.verifier); } catch (e) { return back(c, failure(e)); }
+      try { user = await signIns[provider].identify(code, state.verifier, base(c)); } catch (e) { return back(c, visitor, failure(e)); }
 
       if (state.visitor) {
         remember(c, await visitors.create({ identity: user }));
-        return back(c);
+        return back(c, true);
       }
       const seen = { provider, subject: user.subject };
       if (c.get("session") === "setup" && (await auth.claim(user))) await store.audit(user.label, "instance.claimed", seen);
       const who = await auth.owner();
       if (who?.provider !== provider || who.subject !== user.subject) {
         await store.audit(user.label, "login.refused", seen);
-        return back(c, "not_owner");
+        return back(c, false, "not_owner");
       }
       if (who.label !== user.label) await auth.rememberLabel(user.label);
       await signIn(c, "owner");
       await store.audit(user.label, "login", seen);
-      return back(c);
+      return back(c, false);
     });
   }
 
   app.post("/api/auth/logout", async (c) => {
-    const token = getCookie(c, names.session);
+    const token = getCookie(c, names.session(c));
     if (token) await auth.endSession(token);
-    deleteCookie(c, names.session, { ...cookie });
+    deleteCookie(c, names.session(c), cookie(c));
     return c.json({ ok: true });
   });
 
@@ -346,9 +369,9 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
     });
   });
   app.post("/api/visitor/leave", async (c) => {
-    const token = getCookie(c, names.visitor);
+    const token = getCookie(c, names.visitor(c));
     if (token) await visitors.forget(token);
-    deleteCookie(c, names.visitor, { ...cookie });
+    deleteCookie(c, names.visitor(c), cookie(c));
     return c.json({ ok: true });
   });
 
@@ -396,7 +419,9 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
+/** What the public address answers when the dashboard has its own. */
+const VISITOR_API = /^\/api\/(health|status|chat|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
 const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;
 const factIds = z.array(z.string().regex(/^\d{1,18}$/)).min(1).max(1000);
 

@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError } from "./api.js";
-import { useT } from "./i18n.js";
+import { LOCALES } from "../shared/schema.js";
+import { Icon } from "./icons.js";
+import { messages, useLocale, useT, type Locale } from "./i18n.js";
 
 export const REPO_URL = "https://github.com/nevzatcirak/openwhoami";
 
@@ -69,8 +71,59 @@ export function Form({ onSave, submit, action, children, extra }: {
   );
 }
 
-/** The assistant introducing itself. */
-export function Hello({ name, children }: { name: string; children: ReactNode }) {
+/** Something to do on top of the page: a panel on the right on a wide screen, a sheet from the bottom on a phone. */
+export function Sheet({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
   const t = useT();
-  return <div className="hello"><span className="face" aria-hidden="true">{[...name][0]}</span><div><h1>{t("public.greeting", { name })}</h1><p>{children}</p></div></div>;
+  const id = useId();
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => { const d = ref.current!; d.showModal(); return () => d.close(); }, []);
+  const close = () => ref.current?.close();
+  return (
+    <dialog ref={ref} className="sheet" aria-labelledby={id} onClose={(e) => { if (e.target === ref.current && !ref.current.open) onClose(); }}
+      onMouseDown={(e) => { if (e.target === ref.current) close(); }}>
+      <div className="sheet-in">
+        <div className="sheet-head"><h2 id={id}>{title}</h2><button type="button" className="quiet square" aria-label={t("close")} onClick={close}><Icon name="close" /></button></div>
+        {children}
+      </div>
+    </dialog>
+  );
 }
+
+/** The views of one page: a list at the side on a wide screen, a strip that scrolls on a phone. */
+export function Views({ label, items, at, children, className = "" }: { label: string; items: { id: string; label: string; href: string; count?: number }[]; at: string; children: ReactNode; className?: string }) {
+  const strip = useRef<HTMLElement>(null);
+  useEffect(() => { const el = strip.current?.querySelector<HTMLElement>("[aria-current]"); if (el) strip.current!.scrollLeft = el.offsetLeft - 24; }, [at]);
+  return (
+    <div className={`views ${className}`}>
+      <nav ref={strip} aria-label={label}>{items.map((x) => <a key={x.id} href={x.href} aria-current={x.id === at ? "page" : undefined}>{x.label}{!!x.count && <span className="count">{x.count}</span>}</a>)}</nav>
+      <div className="view">{children}</div>
+    </div>
+  );
+}
+
+export function Copy({ text }: { text: string }) {
+  const t = useT();
+  const code = useRef<HTMLElement>(null);
+  const [done, setDone] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 2000); } catch {
+      // Without HTTPS a browser does not allow it, so select the text instead.
+      getSelection()?.selectAllChildren(code.current!);
+    }
+  };
+  return <div className="copy"><code ref={code}>{text}</code><button type="button" className="square" aria-label={t(done ? "copied" : "copy")} onClick={() => void copy()}><Icon name={done ? "check" : "copy"} /></button><span role="status" className="unseen">{done ? t("copied") : ""}</span></div>;
+}
+
+export function LanguagePicker() {
+  const t = useT();
+  const { locale, setLocale } = useLocale();
+  return <select aria-label={t("languageLabel")} value={locale} onChange={(e) => setLocale(e.target.value as Locale)}>{LOCALES.map((l) => <option key={l} value={l}>{messages[l].language}</option>)}</select>;
+}
+
+export function useMedia(query: string) {
+  const [on, set] = useState(() => matchMedia(query).matches);
+  useEffect(() => { const m = matchMedia(query), change = () => set(m.matches); change(); m.addEventListener("change", change); return () => m.removeEventListener("change", change); }, [query]);
+  return on;
+}
+/** Room for two columns. The same width as in the style sheets. */
+export const WIDE = "(min-width: 60rem)";

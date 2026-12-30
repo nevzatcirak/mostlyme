@@ -46,12 +46,12 @@ function FollowUps({ props }: { props: { questions?: unknown } }) {
 
 const library = makeLibrary(defineComponent, createLibrary as any, {
   TimelineItem: ({ props }: any) => (
-    <li><div>
-      <strong>{text(props.title)}</strong> {text(props.place)}<Cite required ids={list(props.facts)} />
+    <li>
       {props.from || props.to ? <time>{text(props.from) || "…"} – {text(props.to) || "…"}</time> : null}
-    </div></li>
+      <p><strong>{text(props.title)}</strong> {text(props.place)}<Cite required ids={list(props.facts)} /></p>
+    </li>
   ),
-  Timeline: ({ props }: any) => <Section title={props.title}><ol className="list"><Children of={props.items} /></ol></Section>,
+  Timeline: ({ props }: any) => <Section title={props.title}><ol className="timeline"><Children of={props.items} /></ol></Section>,
   Project: ({ props }: any) => (
     <li className="card">
       <h4>{text(props.name)}<Cite required ids={list(props.facts)} /></h4>

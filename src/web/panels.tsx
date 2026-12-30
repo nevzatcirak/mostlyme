@@ -1,11 +1,11 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AUDIT_PAGE, hasEditableUrl, LOCALES, MODEL_ROLES, PROVIDER_IDS, PROVIDERS, VISIBILITIES,
   type Assistant, type AuditEntry, type Installation, type Limits, type ModelRef, type Models, type ProviderId, type ProviderState, type Repo, type Rules, type Status, type Visibility,
 } from "../shared/schema.js";
-import { api, ApiError } from "./api.js";
-import { LocaleContext, messages, useT } from "./i18n.js";
-import { Field, Form, Loaded, Notice, useAction, useLoad } from "./ui.js";
+import { api } from "./api.js";
+import { LocaleContext, messages, useT, type Key } from "./i18n.js";
+import { Field, Form, Loaded, Notice, Sheet, useAction, useLoad } from "./ui.js";
 
 type Next = { onDone?: () => void };
 
@@ -22,6 +22,9 @@ function AssistantForm({ value, onDone, onSaved }: Next & { value: Assistant; on
     <Form action={action} submit={onDone && t("continue")} onSave={async () => { onSaved?.(await api<Assistant>("/settings/assistant", "PUT", v)); onDone?.(); }}>
       <Field label={t("assistant.name")} hint={t("assistant.nameHint")}>
         {(p) => <input {...p} required maxLength={40} value={v.name} onChange={(e) => set({ ...v, name: e.target.value })} />}
+      </Field>
+      <Field label={t("assistant.person")} hint={t("assistant.personHint")}>
+        {(p) => <input {...p} maxLength={80} autoComplete="name" value={v.person} onChange={(e) => set({ ...v, person: e.target.value })} />}
       </Field>
       <Field label={t("assistant.locale")} hint={t("assistant.localeHint")}>
         {(p) => (
@@ -41,111 +44,124 @@ function AssistantForm({ value, onDone, onSaved }: Next & { value: Assistant; on
   );
 }
 
-export function ModelsPanel({ onDone }: Next) {
-  const models = useLoad<Models>("/settings/models");
-  const providers = useLoad<ProviderState[]>("/providers");
-  return <Loaded of={models}>{(m) => <Loaded of={providers}>{(p) => <ModelsForm models={m} providers={p} setProviders={providers.setData} onDone={onDone} />}</Loaded>}</Loaded>;
+type Connected = { models: Models; providers: ProviderState[] };
+function useModels() {
+  const models = useLoad<Models>("/settings/models"), providers = useLoad<ProviderState[]>("/providers");
+  const show = (draw: (x: Connected) => ReactNode) => <Loaded of={models}>{(m) => <Loaded of={providers}>{(p) => draw({ models: m, providers: p })}</Loaded>}</Loaded>;
+  return { show, setModels: models.setData, setProviders: providers.setData };
 }
-function ModelsForm({ models, providers, setProviders, onDone }: Next & { models: Models; providers: ProviderState[]; setProviders(p: ProviderState[]): void }) {
+
+/** The one model that is needed to start. */
+export function MainModelPanel({ onDone }: Next) {
+  const { show, setModels, setProviders } = useModels();
+  return show((x) => <RoleForm {...x} role="main" submit="continue" setProviders={setProviders} onSaved={(m) => { setModels(m); onDone?.(); }} />);
+}
+
+export function ModelsPanel() {
   const t = useT();
-  const action = useAction();
-  const [v, set] = useState<Record<(typeof MODEL_ROLES)[number], ModelRef | null>>({ ...models, main: models.main ?? { provider: "anthropic", model: "" } });
-  /** Connections with something typed in but not saved. */
-  const [open, setOpen] = useState<Partial<Record<ProviderId, boolean>>>({});
-  const [known, setKnown] = useState<Partial<Record<ProviderId, string[]>>>({});
-  const used = PROVIDER_IDS.filter((id) => MODEL_ROLES.some((r) => v[r]?.provider === id));
-  const wrong = MODEL_ROLES.map((r) => v[r]).find((m) => m?.model && known[m.provider] && !known[m.provider]!.includes(m.model));
-  return (
+  const { show, setModels, setProviders } = useModels();
+  const [role, setRole] = useState<Role | null>(null);
+  return show((x) => (
     <>
-      <h3>{t("models.connections")}</h3>
-      {used.map((id) => (
-        <Connection key={id} state={providers.find((p) => p.id === id)!} onSaved={setProviders} onDirty={(dirty) => setOpen((o) => ({ ...o, [id]: dirty }))} onModels={(list) => setKnown((k) => ({ ...k, [id]: list }))} />
-      ))}
-      <Form action={action} submit={onDone && t("continue")} onSave={async () => {
-        if (used.some((id) => open[id])) throw new ApiError("connection_unsaved");
-        await api("/settings/models", "PUT", v);
-        onDone?.();
-      }}>
-        {MODEL_ROLES.map((role) => (
-          <fieldset key={role}>
-            <legend>{t(`models.${role}`)} <small>{t(`models.${role}Hint`)}</small></legend>
-            <div className="pair">
-              <Field label={t("models.provider")}>
-                {(p) => (
-                  <select {...p} value={v[role]?.provider ?? ""} onChange={(e) => set({ ...v, [role]: e.target.value ? { provider: e.target.value as ProviderId, model: "" } : null })}>
-                    {role !== "main" && <option value="">{t("models.none")}</option>}
-                    {PROVIDER_IDS.map((id) => <option key={id} value={id}>{PROVIDERS[id].label}</option>)}
-                  </select>
-                )}
-              </Field>
-              {v[role] && (
-                <Field label={t("models.model")}>
-                  {(p) => (
-                    <>
-                      <input {...p} required maxLength={200} autoComplete="off" spellCheck={false} list={`${p.id}-l`} value={v[role]!.model}
-                        onChange={(e) => set({ ...v, [role]: { ...v[role]!, model: e.target.value.trim() } })} />
-                      <datalist id={`${p.id}-l`}>{known[v[role]!.provider]?.map((m) => <option key={m} value={m} />)}</datalist>
-                    </>
-                  )}
-                </Field>
-              )}
-            </div>
-          </fieldset>
-        ))}
-        {wrong && <Notice>{t("models.unknownModel", { provider: PROVIDERS[wrong.provider].label, model: wrong.model })}</Notice>}
-      </Form>
+      <ul className="list">
+        {MODEL_ROLES.map((r) => {
+          const ref = x.models[r];
+          return (
+            <li key={r}>
+              <div><strong>{t(`models.${r}`)}</strong><small>{ref ? `${PROVIDERS[ref.provider].label}: ${ref.model}` : t(`models.${r}Hint`)}</small></div>
+              <button type="button" aria-label={`${t(ref ? "change" : "choose")}: ${t(`models.${r}`)}`} onClick={() => setRole(r)}>{t(ref ? "change" : "choose")}</button>
+            </li>
+          );
+        })}
+      </ul>
+      {role && <Sheet title={t(`models.${role}`)} onClose={() => setRole(null)}><RoleForm {...x} role={role} setProviders={setProviders} onSaved={(m) => { setModels(m); setRole(null); }} /></Sheet>}
     </>
-  );
+  ));
 }
-function Connection({ state, onSaved, onDirty, onModels }: { state: ProviderState; onSaved(p: ProviderState[]): void; onDirty(dirty: boolean): void; onModels(list: string[]): void }) {
+
+type Role = (typeof MODEL_ROLES)[number];
+/** One model from start to end: who runs it, how to reach them, and which one. */
+function RoleForm({ models, providers, role, submit, setProviders, onSaved }: Connected & { role: Role; submit?: Key; setProviders(p: ProviderState[]): void; onSaved(m: Models): void }) {
   const t = useT();
-  const action = useAction();
+  const action = useAction(), connect = useAction();
+  const current = models[role];
+  const [id, setId] = useState<ProviderId>(current?.provider ?? models.main?.provider ?? "anthropic");
+  const [model, setModel] = useState(current?.model ?? "");
+  const state = providers.find((p) => p.id === id)!;
+  const [address, setAddress] = useState(state.baseUrl);
   const [key, setKey] = useState("");
-  const [baseUrl, setBaseUrl] = useState(state.baseUrl);
-  const [count, setCount] = useState(0);
-  const editable = hasEditableUrl(state.id);
-  const dirty = !!key || (editable && baseUrl !== state.baseUrl);
-  useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty]);
-  const test = async () => {
+  /** What the provider offers. Null until it answered. */
+  const [known, setKnown] = useState<string[] | null>(null);
+  /** A name the provider does not list, saved only when asked for twice. */
+  const [doubted, setDoubted] = useState<string | null>(null);
+  const editable = hasEditableUrl(id);
+  const dirty = !!key || (editable && address !== state.baseUrl);
+  const ready = !dirty && !!state.baseUrl && (state.hasKey || !PROVIDERS[id].needsKey);
+  const { run } = connect;
+  const latest = useRef(id);
+  latest.current = id;
+
+  // A connection that was saved before can offer its models at once.
+  useEffect(() => {
+    if (!ready || known) return;
+    void run(async () => { const list = await api<string[]>(`/providers/${id}/models`); if (latest.current === id) setKnown(list); });
+  }, [id]);
+
+  const link = async () => {
     if (dirty) {
-      const saved = await api<ProviderState[]>(`/providers/${state.id}`, "PUT", { ...(editable && { baseUrl }), ...(key && { apiKey: key }) });
-      onSaved(saved);
+      const saved = await api<ProviderState[]>(`/providers/${id}`, "PUT", { ...(editable && { baseUrl: address }), ...(key && { apiKey: key }) });
+      setProviders(saved);
       // The server may tidy the address, for example drop a slash at the end. Keep what was typed meanwhile.
-      const stored = saved.find((p) => p.id === state.id)!.baseUrl;
-      setBaseUrl((now) => (now === baseUrl ? stored : now));
+      const stored = saved.find((p) => p.id === id)!.baseUrl;
+      setAddress((now) => (now === address ? stored : now));
       setKey((now) => (now === key ? "" : now));
     }
-    const list = await api<string[]>(`/providers/${state.id}/models`);
-    setCount(list.length);
-    onModels(list);
+    const list = await api<string[]>(`/providers/${id}/models`);
+    setKnown(list);
+    return list;
   };
+  const choose = (next: ProviderId) => {
+    setId(next); setModel(next === current?.provider ? current.model : ""); setAddress(providers.find((p) => p.id === next)!.baseUrl);
+    setKey(""); setKnown(null); setDoubted(null); action.clear(); connect.clear();
+  };
+  const store = async (ref: ModelRef | null) => onSaved(await api<Models>("/settings/models", "PUT", { ...models, [role]: ref }));
   return (
-    <form className="card" onSubmit={(e) => { e.preventDefault(); void action.run(test); }}>
-      <h4>{PROVIDERS[state.id].label}</h4>
-      {editable && (
-        <Field label={t("models.address")} hint={t("models.addressHint")}>
-          {(p) => <input {...p} type="url" required placeholder="https://…/v1" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />}
+    <Form action={action} submit={t(submit ?? "save")} onSave={async () => {
+      connect.clear();
+      const list = known && !dirty ? known : await link();
+      if (list.length && !list.includes(model) && doubted !== model) return setDoubted(model);
+      await store({ provider: id, model });
+    }} extra={role !== "main" && current && <button type="button" className="quiet" disabled={action.busy} onClick={() => action.run(() => store(null))}>{t("models.off")}</button>}>
+      <Field label={t("models.provider")}>
+        {(p) => <select {...p} value={id} onChange={(e) => choose(e.target.value as ProviderId)}>{PROVIDER_IDS.map((x) => <option key={x} value={x}>{PROVIDERS[x].label}</option>)}</select>}
+      </Field>
+      {editable && <Field label={t("models.address")} hint={state.hasKey ? t("models.addressHint") : undefined}>{(p) => <input {...p} type="url" required value={address} placeholder="https://" onChange={(e) => setAddress(e.target.value)} />}</Field>}
+      {id !== "ollama" && (
+        <Field label={t("models.key")} hint={state.hasKey ? t("models.keySaved") : undefined}>
+          {(p) => <input {...p} type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />}
         </Field>
       )}
-      <Field label={t("models.key")} hint={state.hasKey ? t("models.keySaved") : undefined}>
-        {(p) => <input {...p} type="password" autoComplete="off" required={PROVIDERS[state.id].needsKey && !state.hasKey} value={key} onChange={(e) => setKey(e.target.value)} />}
-      </Field>
-      <Notice code={action.error}>{action.done && count > 0 ? t("models.testOk", { count }) : null}</Notice>
+      <Notice code={connect.error}>{known ? t("models.testOk", { count: known.length }) : null}</Notice>
       <div className="row">
-        <button disabled={action.busy}>{t("models.test")}</button>
-        {state.hasKey && <button type="button" className="quiet" disabled={action.busy} onClick={() => { setCount(0); void action.run(async () => onSaved(await api(`/providers/${state.id}`, "PUT", { apiKey: null }))); }}>{t("models.keyRemove")}</button>}
+        {(dirty || !known) && <button type="button" disabled={connect.busy || action.busy || (editable && !address)} onClick={() => run(link)}>{t("models.test")}</button>}
+        {state.hasKey && <button type="button" className="quiet" disabled={connect.busy || action.busy} onClick={() => run(async () => { setProviders(await api(`/providers/${id}`, "PUT", { apiKey: null })); setKnown(null); })}>{t("models.keyRemove")}</button>}
       </div>
-    </form>
+      <Field label={t("models.model")}>
+        {(p) => <><input {...p} required maxLength={200} autoComplete="off" spellCheck={false} list={`${p.id}-l`} value={model} onChange={(e) => setModel(e.target.value.trim())} /><datalist id={`${p.id}-l`}>{known?.map((m) => <option key={m} value={m} />)}</datalist></>}
+      </Field>
+      {doubted && doubted === model && <Notice>{t("models.unknownModel", { provider: PROVIDERS[id].label, model })}</Notice>}
+    </Form>
   );
 }
 
-export function LimitsPanel({ onDone }: Next) {
+/** Limits and rules. Setup shows both; the dashboard shows them one at a time. */
+export function LimitsPanel({ onDone, only }: Next & { only?: "limits" | "rules" }) {
   const limits = useLoad<Limits>("/settings/limits");
   const rules = useLoad<Rules>("/settings/rules");
-  return <Loaded of={limits}>{(l) => <Loaded of={rules}>{(r) => <LimitsForm limits={l} rules={r} onDone={onDone} />}</Loaded>}</Loaded>;
+  return <Loaded of={limits}>{(l) => <Loaded of={rules}>{(r) => <LimitsForm limits={l} rules={r} only={only} onDone={onDone} />}</Loaded>}</Loaded>;
 }
 const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
-function LimitsForm({ limits, rules, onDone }: Next & { limits: Limits; rules: Rules }) {
+function LimitsForm({ limits, rules, only, onDone }: Next & { only?: "limits" | "rules"; limits: Limits; rules: Rules }) {
   const t = useT();
   const action = useAction();
   const [l, setL] = useState(limits);
@@ -160,18 +176,22 @@ function LimitsForm({ limits, rules, onDone }: Next & { limits: Limits; rules: R
   );
   return (
     <Form action={action} submit={onDone && t("continue")} onSave={async () => {
-      await api("/settings/limits", "PUT", l);
-      await api("/settings/rules", "PUT", { allowedTopics: lines(r.allowed), blockedTopics: lines(r.blocked), instructions: r.instructions });
+      if (only !== "rules") await api("/settings/limits", "PUT", l);
+      if (only !== "limits") await api("/settings/rules", "PUT", { allowedTopics: lines(r.allowed), blockedTopics: lines(r.blocked), instructions: r.instructions });
       onDone?.();
     }}>
+      {only !== "rules" && <>
       {number("dailyTokens", t("limits.dailyTokens"), t("limits.dailyTokensHint"), 1000, 1_000_000_000)}
       <div className="pair">
         {number("dailyMessagesPerVisitor", t("limits.dailyMessages"), undefined, 1, 10_000)}
         {number("modelCallsPerTurn", t("limits.modelCalls"), t("limits.modelCallsHint"), 1, 25)}
       </div>
+      </>}
+      {only !== "limits" && <>
       {area("allowed", t("rules.allowed"), t("rules.allowedHint"))}
       {area("blocked", t("rules.blocked"), t("rules.blockedHint"))}
       {area("instructions", t("rules.instructions"))}
+      </>}
     </Form>
   );
 }
@@ -201,7 +221,7 @@ export function CreateGitHubApp() {
 export function ReposPanel({ status }: { status: Status }) {
   const t = useT();
   if (!status.githubApp) return <><p>{t("repos.connect")}</p><CreateGitHubApp /></>;
-  return <><p className="lead">{t("repos.text")}</p><RepoList slug={status.githubApp.slug} /></>;
+  return <RepoList slug={status.githubApp.slug} />;
 }
 type RepoData = { installations: Installation[]; repos: Repo[] };
 function RepoList({ slug }: { slug: string }) {
@@ -259,12 +279,11 @@ export function AuditPanel() {
     const d = { ...e.detail };
     if (typeof d.visibility === "string") d.visibility = t(`visibility.${d.visibility as Visibility}`);
     if (typeof d.provider === "string" && d.provider in PROVIDERS) d.provider = PROVIDERS[d.provider as ProviderId].label;
-    if (typeof d.section === "string") d.section = { assistant: t("nav.assistant"), models: t("nav.models"), limits: t("nav.limits"), rules: t("nav.limits"), sharing: t("nav.sharing"), onboarding: t("steps.label") }[d.section] ?? d.section;
+    if (typeof d.section === "string") d.section = { assistant: t("nav.assistant"), models: t("nav.models"), limits: t("nav.limits"), rules: t("nav.rules"), sharing: t("nav.sharing"), onboarding: t("steps.label") }[d.section] ?? d.section;
     return t(`audit.${e.action}`, d);
   };
   return (
     <>
-      <p>{t("audit.text")}</p>
       <Loaded of={loaded}>
         {(entries) => (
           <>

@@ -22,6 +22,8 @@ export const hasEditableUrl = (id: ProviderId) => id === "ollama" || id === "cus
 
 export const Assistant = z.strictObject({
   name: z.string().trim().min(1).max(40),
+  /** Whom it speaks for, as visitors read it on the page. Empty until the owner fills it in. */
+  person: z.string().trim().max(80).default(""),
   locale: z.enum(LOCALES),
   tone: z.enum(["professional", "friendly", "playful"]),
 });
@@ -76,7 +78,7 @@ export type SettingKey = keyof typeof settingSchemas;
 export type Settings = { [K in SettingKey]: z.infer<(typeof settingSchemas)[K]> };
 
 export const defaultSettings: Settings = {
-  assistant: { name: DEFAULT_ASSISTANT_NAME, locale: "en", tone: "professional" },
+  assistant: { name: DEFAULT_ASSISTANT_NAME, person: "", locale: "en", tone: "professional" },
   rules: { allowedTopics: [], blockedTopics: [], instructions: "" },
   models: { main: null, fast: null, fallback: null },
   limits: { dailyTokens: 200_000, dailyMessagesPerVisitor: 30, modelCallsPerTurn: 6 },
@@ -99,6 +101,10 @@ export type Installation = { id: string; account: string; trusted: boolean; /** 
 export const AUDIT_PAGE = 50;
 export type AuditEntry = { id: string; at: string; actor: string; action: string; detail: Record<string, unknown> };
 export type Status = {
+  /** Whether this address has the dashboard. False on the public address when the two are separate. */
+  dashboard: boolean;
+  /** Where visitors reach the assistant. */
+  publicUrl: string;
   assistant: Assistant;
   claimed: boolean;
   session: "none" | "setup" | "owner";

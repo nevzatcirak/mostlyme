@@ -72,7 +72,7 @@ u = FollowUps(["What next?"])`;
   const html = drawBlocks(code, facts, () => {});
   // Where nobody can ask, there is nothing to press.
   expect(drawBlocks(code, facts)).not.toContain("<button");
-  for (const part of ["<h3>Work</h3>", '<ol class="list">', "<table", 'scope="col"', 'scope="row"', "<h3>Skills</h3>", "<button", "What next?"]) expect(html).toContain(part);
+  for (const part of ["<h3>Work</h3>", '<ol class="timeline">', "<table", 'scope="col"', 'scope="row"', "<h3>Skills</h3>", "<button", "What next?"]) expect(html).toContain(part);
   expect(html).toContain('<a href="https://example.com/p" target="_blank" rel="noreferrer noopener">example.com/p</a>');
   expect(html).toMatch(/<sup><a href="#[^"]+2"[^>]*>2<\/a><\/sup>/);
   // A link id that was never delivered shows nothing.

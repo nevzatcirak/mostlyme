@@ -10,7 +10,7 @@ export { Note } from "./notes.js";
 const Blocks = lazy(() => import("./components.js"));
 
 /** An answer: text, numbered notes, and, when the model used one, components. Shows the same after a reload. */
-export function Answer({ message, send, busy }: { message: ChatMessage; send?: (question: string) => void; busy?: boolean }) {
+export function Answer({ message, send, busy, onNotes }: { message: ChatMessage; send?: (question: string) => void; busy?: boolean; onNotes?: (message: ChatMessage, note: number | null) => void }) {
   const t = useT();
   const base = useId();
   const number = new Map(message.facts.map((f, i) => [f.id, i + 1]));
@@ -20,7 +20,7 @@ export function Answer({ message, send, busy }: { message: ChatMessage; send?: (
     return number.has(part.slice(1, -1)) ? <Cite key={i} ids={[part.slice(1, -1)]} /> : null;
   });
   return (
-    <NotesContext value={{ facts: message.facts, base, send, busy }}>
+    <NotesContext value={{ facts: message.facts, base, send, busy, open: onNotes && ((n) => onNotes(message, n)) }}>
       {splitAnswer(message.content).map((part, k) => part.kind === "ui"
         ? <Safely key={k} code={part.code}><Suspense fallback={<Words code={part.code} />}><Blocks code={part.code} /></Suspense></Safely>
         : part.text.split(/\n{2,}/).map((block, i) => {
@@ -28,12 +28,12 @@ export function Answer({ message, send, busy }: { message: ChatMessage; send?: (
           return lines.every((l) => /^\s*[-*] /.test(l)) ? <ul key={`${k}.${i}`}>{lines.map((l, j) => <li key={j}>{inline(l.replace(/^\s*[-*] /, ""))}</li>)}</ul>
             : <p key={`${k}.${i}`}>{inline(block.replace(/^#+ /gm, ""))}</p>;
         }))}
-      {message.facts.length > 0 && (
+      {message.facts.length > 0 && (onNotes ? <button type="button" className="rests" onClick={() => onNotes(message, null)}>{t("chat.evidence", { count: message.facts.length })}</button> : (
         <details className="notes">
           <summary>{t("chat.evidence", { count: message.facts.length })}</summary>
           <ol>{message.facts.map((f, i) => <li key={f.id} id={`${base}${i + 1}`} tabIndex={-1}><Note fact={f} /></li>)}</ol>
         </details>
-      )}
+      ))}
     </NotesContext>
   );
 }

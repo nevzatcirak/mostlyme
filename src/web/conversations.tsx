@@ -1,9 +1,9 @@
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { type ConversationDetail, type ConversationPage, type ConversationRow, type Retention, type Status } from "../shared/schema.js";
 import { api } from "./api.js";
-import { Answer } from "./chat.js";
+import { Answer } from "./answer.js";
 import { LocaleContext, useT } from "./i18n.js";
-import { Field, Form, Loaded, Notice, useAction, useLoad } from "./ui.js";
+import { Field, Form, Loaded, Notice, useAction, useLoad, useMedia, WIDE } from "./ui.js";
 
 const useWhen = () => {
   const { locale } = useContext(LocaleContext);
@@ -18,55 +18,57 @@ const useWho = () => {
 
 /** The owner's view of what visitors said: a list, one conversation, and how long they are kept. */
 export function ConversationsPanel({ status, id }: { status: Status; id: string | null }) {
-  return id ? <Thread key={id} status={status} id={id} /> : <List />;
-}
-
-function List() {
   const t = useT();
-  const when = useWhen();
-  const who = useWho();
+  const wide = useMedia(WIDE);
   const loaded = useLoad<ConversationPage>("/conversations");
-  const [more, setMore] = useState<{ items: ConversationRow[]; next: string | null } | null>(null);
-  const action = useAction();
+  // Side by side where there is room. A phone shows the list or one conversation.
+  if (!wide && id) return <Thread key={id} status={status} id={id} back onDeleted={loaded.load} />;
   return (
     <>
-      <p className="lead">{t("conversations.text")}</p>
+      <h1>{t("conversations.title")}</h1>
       <Loaded of={loaded}>
-        {(first) => {
-          const items = [...first.items, ...(more?.items ?? [])];
-          const next = more ? more.next : first.next;
-          return (
-            <>
-              {items.length === 0 && <p>{t("conversations.empty")}</p>}
-              <ul className="list">
-                {items.map((r) => (
-                  <li key={r.id}>
-                    <div>
-                      <a href={`#conversations/${r.id}`} aria-label={t("conversations.open", { who: who(r) })}>{who(r)}</a>
-                      <span className="tag">{t(`conversations.access.${r.access}`)}</span>
-                      <small>{t("conversations.messages", { count: r.messages })}</small>
-                      <p className="soft">{r.summary ?? t("conversations.noSummary")}</p>
-                    </div>
-                    <time dateTime={r.updatedAt}>{when(r.updatedAt)}</time>
-                  </li>
-                ))}
-              </ul>
-              <Notice code={action.error} />
-              {next && <button type="button" disabled={action.busy} onClick={() => action.run(async () => {
-                const page = await api<ConversationPage>(`/conversations?before=${encodeURIComponent(next)}`);
-                setMore({ items: [...(more?.items ?? []), ...page.items], next: page.next });
-              })}>{t("conversations.more")}</button>}
-            </>
-          );
-        }}
+        {(first) => first.items.length === 0 ? <p className="empty">{t("conversations.empty")}</p> : (
+          <div className="inbox">
+            <List first={first} at={id} />
+            {wide && (id ? <Thread key={id} status={status} id={id} onDeleted={loaded.load} /> : <p className="empty">{t("conversations.pick")}</p>)}
+          </div>
+        )}
       </Loaded>
-      <h2>{t("conversations.retention")}</h2>
-      <RetentionPanel onSaved={() => { setMore(null); loaded.load(); }} />
     </>
   );
 }
 
-function RetentionPanel({ onSaved }: { onSaved(): void }) {
+function List({ first, at }: { first: ConversationPage; at: string | null }) {
+  const t = useT();
+  const when = useWhen();
+  const who = useWho();
+  const [more, setMore] = useState<ConversationPage | null>(null);
+  const action = useAction();
+  useEffect(() => setMore(null), [first]);
+  const items = [...first.items, ...(more?.items ?? [])];
+  const next = more ? more.next : first.next;
+  return (
+    <div className="threads">
+      <ul>
+        {items.map((r) => (
+          <li key={r.id}>
+            <a href={`#conversations/${r.id}`} aria-current={r.id === at ? "page" : undefined}>
+              <strong>{who(r)}</strong><time dateTime={r.updatedAt}>{when(r.updatedAt)}</time>
+              <span>{r.summary ?? t("conversations.noSummary")}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <Notice code={action.error} />
+      {next && <button type="button" disabled={action.busy} onClick={() => action.run(async () => {
+        const page = await api<ConversationPage>(`/conversations?before=${encodeURIComponent(next)}`);
+        setMore({ items: [...(more?.items ?? []), ...page.items], next: page.next });
+      })}>{t("conversations.more")}</button>}
+    </div>
+  );
+}
+
+export function RetentionPanel({ onSaved }: { onSaved(): void }) {
   const loaded = useLoad<Retention>("/settings/retention");
   return <Loaded of={loaded}>{(value) => <RetentionForm value={value} onSaved={onSaved} />}</Loaded>;
 }
@@ -89,7 +91,7 @@ function RetentionForm({ value, onSaved }: { value: Retention; onSaved(): void }
   );
 }
 
-function Thread({ status, id }: { status: Status; id: string }) {
+function Thread({ status, id, back, onDeleted }: { status: Status; id: string; back?: boolean; onDeleted(): void }) {
   const t = useT();
   const when = useWhen();
   const who = useWho();
@@ -97,13 +99,20 @@ function Thread({ status, id }: { status: Status; id: string }) {
   const action = useAction();
   return (
     <>
-      <p className="crumb"><a href="#conversations">{t("conversations.back")}</a></p>
+      {back && <p className="crumb"><a href="#conversations">{t("conversations.back")}</a></p>}
       <Loaded of={loaded}>
         {(c) => (
-          <>
-            <p><strong>{who(c)}</strong><span className="tag">{t(`conversations.access.${c.access}`)}</span>
-              <small>{t("conversations.messages", { count: c.messages })} · {t("conversations.started", { time: when(c.startedAt) })}</small></p>
-            <div className="card"><h3>{t("conversations.summary")}</h3><p>{c.summary ?? t("conversations.noSummary")}</p></div>
+          <article className="thread">
+            <div className="head">
+              <div><h2>{who(c)}</h2><small>{t(`conversations.access.${c.access}`)}, {when(c.startedAt)}</small></div>
+              <button type="button" className="quiet" disabled={action.busy} onClick={() => confirm(t("conversations.deleteConfirm")) && void action.run(async () => {
+                await api(`/conversations/${id}`, "DELETE");
+                location.hash = "#conversations";
+                onDeleted();
+              })}>{t("conversations.delete")}</button>
+            </div>
+            <Notice code={action.error} />
+            <p className="summary">{c.summary ?? t("conversations.noSummary")}</p>
             <ol className="talk">
               {c.thread.map((m, i) => (
                 <li key={i} className={m.role}>
@@ -112,12 +121,7 @@ function Thread({ status, id }: { status: Status; id: string }) {
                 </li>
               ))}
             </ol>
-            <Notice code={action.error} />
-            <div className="row end"><button type="button" disabled={action.busy} onClick={() => confirm(t("conversations.deleteConfirm")) && void action.run(async () => {
-              await api(`/conversations/${id}`, "DELETE");
-              location.hash = "#conversations";
-            })}>{t("conversations.delete")}</button></div>
-          </>
+          </article>
         )}
       </Loaded>
     </>

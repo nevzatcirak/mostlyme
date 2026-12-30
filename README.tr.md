@@ -20,7 +20,7 @@ cd openwhoami
 npm install && npm run build && npm start
 ```
 
-http://localhost:3000 adresini aç ve terminaldeki kurulum kodunu gir. Gerisini sihirbaz sorar.
+http://localhost:3000/admin adresini aç ve terminaldeki kurulum kodunu gir. Gerisini sihirbaz sorar. Ziyaretçiler http://localhost:3000 adresinde yalnızca asistanı görür.
 
 <details>
 <summary><b>Docker ve Postgres ile çalıştır</b></summary>
@@ -31,7 +31,7 @@ docker compose up -d --build
 docker compose logs app     # kurulum kodunu gösterir
 ```
 
-Sunucuda `.env` dosyasına `PUBLIC_URL=https://alan.adin` ekle ve 3000 portunun önüne HTTPS sağlayan bir proxy koy.
+Sunucuda `.env` dosyasına `PUBLIC_URL=https://alan.adin` ekle ve 3000 portunun önüne HTTPS sağlayan bir proxy koy. Paneli internete kapalı tutmak için [Dışarıya yalnızca asistan](#dışarıya-yalnızca-asistan) bölümüne bak.
 </details>
 
 ## Kurulum
@@ -46,20 +46,30 @@ Hepsini sonradan yönetim panelinden değiştirebilirsin.
 ## Kendini anlat
 
 1. **Kaynak ekle.** CV veya LinkedIn PDF'i, kendi notların ve görünür yaptığın repolar.
-2. **Bilgileri incele.** Her bilginin yanında alındığı cümle yazar. Kaynakta geçmeyen alıntılar ve isimler sana gelmeden elenir. Alıntının bilgiyi gerçekten destekleyip desteklemediğine sen karar verirsin.
+2. **Bilgileri incele.** Bilgiler gruplar halinde gelir ve her birinin alındığı cümleyi görebilirsin. Kaynakta geçmeyen alıntılar ve isimler sana gelmeden elenir. Alıntının bilgiyi gerçekten destekleyip desteklemediğine sen karar verirsin.
 3. **Kimin göreceğini seç.** Herkes, giriş yapanlar, davetliler veya hiç kimse.
 
 Bir repoyu sonradan gizlersen yalnızca ona dayanan her şey de kaybolur. Başka bir kaynağın da desteklediği bilgi kalır; onu kaldırmak için bilginin kendisini gizle.
 
 ## Ziyaretçiler soru sorabilsin
 
-**Paylaşım** bölümünden sohbeti aç. Asistan yalnızca ziyaretçinin görebileceği bilgilerle cevap verir:
+**Paylaşım** bölümünden asistan sayfasını aç. Asistan yalnızca ziyaretçinin görebileceği bilgilerle cevap verir:
 
 - **Herkes** yalnızca herkese açık bilgileri görür.
 - **Giriş yapanlar** GitHub veya Google ile kim olduklarını gösterir ve onlarla paylaştıklarını da görür.
 - **Davetliler** onlar için oluşturduğun bağlantıyı açar. Bağlantıyı istediğin an iptal edebilirsin.
 
 Cevaplardaki numaralar bilginin dayanağını gösterir. Dayanakları model seçer; modele verilmemiş bir bilgiyi gösterenleri kod siler. Ziyaretçilerin GitHub ile girebilmesi için GitHub uygulamasını oluştururken "Uygulamayı başka hesaplar da kullanabilsin" seçeneğini işaretle.
+
+## Dışarıya yalnızca asistan
+
+Panel kendi portunda çalışabilir. O zaman dışarıya açık adreste ne giriş sayfası ne de yönetim bulunur:
+
+```bash
+ADMIN_URL=http://localhost:3001
+```
+
+3000 portunu yayınla, 3001'i kendine sakla. Uzaktaki sunucuya SSH tüneliyle bağlanabilirsin: `ssh -L 3001:localhost:3001 sunucun`. Docker Compose bu portu zaten yalnızca sunucunun kendisine açar. Ayarı GitHub App'i oluşturmadan önce yap ya da uygulamanın geri dönüş adreslerine `<ADMIN_URL>/api/auth/github/callback` adresini ekle.
 
 ## Yapay zekâ asistanları seni sorabilsin
 

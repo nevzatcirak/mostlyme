@@ -2,8 +2,8 @@ import { useState } from "react";
 import type { Status } from "../shared/schema.js";
 import { api } from "./api.js";
 import { useT, type Key } from "./i18n.js";
-import { keepPlace } from "./place.js";
-import { AssistantPanel, CreateGitHubApp, LimitsPanel, ModelsPanel, ReposPanel } from "./panels.js";
+import { SignInButton } from "./signin.js";
+import { AssistantPanel, CreateGitHubApp, LimitsPanel, MainModelPanel, ReposPanel } from "./panels.js";
 import { Field, Form, Notice, REPO_URL, useAction } from "./ui.js";
 
 export function Unlock({ refresh }: { refresh(): Promise<void> }) {
@@ -47,7 +47,7 @@ export function Wizard({ status, refresh }: { status: Status; refresh(): Promise
       <h1>{t(titles[step], { name: status.assistant.name })}</h1>
       {step === "assistant" && <AssistantPanel onSaved={() => void refresh()} onDone={() => go("signin")} />}
       {step === "signin" && <><SignIn status={status} refresh={refresh} /><button type="button" className="quiet" onClick={() => go("assistant")}>{t("back")}</button></>}
-      {step === "model" && <><p>{t("models.text")}</p><ModelsPanel onDone={() => go("limits")} /></>}
+      {step === "model" && <><p>{t("models.text")}</p><MainModelPanel onDone={() => go("limits")} /></>}
       {step === "limits" && <><LimitsPanel onDone={() => go("repos")} /><button type="button" className="quiet" onClick={() => go("model")}>{t("back")}</button></>}
       {step === "repos" && (
         <><ReposPanel status={status} /><div className="row end">
@@ -58,7 +58,7 @@ export function Wizard({ status, refresh }: { status: Status; refresh(): Promise
       {step === "done" && (
         <><p>{t("done.text")}</p><Notice code={finish.error} /><div className="row">
           <a className="button" href={REPO_URL} target="_blank" rel="noreferrer">★ {t("done.star")}</a>
-          <button type="button" className="primary" disabled={finish.busy} onClick={() => finish.run(async () => { await api("/settings/onboarding", "PUT", { done: true }); sessionStorage.removeItem("owm-step"); history.replaceState(null, "", "/"); await refresh(); })}>{t("done.dashboard")}</button>
+          <button type="button" className="primary" disabled={finish.busy} onClick={() => finish.run(async () => { await api("/settings/onboarding", "PUT", { done: true }); sessionStorage.removeItem("owm-step"); history.replaceState(null, "", "/admin"); await refresh(); })}>{t("done.dashboard")}</button>
         </div></>
       )}
     </>
@@ -81,11 +81,6 @@ function SignIn({ status, refresh }: { status: Status; refresh(): Promise<void> 
         : choice === "google" ? <GoogleClient refresh={refresh} /> : null}
     </>
   );
-}
-
-export function SignInButton({ provider, visitor = false }: { provider: "github" | "google"; visitor?: boolean }) {
-  const t = useT();
-  return <p><a className={visitor ? "button" : "button primary"} href={`/api/auth/${provider}/start${visitor ? "?visitor" : ""}`} onClick={() => { if (!visitor) keepPlace(); }}>{t(provider === "github" ? "signin.withGithub" : "signin.withGoogle")}</a></p>;
 }
 
 function GoogleClient({ refresh }: { refresh(): Promise<void> }) {

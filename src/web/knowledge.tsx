@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CORE_ENTITY_TYPES, CORE_RELATIONS, MAX_DOCUMENT_BYTES, VISIBILITIES,
-  type FactStatus, type Invite, type Knowledge, type KnowledgeFact, type Sharing, type Status, type Visibility,
+  type FactStatus, type Knowledge, type KnowledgeFact, type Status, type Visibility,
 } from "../shared/schema.js";
 import { api, ApiError } from "./api.js";
-import { useLocale, useT } from "./i18n.js";
-import { Field, Form, Loaded, Notice, useAction, useLoad } from "./ui.js";
+import { useT } from "./i18n.js";
+import { Icon } from "./icons.js";
+import { Field, Loaded, Notice, Sheet, useAction, useLoad, Views } from "./ui.js";
 
 function useNames() {
   const t = useT();
@@ -16,11 +17,14 @@ function useNames() {
   };
 }
 
-export function KnowledgePanel({ status }: { status: Status }) {
+const VIEWS = ["review", "approved", "rejected", "sources", "names"] as const;
+
+export function KnowledgePage({ status, view }: { status: Status; view?: string }) {
   const t = useT();
   const loaded = useLoad<Knowledge>("/knowledge");
   const reading = loaded.data?.sources.some((s) => s.status === "reading");
   const { setData } = loaded;
+  const [adding, setAdding] = useState(false);
   // An older answer that arrives late must not replace a newer one.
   const asked = useRef(0), shown = useRef(0);
   const refresh = useCallback(async () => {
@@ -34,57 +38,70 @@ export function KnowledgePanel({ status }: { status: Status }) {
     const timer = setInterval(() => void refresh().catch(() => {}), 2000);
     return () => clearInterval(timer);
   }, [reading, refresh]);
+  // The sources show how far the reading is.
+  const added = async () => { await refresh(); setAdding(false); location.hash = "#knowledge/sources"; };
   return (
     <>
-      <p className="lead">{t("knowledge.text")}</p>
-      <Import status={status} refresh={refresh} />
+      <div className="head"><h1>{t("nav.knowledge")}</h1>{!!loaded.data?.sources.length && <button type="button" className="primary" onClick={() => setAdding(true)}><Icon name="plus" />{t("knowledge.addTitle")}</button>}</div>
       <Loaded of={loaded}>
-        {(k) => (
-          <>
-            <Sources k={k} refresh={refresh} />
-            <Proposals k={k} refresh={refresh} />
-            {k.facts.length > 0 && <Facts facts={k.facts} refresh={refresh} />}
-            <Entities k={k} refresh={refresh} />
-          </>
-        )}
+        {(k) => {
+          if (!k.sources.length && !k.facts.length) return <><p className="lead">{t("knowledge.text")}</p><Import status={status} onAdded={added} /></>;
+          const at = VIEWS.find((x) => x === view) ?? "review";
+          const count = (s: FactStatus) => k.facts.filter((f) => f.status === s).length;
+          const props = { k, refresh };
+          return (
+            <Views label={t("nav.knowledge")} at={at} items={[
+              { id: "review", label: t("knowledge.proposed"), href: "#knowledge/review", count: count("proposed") },
+              { id: "approved", label: t("knowledge.approved"), href: "#knowledge/approved", count: count("approved") },
+              { id: "rejected", label: t("knowledge.rejected"), href: "#knowledge/rejected", count: count("rejected") },
+              { id: "sources", label: t("knowledge.sources"), href: "#knowledge/sources", count: k.sources.length },
+              { id: "names", label: t("knowledge.entities"), href: "#knowledge/names" },
+            ]}>
+              {reading && at !== "sources" && <p role="status" className="mark wait">{t("knowledge.reading")}</p>}
+              {at === "sources" ? <Sources {...props} />
+                : at === "names" ? <Entities {...props} />
+                : <>{at === "review" && <Proposals {...props} />}<Facts key={at} status={at === "review" ? "proposed" : at} facts={k.facts} refresh={refresh} /></>}
+            </Views>
+          );
+        }}
       </Loaded>
+      {adding && <Sheet title={t("knowledge.addTitle")} onClose={() => setAdding(false)}><Import status={status} onAdded={added} /></Sheet>}
     </>
   );
 }
 
 type Props = { k: Knowledge; refresh(): Promise<void> };
 
-function Import({ status, refresh }: { status: Status; refresh(): Promise<void> }) {
+function Import({ status, onAdded }: { status: Status; onAdded(): Promise<void> }) {
   const t = useT();
   const action = useAction();
   const [text, setText] = useState("");
+  const [over, setOver] = useState(false);
   const send = async (form: FormData) => {
     const res = await fetch("/api/knowledge/documents", { method: "POST", body: form }).catch(() => { throw new ApiError("network"); });
     if (!res.ok) throw new ApiError((await res.json().catch(() => null))?.error ?? "internal");
-    await refresh();
+    await onAdded();
   };
-  const upload = (file: File) => action.run(async () => {
+  const upload = (file?: File) => file && !action.busy && void action.run(async () => {
     if (file.size > MAX_DOCUMENT_BYTES) throw new ApiError("document_too_large");
     const form = new FormData();
     form.set("file", file);
     await send(form);
   });
   return (
-    <div className="card">
-      <Field label={t("knowledge.file")} hint={t("knowledge.fileHint")}>
-        {(p) => <input {...p} type="file" accept=".pdf,.txt,.md,.csv" disabled={action.busy} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void upload(file); }} />}
-      </Field>
-      <details>
-        <summary>{t("knowledge.write")}</summary>
-        <form onSubmit={(e) => { e.preventDefault(); void action.run(async () => { const form = new FormData(); form.set("title", t("knowledge.note")); form.set("text", text); await send(form); setText(""); }); }}>
-          <Field label={t("knowledge.writeLabel")} hint={t("knowledge.writeHint")}>
-            {(p) => <textarea {...p} required disabled={action.busy} rows={4} maxLength={20000} value={text} onChange={(e) => setText(e.target.value)} />}
-          </Field>
-          <div className="row"><button disabled={action.busy}>{t("knowledge.add")}</button></div>
-        </form>
-      </details>
-      {status.githubApp && <div className="row"><button type="button" disabled={action.busy} onClick={() => action.run(async () => { await api("/knowledge/repos", "POST"); await refresh(); })}>{t("knowledge.repos")}</button><small>{t("knowledge.reposHint")}</small></div>}
+    <div className="import">
       <Notice code={action.error} />
+      <label className={over ? "drop over" : "drop"} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files[0]); }}>
+        <strong>{t("knowledge.file")}</strong><small>{t("knowledge.fileHint")}</small>
+        <input type="file" accept=".pdf,.txt,.md,.csv" disabled={action.busy} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; upload(file); }} />
+      </label>
+      {status.githubApp && <div className="option"><div><strong>{t("knowledge.repos")}</strong><small>{t("knowledge.reposHint")}</small></div><button type="button" disabled={action.busy} aria-label={t("knowledge.repos")} onClick={() => action.run(async () => { await api("/knowledge/repos", "POST"); await onAdded(); })}>{t("knowledge.read")}</button></div>}
+      <form onSubmit={(e) => { e.preventDefault(); void action.run(async () => { const form = new FormData(); form.set("title", t("knowledge.note")); form.set("text", text); await send(form); }); }}>
+        <Field label={t("knowledge.write")} hint={t("knowledge.writeHint")}>
+          {(p) => <textarea {...p} required disabled={action.busy} rows={3} maxLength={20000} value={text} onChange={(e) => setText(e.target.value)} />}
+        </Field>
+        <button disabled={action.busy || !text.trim()}>{t("knowledge.add")}</button>
+      </form>
     </div>
   );
 }
@@ -92,10 +109,9 @@ function Import({ status, refresh }: { status: Status; refresh(): Promise<void> 
 function Sources({ k, refresh }: Props) {
   const t = useT();
   const action = useAction();
-  if (!k.sources.length) return null;
   return (
     <>
-      <h2>{t("knowledge.sources")}</h2>
+      <p className="lead">{t("knowledge.sourcesText")}</p>
       <Notice code={action.error} />
       <ul className="list">
         {k.sources.map((s) => (
@@ -143,71 +159,80 @@ function Proposals({ k, refresh }: Props) {
   );
 }
 
-function Facts({ facts, refresh }: { facts: KnowledgeFact[]; refresh(): Promise<void> }) {
+/** Facts of one status, in groups, so similar ones can be decided together. */
+function Facts({ facts, status, refresh }: { facts: KnowledgeFact[]; status: FactStatus; refresh(): Promise<void> }) {
   const t = useT();
   const names = useNames();
   const action = useAction();
-  const [tab, setTab] = useState<FactStatus>(facts.some((f) => f.status === "proposed") ? "proposed" : "approved");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [visibility, setVisibility] = useState<Visibility | "">("");
-  const shown = facts.filter((f) => f.status === tab);
+  const shown = facts.filter((f) => f.status === status);
   const chosen = shown.filter((f) => picked.has(f.id)).map((f) => f.id);
-  const pick = (next: ReadonlySet<string>) => { action.clear(); setPicked(next); };
-  const toggle = (id: string) => { const next = new Set(picked); if (!next.delete(id)) next.add(id); pick(next); };
+  const groups = [...Map.groupBy(shown, (f) => GROUPS.find(([, relations]) => relations.includes(f.relation))?.[0] ?? "other")]
+    .sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  const pick = (ids: string[], on: boolean) => { action.clear(); setPicked((now) => { const next = new Set(now); for (const id of ids) if (on) next.add(id); else next.delete(id); return next; }); };
   const send = (body: object) => action.run(async () => { await api("/knowledge/review", "POST", { ids: chosen, ...body }); setPicked(new Set()); await refresh(); });
+  if (!shown.length) return <p className="empty">{t(status === "proposed" ? "knowledge.allDone" : "knowledge.nothing")}</p>;
   return (
     <>
-      <h2>{t("knowledge.facts")}</h2>
-      <div className="tabs" role="group" aria-label={t("knowledge.facts")}>
-        {(["proposed", "approved", "rejected"] as const).map((s) => (
-          <button key={s} type="button" aria-pressed={s === tab} onClick={() => { setTab(s); pick(new Set()); }}>{t(`knowledge.${s}`)} ({facts.filter((f) => f.status === s).length})</button>
-        ))}
-      </div>
-      {shown.length === 0 ? <p>{t("knowledge.nothing")}</p> : (
-        <>
-          <form className="bar" onSubmit={(e) => { e.preventDefault(); void send({ decision: "approve", visibility }); }}>
-            <label className="check"><input type="checkbox" checked={chosen.length === shown.length} onChange={() => pick(new Set(chosen.length === shown.length ? [] : shown.map((f) => f.id)))} /><span>{t("knowledge.selected", { count: chosen.length })}</span></label>
-            <select aria-label={t("knowledge.who")} required value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
-              <option value="" disabled>{t("knowledge.who")}</option>
-              {VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}
-            </select>
-            <button className="primary" disabled={action.busy || !chosen.length}>{t(tab === "approved" ? "save" : "knowledge.approve")}</button>
-            {tab !== "rejected" && <button type="button" className="quiet" disabled={action.busy || !chosen.length} onClick={() => send({ decision: "reject" })}>{t("knowledge.reject")}</button>}
-          </form>
-          <Notice code={action.error} />
-          <ul className="list facts">
-            {shown.map((f) => (
-              <li key={f.id}>
-                <label className="check">
-                  <input type="checkbox" checked={picked.has(f.id)} onChange={() => toggle(f.id)} />
-                  <span>
-                    <b>{f.subject}</b> {names.relation(f.relation)}{f.object && <> <b>{f.object}</b></>}{f.value && <>{f.object ? ", " : " "}{f.value}</>}
-                    {(f.started || f.ended) && <> ({f.started ?? "…"} – {f.ended ?? "…"})</>}
-                    {f.evidence.map((e, i) => <small key={i}>“{e.quote}” · {e.title}</small>)}
-                    {f.status === "approved" && <small>{f.effective === f.visibility ? t("knowledge.seenBy", { who: t(`visibility.${f.visibility}`) })
-                      : t("knowledge.limited", { chosen: t(`visibility.${f.visibility}`), who: t(`visibility.${f.effective}`) })}</small>}
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </>
+      {status === "proposed" && <p className="lead">{t("knowledge.reviewText")}</p>}
+      {groups.map(([group, items]) => {
+        const all = items.every((f) => picked.has(f.id)), some = items.some((f) => picked.has(f.id));
+        return (
+          <section key={group} className="group">
+            <label className="check group-head"><input type="checkbox" checked={all} ref={(el) => { if (el) el.indeterminate = some && !all; }} onChange={() => pick(items.map((f) => f.id), !all)} /><h2>{t(`group.${group}`)}<span className="count">{items.length}</span></h2></label>
+            <ul className="facts">
+              {items.map((f) => (
+                <li key={f.id}>
+                  <label className="check">
+                    <input type="checkbox" checked={picked.has(f.id)} onChange={(e) => pick([f.id], e.target.checked)} />
+                    <span>
+                      <b>{f.subject}</b> {names.relation(f.relation)}{f.object && <> <b>{f.object}</b></>}{f.value && <>{f.object ? ", " : " "}{f.value}</>}
+                      {(f.started || f.ended) && <> ({f.started ?? "…"} – {f.ended ?? "…"})</>}
+                      {f.status === "approved" && <small>{f.effective === f.visibility ? t("knowledge.seenBy", { who: t(`visibility.${f.visibility}`) })
+                        : t("knowledge.limited", { chosen: t(`visibility.${f.visibility}`), who: t(`visibility.${f.effective}`) })}</small>}
+                    </span>
+                  </label>
+                  <details><summary>{t("knowledge.evidence")}</summary>{f.evidence.map((e, i) => <blockquote key={i}>{e.quote}<cite>{e.title}</cite></blockquote>)}</details>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+      <Notice code={action.error} />
+      {chosen.length > 0 && (
+        <form className="decide" onSubmit={(e) => { e.preventDefault(); void send({ decision: "approve", visibility }); }}>
+          <strong role="status">{t("knowledge.selected", { count: chosen.length })}</strong>
+          <select aria-label={t("knowledge.who")} required value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
+            <option value="" disabled>{t("knowledge.who")}</option>
+            {VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}
+          </select>
+          <button className="primary" disabled={action.busy}>{t(status === "approved" ? "save" : "knowledge.approve")}</button>
+          {status !== "rejected" && <button type="button" disabled={action.busy} onClick={() => send({ decision: "reject" })}>{t("knowledge.reject")}</button>}
+        </form>
       )}
     </>
   );
 }
+/** Relations that belong together for somebody who reads them. Whatever is new goes under "other". */
+const GROUPS = [
+  ["about", ["full_name", "headline", "description", "located_in", "link"]], ["work", ["works_at", "member_of"]], ["projects", ["built", "contributed_to", "wrote", "uses"]],
+  ["education", ["studied_at", "holds"]], ["skills", ["knows", "speaks"]],
+] as const satisfies readonly (readonly [string, readonly string[]])[] as readonly (readonly [Group, readonly string[]])[];
+type Group = "about" | "work" | "projects" | "education" | "skills" | "other";
+const ORDER: Group[] = ["about", "work", "projects", "education", "skills", "other"];
 
 function Entities({ k, refresh }: Props) {
   const t = useT();
   const names = useNames();
   const action = useAction();
   const entities = k.entities.filter((e) => e.status === "approved" || e.owner);
-  if (!entities.length) return null;
+  if (!entities.length) return <p className="empty">{t("knowledge.nothing")}</p>;
   const update = (id: string, body: object) => action.run(async () => { await api(`/knowledge/entities/${id}`, "PUT", body); await refresh(); });
   return (
-    <details>
-      <summary>{t("knowledge.entities")} ({entities.length})</summary>
-      <p>{t("knowledge.entitiesText")}</p>
+    <>
+      <p className="lead">{t("knowledge.entitiesText")}</p>
       <Notice code={action.error} />
       <ul className="list">
         {entities.map((e) => (
@@ -225,77 +250,6 @@ function Entities({ k, refresh }: Props) {
           </li>
         ))}
       </ul>
-    </details>
-  );
-}
-
-export function SharingPanel({ status, onSaved }: { status: Status; onSaved(): void }) {
-  const loaded = useLoad<Sharing>("/settings/sharing");
-  return <Loaded of={loaded}>{(value) => <SharingForm value={value} status={status} onSaved={(s) => { loaded.setData(s); onSaved(); }} />}</Loaded>;
-}
-function SharingForm({ value, status, onSaved }: { value: Sharing; status: Status; onSaved(s: Sharing): void }) {
-  const t = useT();
-  const action = useAction();
-  const [v, set] = useState(value);
-  const name = status.assistant.name.normalize("NFKD").replace(/[^\w-]+/g, "").toLowerCase() || "openwhoami";
-  return (
-    <>
-      <Form action={action} onSave={async () => onSaved(await api<Sharing>("/settings/sharing", "PUT", v))}>
-        <label className="check"><input type="checkbox" checked={v.chat} onChange={(e) => set({ ...v, chat: e.target.checked })} /><span>{t("sharing.chat")}<small>{t("sharing.chatHint")}</small></span></label>
-        <label className="check"><input type="checkbox" checked={v.mcp} onChange={(e) => set({ ...v, mcp: e.target.checked })} /><span>{t("sharing.mcp")}<small>{t("sharing.mcpHint")}</small></span></label>
-        <div className="pair">
-          <Field label={t("sharing.contact")} hint={t("sharing.contactHint")}>{(p) => <input {...p} maxLength={200} value={v.contact} onChange={(e) => set({ ...v, contact: e.target.value })} />}</Field>
-          <Field label={t("sharing.contactWho")}>
-            {(p) => <select {...p} value={v.contactVisibility} onChange={(e) => set({ ...v, contactVisibility: e.target.value as Visibility })}>{VISIBILITIES.map((x) => <option key={x} value={x}>{t(`visibility.${x}`)}</option>)}</select>}
-          </Field>
-        </div>
-      </Form>
-      {value.chat && <Invites />}
-      {value.mcp && (
-        <div className="card">
-          <h2>{t("sharing.connect")}</h2>
-          <p>{t("sharing.address")}<code className="block">{location.origin}/mcp</code></p>
-          <p>Claude Code<code className="block">claude mcp add --transport http {name} {location.origin}/mcp</code></p>
-        </div>
-      )}
     </>
-  );
-}
-
-function Invites() {
-  const t = useT();
-  const { locale } = useLocale();
-  const loaded = useLoad<Invite[]>("/invites");
-  const action = useAction();
-  const [v, set] = useState({ label: "", days: 30 });
-  const [link, setLink] = useState<string | null>(null);
-  return (
-    <div className="card">
-      <h2>{t("invites.title")}</h2>
-      <p>{t("invites.text")}</p>
-      <Loaded of={loaded}>
-        {(invites) => invites.length > 0 && (
-          <ul className="list">
-            {invites.map((i) => (
-              <li key={i.id}>
-                <div><strong>{i.label}</strong><small>{t("invites.until", { date: new Date(i.expiresAt).toLocaleDateString(locale) })} {t(i.lastUsedAt ? "invites.used" : "invites.unused")}</small></div>
-                <button type="button" disabled={action.busy} aria-label={`${t("invites.withdraw")}: ${i.label}`} onClick={() => action.run(async () => { await api(`/invites/${i.id}`, "DELETE"); loaded.load(); })}>{t("invites.withdraw")}</button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Loaded>
-      <Form action={action} submit={t("invites.create")} onSave={async () => {
-        setLink((await api<{ url: string }>("/invites", "POST", v)).url);
-        set({ ...v, label: "" });
-        loaded.load();
-      }}>
-        <div className="pair">
-          <Field label={t("invites.label")} hint={t("invites.labelHint")}>{(p) => <input {...p} required maxLength={80} value={v.label} onChange={(e) => set({ ...v, label: e.target.value })} />}</Field>
-          <Field label={t("invites.days")}>{(p) => <input {...p} type="number" required min={1} max={365} value={v.days || ""} onChange={(e) => set({ ...v, days: Number(e.target.value) })} />}</Field>
-        </div>
-      </Form>
-      {link && <p role="status">{t("invites.once")}<code className="block">{link}</code></p>}
-    </div>
   );
 }

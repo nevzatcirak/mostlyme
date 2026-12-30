@@ -5,7 +5,7 @@ import type { Actor, Store } from "./store.js";
 
 /** Sign in with Google (OpenID Connect, authorization code flow with PKCE). */
 export class Google {
-  constructor(private store: Store, private publicUrl: string, private http: typeof fetch) {}
+  constructor(private store: Store, private http: typeof fetch) {}
 
   async clientId() {
     const [row] = await this.store.db.query("SELECT client_id FROM google_client");
@@ -20,21 +20,21 @@ export class Google {
     });
   }
 
-  private redirectUri = () => `${this.publicUrl}/api/auth/google/callback`;
+  private redirectUri = (base: string) => `${base}/api/auth/google/callback`;
   private nonce = (verifier: string) => sha256(`nonce:${verifier}`);
 
-  async authorizeUrl(state: string, verifier: string) {
+  async authorizeUrl(state: string, verifier: string, base: string) {
     const clientId = await this.clientId();
     if (!clientId) throw new Problem(409, "google_missing");
     const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     url.search = new URLSearchParams({
-      client_id: clientId, redirect_uri: this.redirectUri(), response_type: "code", scope: "openid email",
+      client_id: clientId, redirect_uri: this.redirectUri(base), response_type: "code", scope: "openid email",
       state, nonce: this.nonce(verifier), code_challenge: sha256(verifier), code_challenge_method: "S256", prompt: "select_account",
     }).toString();
     return url.toString();
   }
 
-  async identify(code: string, verifier: string): Promise<Identity> {
+  async identify(code: string, verifier: string, base: string): Promise<Identity> {
     const clientId = await this.clientId();
     if (!clientId) throw new Problem(409, "google_missing");
     let body: any;
@@ -44,7 +44,7 @@ export class Google {
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
           grant_type: "authorization_code", code, code_verifier: verifier, client_id: clientId,
-          client_secret: (await this.store.secret("google.client_secret"))!, redirect_uri: this.redirectUri(),
+          client_secret: (await this.store.secret("google.client_secret"))!, redirect_uri: this.redirectUri(base),
         }).toString(),
       });
       body = res.ok ? await res.json() : null;

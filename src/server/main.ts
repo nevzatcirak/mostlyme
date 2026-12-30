@@ -26,18 +26,23 @@ const index = join(web, "index.html");
 if (existsSync(index)) {
   const html = readFileSync(index, "utf8");
   app.use("*", serveStatic({ root: relative(process.cwd(), web) || "." }));
-  app.get("*", (c) => c.html(html));
+  // Only addresses that exist, so a guessed one is not answered with a page.
+  for (const path of ["/", "/admin"]) app.get(path, (c) => c.html(html));
 }
 
 const server = serve({ fetch: app.fetch, port: env.port });
-console.log(`OpenWhoami is running at ${env.publicUrl}`);
+// The dashboard's own port. Its requests are marked here, so nothing in a request can claim to be one.
+const dashboard = env.adminPort ? serve({ fetch: (req, bindings) => app.fetch(req, { ...bindings, dashboard: true }), port: env.adminPort }) : null;
+const admin = `${env.adminUrl ?? env.publicUrl}/admin`;
+console.log(`OpenWhoami is running.\n  Assistant: ${env.publicUrl}\n  Dashboard: ${admin}`);
 conversations.start();
 const code = await auth.issueSetupCode();
-if (code) console.log(`\n  Nobody owns this instance yet. Open the address above and enter this setup code:\n\n    ${code}\n`);
+if (code) console.log(`\n  Nobody owns this instance yet. Open ${admin} and enter this setup code:\n\n    ${code}\n`);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     notifier.stop();
+    dashboard?.close();
     server.close(() => void Promise.all([conversations.stop(), notifier.idle()]).then(() => db.close()).finally(() => process.exit(0)));
     setTimeout(() => process.exit(0), 5000).unref();
   });
