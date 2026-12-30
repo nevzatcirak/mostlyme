@@ -1,0 +1,68 @@
+<p align="center"><img src="docs/images/banner.png" alt="NEV imzalı OpenWhoami: whoami komutuna bir ajanın cevap verdiği terminal" width="100%"></p>
+
+<h1 align="center">OpenWhoami</h1>
+
+<p align="center"><b>CV'n sorulara cevap veremez. Ajanın verebilir.</b><br>
+Seni temsil eden, söylediklerini kanıta dayandıran ve kime ne anlatacağını bilen bir yapay zekâ ajanını kendi sunucunda kur.</p>
+
+<p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
+
+> [!NOTE]
+> **Proje yolun başında.** Bugün çalışan kısım temel: kurulum, sahip girişi, modeller, limitler ve repo izinleri. Sırada sohbet, bilgi grafiği ve MCP var. Ayrıntılar [yol haritasında](#yol-haritası).
+
+## Hızlı başlangıç
+
+Node.js 22 veya üstü yeterli, veritabanı gerekmez.
+
+```bash
+git clone https://github.com/nevzatcirak/openwhoami.git
+cd openwhoami
+npm install && npm run build && npm start
+```
+
+http://localhost:3000 adresini aç ve terminaldeki kurulum kodunu gir. Gerisini sihirbaz sorar.
+
+<details>
+<summary><b>Docker ve Postgres ile çalıştır</b></summary>
+
+```bash
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
+docker compose up -d --build
+docker compose logs app     # kurulum kodunu gösterir
+```
+
+Sunucuda `.env` dosyasına `PUBLIC_URL=https://alan.adin` ekle ve 3000 portunun önüne HTTPS sağlayan bir proxy koy.
+</details>
+
+## Kurulum
+
+1. **İsim ver.** Varsayılan isim Cirak, yani "çırak". İstediğin ismi verebilirsin.
+2. **GitHub veya Google ile giriş yap.** İlk giren hesap kurulumun sahibi olur.
+3. **Modelleri bağla.** Ana modelin yanına isteğe bağlı küçük ve yedek model ekleyebilirsin.
+4. **Repoları seç.** Her repo, kimin görebileceğini belirleyene kadar gizli kalır.
+
+Hepsini sonradan yönetim panelinden değiştirebilirsin.
+
+## Bugün neler çalışıyor
+
+- **İstediğin model:** Anthropic, OpenAI, Gemini, OpenRouter, Ollama veya OpenAI uyumlu herhangi bir sunucu. Anahtarlar şifrelenir ve bir daha gösterilmez.
+- **Sahiplik:** GitHub veya Google girişi, hesabının değişmeyen kimliğine bağlanır.
+- **Repo izinleri:** Yalnızca seçtiğin repolara salt okunur erişim. Her repo için gizli, herkes, giriş yapanlar veya yalnızca davetliler seçilir.
+- **Hareketler:** Kimin giriş yaptığı ve neyin değiştiği kaydedilir.
+- **İngilizce ve Türkçe:** [Yeni dil eklemek](CONTRIBUTING.md#add-a-language) tek dosyalık iş.
+
+## Yol haritası
+
+- [x] **Temel:** kurulum sihirbazı, giriş, modeller, limitler, repo izinleri
+- [ ] **Bilgi:** CV, LinkedIn ve GitHub'dan senin onayladığın, kanıtlı bir bilgi grafiği ve herkese açık MCP sunucusu
+- [ ] **Asistan:** üretken arayüzlü sohbet, kademeli erişim, limitlerin uygulanması, konuşma özetleri, bildirimler
+- [ ] **Ajanlar arası görüşme:** başkalarının ajanları seninkiyle konuşur, hassas sorular onayını bekler
+- [ ] **Yayılma:** ilan uyumu, siteye gömülebilen sohbet, OpenWhoami ile yapılan ajanların vitrini
+
+Kararların gerekçeleri [ADR 0001](docs/adr/0001-architecture.md) içinde (İngilizce).
+
+## Projeye destek
+
+OpenWhoami işine yaradıysa vereceğin bir ⭐ başkalarının da projeyi bulmasına yardımcı olur. [Katkılara](CONTRIBUTING.md) ve çevirilere açığız.
+
+[Nevzat Çırak](https://github.com/nevzatcirak) tarafından geliştiriliyor. Kurulum deneyiminde [AI Portfolio Builder](https://github.com/mutlumehmet/ai-portfolio-builder) projesinden esinlenildi. Lisans: [Apache-2.0](LICENSE).

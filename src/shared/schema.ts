@@ -1,0 +1,94 @@
+import { z } from "zod";
+
+// Our Content-Security-Policy forbids eval, which zod would otherwise probe for.
+z.config({ jitless: true });
+
+export const LOCALES = ["en", "tr"] as const;
+export const LOGIN_PROVIDERS = ["github", "google"] as const;
+export type LoginProvider = (typeof LOGIN_PROVIDERS)[number];
+export const DEFAULT_ASSISTANT_NAME = "Cirak";
+
+export const PROVIDERS = {
+  anthropic: { label: "Anthropic", baseUrl: "https://api.anthropic.com/v1", needsKey: true },
+  openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", needsKey: true },
+  google: { label: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta", needsKey: true },
+  openrouter: { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", needsKey: true },
+  ollama: { label: "Ollama", baseUrl: "http://localhost:11434/v1", needsKey: false },
+  custom: { label: "OpenAI-compatible", baseUrl: "", needsKey: false },
+} as const;
+export type ProviderId = keyof typeof PROVIDERS;
+export const PROVIDER_IDS = Object.keys(PROVIDERS) as [ProviderId, ...ProviderId[]];
+/** Only these run at an address the owner chooses. */
+export const hasEditableUrl = (id: ProviderId) => id === "ollama" || id === "custom";
+
+export const Assistant = z.strictObject({
+  name: z.string().trim().min(1).max(40),
+  locale: z.enum(LOCALES),
+  tone: z.enum(["professional", "friendly", "playful"]),
+});
+export type Assistant = z.infer<typeof Assistant>;
+
+const topics = z.array(z.string().trim().min(1).max(80)).max(30);
+export const Rules = z.strictObject({
+  allowedTopics: topics,
+  blockedTopics: topics,
+  instructions: z.string().trim().max(2000),
+});
+export type Rules = z.infer<typeof Rules>;
+
+export const ModelRef = z.strictObject({
+  provider: z.enum(PROVIDER_IDS),
+  model: z.string().trim().min(1).max(200),
+});
+export type ModelRef = z.infer<typeof ModelRef>;
+/** Empty roles fall back to `main`. */
+export const Models = z.strictObject({
+  main: ModelRef.nullable(),
+  fast: ModelRef.nullable(),
+  fallback: ModelRef.nullable(),
+});
+export type Models = z.infer<typeof Models>;
+export const MODEL_ROLES = ["main", "fast", "fallback"] as const;
+
+export const Limits = z.strictObject({
+  dailyTokens: z.number().int().min(1000).max(1_000_000_000),
+  dailyMessagesPerVisitor: z.number().int().min(1).max(10_000),
+  modelCallsPerTurn: z.number().int().min(1).max(25),
+});
+export type Limits = z.infer<typeof Limits>;
+
+export const Onboarding = z.strictObject({ done: z.boolean() });
+
+export const settingSchemas = { assistant: Assistant, rules: Rules, models: Models, limits: Limits, onboarding: Onboarding };
+export type SettingKey = keyof typeof settingSchemas;
+export type Settings = { [K in SettingKey]: z.infer<(typeof settingSchemas)[K]> };
+
+export const defaultSettings: Settings = {
+  assistant: { name: DEFAULT_ASSISTANT_NAME, locale: "en", tone: "professional" },
+  rules: { allowedTopics: [], blockedTopics: [], instructions: "" },
+  models: { main: null, fast: null, fallback: null },
+  limits: { dailyTokens: 200_000, dailyMessagesPerVisitor: 30, modelCallsPerTurn: 6 },
+  onboarding: { done: false },
+};
+
+/** Who may learn anything that comes from a repository. */
+export const VISIBILITIES = ["hidden", "public", "known", "invited"] as const;
+export type Visibility = (typeof VISIBILITIES)[number];
+
+export type ProviderState = { id: ProviderId; baseUrl: string; hasKey: boolean };
+export type Repo = {
+  id: string; fullName: string; description: string | null; private: boolean;
+  url: string; visibility: Visibility;
+};
+export type Installation = { id: string; account: string; trusted: boolean };
+export type AuditEntry = { id: string; at: string; actor: string; action: string; detail: Record<string, unknown> };
+export type Status = {
+  assistant: Assistant;
+  claimed: boolean;
+  session: "none" | "setup" | "owner";
+  owner: { label: string; provider: LoginProvider } | null;
+  /** Sign-in methods that work right now. Once claimed, only the owner's. */
+  logins: LoginProvider[];
+  githubApp: { slug: string } | null;
+  onboardingDone: boolean;
+};

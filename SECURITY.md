@@ -1,0 +1,5 @@
+# Security
+
+Please report vulnerabilities privately through [GitHub security advisories](https://github.com/nevzatcirak/openwhoami/security/advisories/new), not in a public issue.
+
+If you run an instance: serve it over HTTPS, set `PUBLIC_URL` to the exact address people use, and back up `OPENWHOAMI_SECRET` or `data/secret.key` separately from the database.

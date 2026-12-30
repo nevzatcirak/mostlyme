@@ -1,63 +1,104 @@
+<p align="center"><img src="docs/images/banner.png" alt="OpenWhoami by NEV: a terminal where whoami is answered by an agent" width="100%"></p>
+
+<h1 align="center">OpenWhoami</h1>
+
+<p align="center"><b>Your CV can't answer questions. Your agent can.</b><br>
+Build a self-hosted AI agent that represents you, backs its claims with evidence, and knows what to share with whom.</p>
+
 <p align="center">
-  <img src="docs/logo.svg" alt="Project Logo" width="175">
-  <br>
-  <i>NEVA - AI Personal Resume Assistant</i>
+<a href="https://github.com/nevzatcirak/openwhoami/actions/workflows/ci.yml"><img src="https://github.com/nevzatcirak/openwhoami/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1f35c7" alt="Apache-2.0 license"></a>
+<a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-1f35c7" alt="Pull requests welcome"></a>
 </p>
 
-**NEVA (NEV Virtual Assistant)** is an AI-powered personal assistant designed to represent a candidate professionally. Built with **Spring AI** and **Hexagonal Architecture**, NEVA uses RAG (Retrieval Augmented Generation) to answer questions about the candidate's skills, experience, and background based on their CV and LinkedIn profile.
+<p align="center"><b>English</b> · <a href="README.tr.md">Türkçe</a></p>
 
-## 🚀 Key Features
+> [!NOTE]
+> **Early days.** The foundation works today: setup, owner sign-in, models, limits and repository permissions. Chat, the knowledge graph and MCP come next. See the [roadmap](#roadmap).
 
-* **Hybrid AI Architecture:** Uses **Google Gemini 2.0 Flash** for chat generation and **Gemini Embeddings Models** for vector embeddings to ensure zero-cost operation on the Free Tier.
-* **RAG (Retrieval Augmented Generation):** Ingests CV (PDF/TXT) and LinkedIn data, converting them into vector embeddings for context-aware answers.
-* **Conversational Memory:** Remembers the context of the chat session, allowing follow-up questions (e.g., "What was his role there?").
-* **Smart Persona (NEVA):** Configured with a specific system prompt to act as a professional representative, capable of inferring skills and handling missing information gracefully.
-* **Hexagonal Architecture:** Strictly decoupled domain logic (`assistant-core`) from infrastructure (`assistant-adapter`).
+## Why
 
-## 🛠 Tech Stack
+People who want to know you skim a CV and guess the rest. OpenWhoami gives them an agent to ask instead. You decide what it knows, who may hear it, and which model it runs on. It lives on your own server.
 
-* **Language:** Java 21
-* **Framework:** Spring Boot 4.0.1
-* **AI Framework:** Spring AI 2.0.0-M2
-* **LLM:** Google Gemini 2.0 Flash
-* **Embedding Model:** `gemini-embedding-001` (Local Transformer, runs on CPU)
-* **MCPs:** Github MCP Server
-* **Vector Store:** SimpleVectorStore (In-Memory)
-* **Document Reader:** Apache Tika
-* **Build Tool:** Maven
+## Quick start
 
-## 📂 Project Structure (Hexagonal)
+You need Node.js 22 or newer. No database required.
 
-The project is divided into multi-modules to enforce architectural boundaries:
+```bash
+git clone https://github.com/nevzatcirak/openwhoami.git
+cd openwhoami
+npm install && npm run build && npm start
+```
 
-* **`assistant-api`**: Domain models (`PersonProfile`, `UserQuery`) and Interface Ports (`LlmPort`, `VectorStorePort`).
-* **`assistant-core`**: Pure business logic (`ChatUseCase`, `DataIngestionUseCase`). No framework dependencies.
-* **`assistant-adapter`**: Infrastructure implementations:
-    * *AI:* Gemini LLM Adapter.
-    * *VectorDB:* Simple In-Memory Store Adapter.
-    * *Reader:* Tika Document Reader.
-    * *Controller:* REST API endpoints.
-* **`assistant-boot`**: Application configuration, Bean wiring, and `main` entry point.
+Open http://localhost:3000 and enter the setup code from your terminal. The wizard asks for the rest.
 
-## ⚙️ Configuration
+<details>
+<summary><b>Run it with Docker and Postgres</b></summary>
 
-The application requires a **Google Gemini API Key**. 
+```bash
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
+docker compose up -d --build
+docker compose logs app     # shows the setup code
+```
 
-You must configure your API key and personal details in the `application.properties` file located at `assistant-boot/src/main/resources/application.properties`.
+On a server, add `PUBLIC_URL=https://your.domain` to `.env` and put an HTTPS proxy in front of port 3000.
+</details>
 
-```properties
-spring.ai.google.genai.api-key=AIzaSyYourKeyHere...
-spring.ai.google.genai.project-id=gen-lang-client...
-spring.ai.google.genai.embedding.api-key=AIzaSyYourKeyHere...
-spring.ai.google.genai.embedding.project-id=gen-lang-client...
-spring.ai.google.genai.chat.options.model=gemini-2.0-flash
+<details>
+<summary><b>Let your coding agent do it</b></summary>
 
-# Persona Configuration
-assistant.person.first-name=Nevzat
-assistant.person.last-name=Cirak
-assistant.person.role=Senior Software Engineer
-assistant.person.email=contact@example.com
-assistant.person.phone=+90 555 000 00 00
-assistant.person.linkedin-url=[https://linkedin.com/in/nevzatcirak](https://linkedin.com/in/nevzatcirak)
-assistant.person.cv-path=classpath:documents/cv.txt
-assistant.person.linkedin-data-path=classpath:documents/linkedin_profile.txt
+Open the cloned folder in Claude Code, Codex or a similar tool and paste:
+
+```text
+Read README.md and AGENTS.md, then get OpenWhoami running for me.
+Ask whether I want Docker, and which address it should use.
+Give me the setup code when it starts. Never ask me to paste an API key into this chat.
+```
+</details>
+
+## Setup
+
+| | |
+|---|---|
+| **1. Name it.** The default is Cirak, from *çırak*, Turkish for apprentice. Yours can be anything. | **2. Sign in with GitHub or Google.** The first account in owns the instance. |
+| <img src="docs/images/setup-name.png" alt="Setup step asking for the assistant's name, language and tone"> | <img src="docs/images/setup-signin.png" alt="Setup step offering GitHub or Google sign-in"> |
+| **3. Connect models.** A main model, plus an optional small model and backup. | **4. Choose repositories.** Each one stays hidden until you say who may see it. |
+| <img src="docs/images/setup-models.png" alt="Models step with a tested Anthropic connection"> | <img src="docs/images/dashboard-repos.png" alt="Dashboard listing repositories with a visibility for each"> |
+
+Everything can be changed later in the dashboard.
+
+## What works today
+
+- **Any model.** Anthropic, OpenAI, Gemini, OpenRouter, Ollama or any OpenAI-compatible server. Keys are encrypted and never shown again.
+- **Your account, your instance.** GitHub or Google sign-in, tied to your permanent account id.
+- **Repository permissions.** Read-only access to the repositories you pick, with a visibility for each: hidden, everyone, signed-in visitors or invited only.
+- **Activity log.** Who signed in and what changed.
+- **English and Turkish.** [Adding a language](CONTRIBUTING.md#add-a-language) is one file.
+
+## Roadmap
+
+- [x] **Foundation:** setup wizard, sign-in, models, limits, repository permissions
+- [ ] **Knowledge:** import from CV, LinkedIn and GitHub into an evidence-backed graph you approve, and a public MCP server
+- [ ] **Assistant:** chat with generative UI, tiered access, limits in force, conversation summaries, notifications
+- [ ] **Agent to agent:** other people's agents can talk to yours, and sensitive questions wait for your approval
+- [ ] **Reach:** job-fit check, an embeddable widget, a showcase of agents built with OpenWhoami
+
+The reasoning behind these choices is in [ADR 0001](docs/adr/0001-architecture.md).
+
+## Settings
+
+| Variable | Default | |
+|---|---|---|
+| `PUBLIC_URL` | `http://localhost:3000` | The exact address people use. Sign-in depends on it. |
+| `PORT` | `3000` | |
+| `DATABASE_URL` | built-in database | A Postgres address. |
+| `OPENWHOAMI_SECRET` | created in `DATA_DIR` | Encrypts stored keys. Back it up. |
+| `DATA_DIR` | `./data` | Built-in database and generated secret. |
+
+## Support the project
+
+If OpenWhoami is useful to you, a ⭐ helps others find it. [Contributions](CONTRIBUTING.md) and translations are welcome.
+
+## Credits
+
+Made by [Nevzat Çırak](https://github.com/nevzatcirak). The setup experience was inspired by [AI Portfolio Builder](https://github.com/mutlumehmet/ai-portfolio-builder). Licensed under [Apache-2.0](LICENSE).
