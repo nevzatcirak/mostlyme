@@ -13,7 +13,7 @@ export class GitHub {
 
   // --- The App that belongs to this instance ---
 
-  manifest(name: string, organizations: boolean) {
+  manifest(name: string, open: boolean) {
     return {
       name: `${name.normalize("NFKD").replace(/[^\w -]/g, "").trim().slice(0, 20) || "assistant"}-${randomToken(4).replace(/[^a-zA-Z0-9]/g, "x")}`,
       url: this.publicUrl,
@@ -23,21 +23,21 @@ export class GitHub {
       setup_url: `${this.publicUrl}/?installed=1`,
       // A private App can only be installed on its owner's account. Installations
       // on any other account stay untrusted until the owner approves them.
-      public: organizations,
+      public: open,
       default_permissions: { contents: "read", metadata: "read" },
       default_events: [],
     };
   }
 
-  async convertManifest(code: string, actor: Actor) {
+  async convertManifest(code: string, open: boolean, actor: Actor) {
     const app = await this.json(`${API}/app-manifests/${encodeURIComponent(code)}/conversions`, { method: "POST" });
     if (!app.client_id || !app.client_secret || !app.pem || !app.slug || !app.owner?.id) throw new Problem(502, "github_failed");
     await this.store.db.tx(async (q) => {
       await this.store.authorize(actor, q);
       await q.query(
-        `INSERT INTO github_app (id, client_id, slug, account_id) VALUES (1, $1, $2, $3)
-         ON CONFLICT (id) DO UPDATE SET client_id = excluded.client_id, slug = excluded.slug, account_id = excluded.account_id`,
-        [app.client_id, app.slug, app.owner.id]);
+        `INSERT INTO github_app (id, client_id, slug, account_id, public) VALUES (1, $1, $2, $3, $4)
+         ON CONFLICT (id) DO UPDATE SET client_id = excluded.client_id, slug = excluded.slug, account_id = excluded.account_id, public = excluded.public`,
+        [app.client_id, app.slug, app.owner.id, open]);
       await this.store.setSecret("github.client_secret", app.client_secret, q);
       await this.store.setSecret("github.private_key", app.pem, q);
       await this.store.audit(actor.label, "github.app_created", { slug: app.slug }, q);
@@ -45,8 +45,8 @@ export class GitHub {
   }
 
   async app() {
-    const [row] = await this.store.db.query("SELECT client_id, slug, account_id::text FROM github_app");
-    return row ? { clientId: row.client_id as string, slug: row.slug as string, accountId: row.account_id as string } : null;
+    const [row] = await this.store.db.query("SELECT client_id, slug, account_id::text, public FROM github_app");
+    return row ? { clientId: row.client_id as string, slug: row.slug as string, accountId: row.account_id as string, open: row.public as boolean } : null;
   }
   private async needApp() {
     const app = await this.app();

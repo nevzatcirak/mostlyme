@@ -1,6 +1,6 @@
 {
   "name": "openwhoami",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Build a self-hosted AI agent that represents you.",
   "license": "Apache-2.0",
   "type": "module",
@@ -22,8 +22,14 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@hono/node-server": "^2.2.0",
+    "@langchain/anthropic": "^1.6.12",
+    "@langchain/core": "^1.5.7",
+    "@langchain/google-genai": "^2.3.12",
+    "@langchain/langgraph": "^1.8.2",
+    "@langchain/openai": "^1.9.1",
     "@modelcontextprotocol/server": "^2.6.0",
     "hono": "^5.0.7",
+    "langchain": "^1.6.16",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -59,6 +59,7 @@ export type Limits = z.infer<typeof Limits>;
 
 /** What the outside world gets. Everything is off until the owner turns it on. */
 export const Sharing = z.strictObject({
+  chat: z.boolean(),
   mcp: z.boolean(),
   contact: z.string().trim().max(200),
   contactVisibility: z.enum(["hidden", "public", "known", "invited"]),
@@ -76,7 +77,7 @@ export const defaultSettings: Settings = {
   rules: { allowedTopics: [], blockedTopics: [], instructions: "" },
   models: { main: null, fast: null, fallback: null },
   limits: { dailyTokens: 200_000, dailyMessagesPerVisitor: 30, modelCallsPerTurn: 6 },
-  sharing: { mcp: false, contact: "", contactVisibility: "hidden" },
+  sharing: { chat: false, mcp: false, contact: "", contactVisibility: "hidden" },
   onboarding: { done: false },
 };
 
@@ -101,6 +102,8 @@ export type Status = {
   logins: LoginProvider[];
   githubApp: { slug: string } | null;
   onboardingDone: boolean;
+  /** What somebody who is not the owner can do here. */
+  visitor: { chat: boolean; access: "public" | "known" | "invited"; label: string | null; logins: LoginProvider[] };
 };
 
 // ---- Knowledge ----
@@ -127,3 +130,25 @@ export type KnowledgeFact = {
 export type OntologyProposal = { kind: "entity" | "relation"; name: string };
 export type Knowledge = { sources: KnowledgeSource[]; proposals: OntologyProposal[]; entities: KnowledgeEntity[]; facts: KnowledgeFact[] };
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+
+// ---- Chat ----
+
+export const MAX_MESSAGE = 2000;
+export type Evidence =
+  | { basis: "linked"; sources: { title: string; url: string; quote: string }[] }
+  | { basis: "private_source" }
+  | { basis: "self_declared" };
+export type Statement = {
+  /** Cited in answers as [f12]. */
+  id: string; subject: string; relation: string; object?: string; detail?: string; from?: string; to?: string; evidence: Evidence;
+};
+/** Sent one per line while an answer is written. `text` is appended; `facts` lists what the answer cited. */
+export type ChatEvent =
+  | { type: "start"; conversation: string }
+  | { type: "looking"; tool: string }
+  | { type: "text"; text: string }
+  | { type: "facts"; facts: Statement[] }
+  | { type: "done" }
+  | { type: "error"; error: string };
+export type ChatMessage = { role: "visitor" | "assistant"; content: string; facts: Statement[] };
+export type Invite = { id: string; label: string; expiresAt: string; lastUsedAt: string | null };

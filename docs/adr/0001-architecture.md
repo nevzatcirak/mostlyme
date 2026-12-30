@@ -27,7 +27,7 @@ GitHub access uses a GitHub App that each owner creates for themselves through t
 1. GitHub only exposes the repositories the owner selected.
 2. OpenWhoami keeps every repository `hidden` until the owner sets who may see it. A repository that turns private goes back to `hidden`.
 
-To cover organizations, the App has to be public, which means strangers could install it. Only the account that owns the App is trusted automatically. Any other installation is listed but never read until the owner approves it.
+To cover organizations, or to let visitors sign in with GitHub, the App has to be public, which means strangers could install it. Only the account that owns the App is trusted automatically. Any other installation is listed but never read until the owner approves it.
 
 ### Secrets
 Provider keys, the GitHub private key and OAuth secrets are sealed with AES-256-GCM. The secret's name is authenticated, so values cannot be swapped. The API can set or remove a key but never returns one. A key is deleted when its provider address changes, so it is never sent to a new host.
@@ -44,8 +44,8 @@ Token counts are comparable across providers and need no price table that goes o
 |---|---|
 | Knowledge | Done, see [ADR 0002](0002-knowledge.md). Import from CV, LinkedIn and GitHub into a graph with a fixed core ontology. The model may propose facts and new types; nothing is published without approval. Every fact keeps its source, date, confidence and visibility. |
 | Speed | Precomputed cards for common questions. The graph is used for relations and evidence, because walking it on every question would be slower. |
-| Agent | LangGraph.js loop with call limits, and answers rendered with OpenUI. |
-| Access | One policy layer for chat, MCP and A2A, with the tiers `public`, `known` and `invited`. |
+| Agent | Loop, limits and evidence done, see [ADR 0003](0003-chat.md). Answers rendered with OpenUI are next. |
+| Access | Done for chat and MCP, see [ADR 0003](0003-chat.md). One policy layer for chat, MCP and A2A, with the tiers `public`, `known` and `invited`. |
 | MCP | Done, see [ADR 0002](0002-knowledge.md). Public, read-only and without a model inside, so callers pay for their own reasoning. |
 | A2A | Signed agent card. Sensitive requests wait for the owner's approval. |
 | Records | Activity log, conversation summaries, adjustable retention and a notice to visitors. |

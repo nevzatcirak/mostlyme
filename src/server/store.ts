@@ -12,7 +12,8 @@ export class Store {
 
   async get<K extends SettingKey>(key: K): Promise<Settings[K]> {
     const [row] = await this.db.query("SELECT value FROM settings WHERE key = $1", [key]);
-    const parsed = settingSchemas[key].safeParse(row?.value);
+    // Settings saved by an older version lack newer fields; those get their defaults.
+    const parsed = settingSchemas[key].safeParse(row && { ...defaultSettings[key], ...row.value });
     return (parsed.success ? parsed.data : defaultSettings[key]) as Settings[K];
   }
   async set<K extends SettingKey>(key: K, value: Settings[K], actor: Actor) {

@@ -21,9 +21,14 @@ export class Llm {
     }
   }
 
-  private async checkBudget() {
+  async checkBudget() {
     const [row] = await this.store.db.query("SELECT tokens::text FROM token_usage WHERE day = current_date");
     if (Number(row?.tokens ?? 0) >= (await this.store.get("limits")).dailyTokens) throw new Problem(429, "token_limit");
+  }
+
+  async record(tokens: number) {
+    await this.store.db.query(
+      "INSERT INTO token_usage (day, tokens) VALUES (current_date, $1) ON CONFLICT (day) DO UPDATE SET tokens = token_usage.tokens + excluded.tokens", [tokens]);
   }
 
   private async ask({ provider, model }: ModelRef, system: string, prompt: string) {
@@ -50,8 +55,7 @@ export class Llm {
       : [data?.choices?.[0]?.message?.content, data?.usage?.total_tokens];
     // Servers that report no usage are counted by size, at about four characters a token.
     const used = Number.isFinite(tokens) ? tokens : Math.ceil((system.length + prompt.length + String(text ?? "").length) / 4);
-    await this.store.db.query(
-      "INSERT INTO token_usage (day, tokens) VALUES (current_date, $1) ON CONFLICT (day) DO UPDATE SET tokens = token_usage.tokens + excluded.tokens", [used]);
+    await this.record(used);
     if (typeof text !== "string" || !text) throw new Problem(502, "provider_failed", `${provider} sent no text`);
     return text;
   }

@@ -82,9 +82,9 @@ function SignIn({ status, refresh }: { status: Status; refresh(): Promise<void> 
   );
 }
 
-export function SignInButton({ provider }: { provider: "github" | "google" }) {
+export function SignInButton({ provider, visitor = false }: { provider: "github" | "google"; visitor?: boolean }) {
   const t = useT();
-  return <p><a className="button primary" href={`/api/auth/${provider}/start`}>{t(provider === "github" ? "signin.withGithub" : "signin.withGoogle")}</a></p>;
+  return <p><a className={visitor ? "button" : "button primary"} href={`/api/auth/${provider}/start${visitor ? "?visitor" : ""}`}>{t(provider === "github" ? "signin.withGithub" : "signin.withGoogle")}</a></p>;
 }
 
 function GoogleClient({ refresh }: { refresh(): Promise<void> }) {

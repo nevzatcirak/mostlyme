@@ -1,4 +1,5 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { stream } from "hono/streaming";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -6,11 +7,13 @@ import { secureHeaders } from "hono/secure-headers";
 import { extractText } from "unpdf";
 import { z } from "zod";
 import {
-  Assistant, Limits, LOGIN_PROVIDERS, Models, Onboarding, MAX_DOCUMENT_BYTES, PROVIDER_IDS, Rules, Sharing, VISIBILITIES,
+  Assistant, Limits, LOGIN_PROVIDERS, Models, Onboarding, MAX_DOCUMENT_BYTES, MAX_MESSAGE, PROVIDER_IDS, Rules, Sharing, VISIBILITIES,
   type LoginProvider, type SettingKey, type Settings, type Status,
 } from "../shared/schema.js";
+import { Agent } from "./agent.js";
 import { Auth, type Identity, type SessionKind } from "./auth.js";
-import { randomToken, Vault } from "./crypto.js";
+import { Chat } from "./chat.js";
+import { randomToken, sha256, Vault } from "./crypto.js";
 import type { Db } from "./db.js";
 import type { Env } from "./env.js";
 import { GitHub } from "./github.js";
@@ -18,22 +21,27 @@ import { Google } from "./google.js";
 import { Knowledge } from "./knowledge.js";
 import { Llm } from "./llm.js";
 import { mcpHandler } from "./mcp.js";
+import { openModel, type OpenModel } from "./models.js";
 import { Problem } from "./problem.js";
 import { Providers } from "./providers.js";
 import { Store, type Actor } from "./store.js";
+import { VISITOR_DAYS, Visitors, type Visitor } from "./visitors.js";
 
-type Vars = { Variables: { session: SessionKind | null } };
+type Vars = { Variables: { session: SessionKind | null; visitor: Visitor | null } };
 type Ctx = Context<Vars>;
 
-export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: typeof fetch = fetch, clientIp: (c: Context) => string = () => "local") {
+export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: typeof fetch = fetch, clientIp: (c: Context) => string = () => "local", models?: OpenModel) {
   const store = new Store(db, new Vault(env.secret));
   const auth = new Auth(db);
   const github = new GitHub(store, env.publicUrl, http);
   const google = new Google(store, env.publicUrl, http);
   const providers = new Providers(store, http);
-  const knowledge = new Knowledge(store, github, new Llm(store, providers, http));
+  const llm = new Llm(store, providers, http);
+  const knowledge = new Knowledge(store, github, llm);
+  const visitors = new Visitors(db);
+  const chat = new Chat(store, visitors, new Agent(store, llm, models ?? openModel(providers)));
   const secure = env.publicUrl.startsWith("https:");
-  const names = secure ? { session: "__Host-owm", state: "__Host-owm_state" } : { session: "owm", state: "owm_state" };
+  const names = secure ? { session: "__Host-owm", state: "__Host-owm_state", visitor: "__Host-owm_visitor" } : { session: "owm", state: "owm_state", visitor: "owm_visitor" };
   const cookie = { httpOnly: true, secure, sameSite: "Lax", path: "/" } as const;
 
   const app = new Hono<Vars>();
@@ -53,6 +61,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
     // Changes are only accepted from this instance's own pages.
     if (c.req.method !== "GET" && c.req.method !== "HEAD" && c.req.header("origin") !== env.publicUrl) throw new Problem(403, "bad_origin");
     c.set("session", await auth.session(getCookie(c, names.session)));
+    c.set("visitor", await visitors.find(getCookie(c, names.visitor)));
     await next();
   });
   app.onError((e, c) => {
@@ -82,14 +91,15 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
     const { token, maxAge } = await auth.createSession(kind);
     setCookie(c, names.session, token, { ...cookie, maxAge });
   };
+  const remember = (c: Ctx, token: string) => setCookie(c, names.visitor, token, { ...cookie, maxAge: VISITOR_DAYS * 86400 });
   const back = (c: Ctx, error?: string) => c.redirect(error ? `/?error=${error}` : "/");
 
   // ---- Open to everyone ----
   app.get("/api/health", async (c) => { await db.query("SELECT 1"); return c.json({ ok: true }); });
 
   app.get("/api/status", async (c) => {
-    const [assistant, who, onboarding, ghApp, logins] = await Promise.all([
-      store.get("assistant"), auth.owner(), store.get("onboarding"), github.app(), configured(),
+    const [assistant, who, onboarding, ghApp, logins, sharing, models] = await Promise.all([
+      store.get("assistant"), auth.owner(), store.get("onboarding"), github.app(), configured(), store.get("sharing"), store.get("models"),
     ]);
     const session = c.get("session");
     return c.json<Status>({
@@ -98,6 +108,11 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
       logins: who ? logins.filter((p) => p === who.provider) : logins,
       githubApp: session && ghApp ? { slug: ghApp.slug } : null,
       onboardingDone: onboarding.done,
+      visitor: {
+        chat: !!who && sharing.chat && !!models.main,
+        access: ACCESS[c.get("visitor")?.rank ?? 1], label: c.get("visitor")?.label ?? null,
+        logins: logins.filter((p) => p !== "github" || ghApp?.open),
+      },
     });
   });
 
@@ -112,13 +127,13 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
 
   // Also open to the owner: someone who signed in with Google can connect GitHub later.
   app.post("/api/setup/github/manifest", need("setup", "owner"), async (c) => {
-    const { organizations } = await read(c, z.strictObject({ organizations: z.boolean() }));
-    const state = await auth.createState("manifest");
+    const { open } = await read(c, z.strictObject({ open: z.boolean() }));
+    const state = await auth.createState("manifest", null, open);
     setCookie(c, names.state, state, { ...cookie, maxAge: 3600 });
     const { name } = await store.get("assistant");
     return c.json({
       action: `https://github.com/settings/apps/new?state=${state}`,
-      manifest: JSON.stringify(github.manifest(name, organizations)),
+      manifest: JSON.stringify(github.manifest(name, open)),
     });
   });
 
@@ -133,7 +148,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
     const code = c.req.query("code");
     const state = await takeState(c, "manifest");
     if (!c.get("session") || !state || !code) return back(c, "github_failed");
-    try { await github.convertManifest(code, await actor(c)); } catch (e) { return back(c, failure(e)); }
+    try { await github.convertManifest(code, state.visitor /* created for visitors too */, await actor(c)); } catch (e) { return back(c, failure(e)); }
     return c.get("session") === "owner" ? c.redirect("/?installed=1") : back(c);
   });
 
@@ -156,7 +171,8 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
     app.get(`/api/auth/${provider}/start`, async (c) => {
       if (!(await auth.owner()) && c.get("session") !== "setup") return back(c, "setup_required");
       const verifier = randomToken();
-      const state = await auth.createState(provider, verifier);
+      const visitor = c.req.query("visitor") !== undefined;
+      const state = await auth.createState(provider, verifier, visitor);
       setCookie(c, names.state, state, { ...cookie, maxAge: 3600 });
       try { return c.redirect(await signIns[provider].authorizeUrl(state, verifier)); } catch (e) { return back(c, failure(e)); }
     });
@@ -168,6 +184,10 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
       let user: Identity;
       try { user = await signIns[provider].identify(code, state.verifier); } catch (e) { return back(c, failure(e)); }
 
+      if (state.visitor) {
+        remember(c, await visitors.create({ identity: user }));
+        return back(c);
+      }
       const seen = { provider, subject: user.subject };
       if (c.get("session") === "setup" && (await auth.claim(user))) await store.audit(user.label, "instance.claimed", seen);
       const who = await auth.owner();
@@ -275,6 +295,58 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   app.get("/api/audit", owner, async (c) =>
     c.json(await store.auditLog(z.string().regex(/^\d{1,18}$/).optional().parse(c.req.query("before")))));
 
+  // ---- Chat ----
+  app.get("/api/chat", async (c) => {
+    const visitor = c.get("visitor");
+    return c.json(visitor && (await store.get("sharing")).chat ? await chat.latest(visitor) : null);
+  });
+  app.post("/api/chat", async (c) => {
+    const { text, conversation } = await read(c, z.strictObject({ text: z.string().trim().min(1).max(MAX_MESSAGE), conversation: z.uuid().nullable() }));
+    if (!(await store.get("sharing")).chat) throw new Problem(404, "not_found");
+    let visitor = c.get("visitor");
+    if (!visitor) {
+      const token = await visitors.create();
+      remember(c, token);
+      visitor = (await visitors.find(token))!;
+    }
+    // The address is only needed to count, so it is not kept in readable form.
+    const answer = await chat.start(visitor, sha256(`${env.secret}:${clientIp(c)}`), text, conversation);
+    c.header("content-type", "application/x-ndjson");
+    c.header("x-accel-buffering", "no");
+    return stream(c, async (out) => {
+      const stop = new AbortController();
+      out.onAbort(() => stop.abort());
+      for await (const event of answer.run(stop.signal)) await out.write(`${JSON.stringify(event)}\n`);
+    });
+  });
+  app.post("/api/visitor/leave", async (c) => {
+    const token = getCookie(c, names.visitor);
+    if (token) await visitors.forget(token);
+    deleteCookie(c, names.visitor, { ...cookie });
+    return c.json({ ok: true });
+  });
+
+  app.get("/api/invites", owner, async (c) => c.json(await visitors.invites()));
+  app.post("/api/invites", owner, async (c) => {
+    const { label, days } = await read(c, z.strictObject({ label: z.string().trim().min(1).max(80), days: z.number().int().min(1).max(365) }));
+    const token = await visitors.invite(label, days);
+    await store.audit((await actor(c)).label, "invite.created", { label });
+    // Shown once. After the #, so it stays out of server logs and referrers.
+    return c.json({ url: `${env.publicUrl}/#invite=${token}` });
+  });
+  app.delete("/api/invites/:id", owner, async (c) => {
+    const label = await visitors.withdraw(rowId(c));
+    await store.audit((await actor(c)).label, "invite.withdrawn", { label });
+    return c.json({ ok: true });
+  });
+  app.post("/api/invites/redeem", async (c) => {
+    const { token } = await read(c, z.strictObject({ token: z.string().max(100) }));
+    const visitor = await visitors.redeem(token);
+    if (!visitor) throw new Problem(404, "invite_invalid");
+    remember(c, visitor);
+    return c.json({ ok: true });
+  });
+
   // ---- Public MCP server: no sign-in, no cookies, only what everyone may see ----
   const mcp = mcpHandler(store, VERSION);
   const mcpCalls = new RateLimit(60, 60_000);
@@ -298,7 +370,8 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
+const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;
 const factIds = z.array(z.string().regex(/^\d{1,18}$/)).min(1).max(1000);
 
 async function readFile(file: File) {

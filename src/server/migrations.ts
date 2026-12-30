@@ -139,4 +139,47 @@ export const migrations: string[][] = [
     // A changed end date is a new fact to review, so it is part of what identifies a fact.
     `UPDATE facts SET key = left(key, -1) || ',' || coalesce(to_json(ended)::text, 'null') || ']'`,
   ],
+  [
+    // GitHub lets only the owner sign in through a private App.
+    `ALTER TABLE github_app ADD COLUMN public boolean NOT NULL DEFAULT false`,
+    `ALTER TABLE oauth_states ADD COLUMN visitor boolean NOT NULL DEFAULT false`,
+    `CREATE TABLE invites (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      token_hash text NOT NULL UNIQUE,
+      label text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      expires_at timestamptz NOT NULL,
+      last_used_at timestamptz
+    )`,
+    // Somebody who asks questions. The token lives in their browser only.
+    `CREATE TABLE visitors (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      token_hash text NOT NULL UNIQUE,
+      provider text CHECK (provider IN ('github', 'google')),
+      subject text,
+      label text,
+      invite_id bigint REFERENCES invites(id) ON DELETE SET NULL,
+      expires_at timestamptz NOT NULL
+    )`,
+    `CREATE TABLE conversations (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      visitor_id bigint REFERENCES visitors(id) ON DELETE SET NULL,
+      visitor_label text,
+      rank int NOT NULL,
+      started_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE TABLE messages (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      role text NOT NULL CHECK (role IN ('visitor', 'assistant')),
+      content text NOT NULL,
+      facts bigint[] NOT NULL DEFAULT '{}',
+      model text,
+      tokens int NOT NULL DEFAULT 0,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX messages_by_conversation ON messages (conversation_id, id)`,
+    `CREATE TABLE message_counts (day date NOT NULL, who text NOT NULL, count int NOT NULL, PRIMARY KEY (day, who))`,
+  ],
 ];
