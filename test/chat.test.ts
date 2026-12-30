@@ -131,6 +131,11 @@ test("messages per visitor and tokens per day are limited", async () => {
   let sent = 3;
   while ((await ask(new Browser())).status === 200) sent++;
   expect(sent).toBeLessThanOrEqual(11);
+  // Being turned away leaves nothing behind.
+  const rows = async () => (await w.db.query("SELECT 1 FROM visitors")).length;
+  const before = await rows();
+  expect((await ask(new Browser())).status).toBe(429);
+  expect(await rows()).toBe(before);
   await owner.put("/api/settings/limits", { dailyTokens: 1000, dailyMessagesPerVisitor: 1000, modelCallsPerTurn: 6 });
   for (let i = 0; i < 12; i++) await ask(new Browser());
   expect((await ask(new Browser())).error).toBe("token_limit");

@@ -14,6 +14,12 @@ export class Chat {
   private busy = new Set<string>();
   constructor(private store: Store, private visitors: Visitors, private agent: Agent) {}
 
+  /** Turns away an address that is over its limit before anything is stored for it. */
+  async admit(address: string) {
+    const { dailyMessagesPerVisitor: max } = await this.store.get("limits");
+    if ((await this.visitors.counted(`address:${address}`)) >= max * PER_ADDRESS) throw new Problem(429, "message_limit");
+  }
+
   /** Everything that can be refused is refused here, before the answer starts. */
   async start(visitor: Visitor, address: string, text: string, conversationId: string | null) {
     const db = this.store.db;

@@ -55,6 +55,10 @@ export class Visitors {
     return row.label as string;
   }
 
+  async counted(who: string) {
+    const [row] = await this.db.query("SELECT count FROM message_counts WHERE day = current_date AND who = $1", [who]);
+    return (row?.count as number | undefined) ?? 0;
+  }
   /** Counts a message against each key, or refuses it without counting. */
   async count(limits: [who: string, max: number][]) {
     await this.db.tx(async (q) => {

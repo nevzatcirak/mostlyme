@@ -303,14 +303,16 @@ export function createApp(env: Pick<Env, "publicUrl" | "secret">, db: Db, http: 
   app.post("/api/chat", async (c) => {
     const { text, conversation } = await read(c, z.strictObject({ text: z.string().trim().min(1).max(MAX_MESSAGE), conversation: z.uuid().nullable() }));
     if (!(await store.get("sharing")).chat) throw new Problem(404, "not_found");
+    // The address is only needed to count, so it is not kept in readable form.
+    const address = sha256(`${env.secret}:${clientIp(c)}`);
     let visitor = c.get("visitor");
     if (!visitor) {
+      await chat.admit(address);
       const token = await visitors.create();
       remember(c, token);
       visitor = (await visitors.find(token))!;
     }
-    // The address is only needed to count, so it is not kept in readable form.
-    const answer = await chat.start(visitor, sha256(`${env.secret}:${clientIp(c)}`), text, conversation);
+    const answer = await chat.start(visitor, address, text, conversation);
     c.header("content-type", "application/x-ndjson");
     c.header("x-accel-buffering", "no");
     return stream(c, async (out) => {
