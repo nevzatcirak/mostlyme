@@ -45,7 +45,7 @@ test("nobody can claim an instance without the setup code", async () => {
   const stranger = new Browser();
   expect((await stranger.go("/api/auth/github/start")).headers.get("location")).toBe("/?error=setup_required");
   expect((await stranger.post("/api/setup/unlock", { code: "guess" })).status).toBe(403);
-  expect((await stranger.post("/api/setup/github/manifest", { organizations: false })).status).toBe(401);
+  expect((await stranger.post("/api/setup/github/manifest", { open: false })).status).toBe(401);
   expect(await w.api.auth.owner()).toBeNull();
 });
 

@@ -169,9 +169,9 @@ function LimitsForm({ limits, rules, onDone }: Next & { limits: Limits; rules: R
 export function CreateGitHubApp() {
   const t = useT();
   const action = useAction();
-  const [organizations, setOrganizations] = useState(false);
+  const [open, setOpen] = useState(false);
   const create = () => action.run(async () => {
-    const { action: url, manifest } = await api<{ action: string; manifest: string }>("/setup/github/manifest", "POST", { organizations });
+    const { action: url, manifest } = await api<{ action: string; manifest: string }>("/setup/github/manifest", "POST", { open });
     const form = Object.assign(document.createElement("form"), { method: "post", action: url });
     form.append(Object.assign(document.createElement("input"), { type: "hidden", name: "manifest", value: manifest }));
     document.body.append(form);
@@ -180,7 +180,7 @@ export function CreateGitHubApp() {
   return (
     <>
       <p>{t("signin.createAppText")}</p>
-      <label className="check"><input type="checkbox" checked={organizations} onChange={(e) => setOrganizations(e.target.checked)} /><span>{t("signin.organizations")}<small>{t("signin.organizationsHint")}</small></span></label>
+      <label className="check"><input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /><span>{t("signin.open")}<small>{t("signin.openHint")}</small></span></label>
       <Notice code={action.error} />
       <button className="primary" type="button" disabled={action.busy} onClick={create}>{t("signin.createApp")}</button>
     </>

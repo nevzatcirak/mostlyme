@@ -8,7 +8,7 @@ Seni temsil eden, söylediklerini kanıta dayandıran ve kime ne anlatacağını
 <p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
 
 > [!NOTE]
-> **Proje yolun başında.** Bugün kurabilir, kendini anlatabilir ve yapay zekâ asistanlarının MCP ile seni sormasına izin verebilirsin. Sırada insan ziyaretçiler için sohbet var. Ayrıntılar [yol haritasında](#yol-haritası).
+> **Proje yolun başında.** Bugün kurabilir, kendini anlatabilir, ziyaretçilerin sohbet etmesine ve yapay zekâ asistanlarının MCP ile seni sormasına izin verebilirsin. Sırada konuşma özetleri, bildirimler ve daha zengin cevaplar var. Ayrıntılar [yol haritasında](#yol-haritası).
 
 ## Hızlı başlangıç
 
@@ -51,6 +51,16 @@ Hepsini sonradan yönetim panelinden değiştirebilirsin.
 
 Bir repoyu sonradan gizlersen yalnızca ona dayanan her şey de kaybolur. Başka bir kaynağın da desteklediği bilgi kalır; onu kaldırmak için bilginin kendisini gizle.
 
+## Ziyaretçiler soru sorabilsin
+
+**Paylaşım** bölümünden sohbeti aç. Asistan yalnızca ziyaretçinin görebileceği bilgilerle cevap verir:
+
+- **Herkes** yalnızca herkese açık bilgileri görür.
+- **Giriş yapanlar** GitHub veya Google ile kim olduklarını gösterir ve onlarla paylaştıklarını da görür.
+- **Davetliler** onlar için oluşturduğun bağlantıyı açar. Bağlantıyı istediğin an iptal edebilirsin.
+
+Cevaplardaki numaralar bilginin dayanağını gösterir. Dayanakları model seçer; modele verilmemiş bir bilgiyi gösterenleri kod siler. Ziyaretçilerin GitHub ile girebilmesi için GitHub uygulamasını oluştururken "Uygulamayı başka hesaplar da kullanabilsin" seçeneğini işaretle.
+
 ## Yapay zekâ asistanları seni sorabilsin
 
 **Paylaşım** bölümünden MCP'yi aç, sonra isteyen bağlansın:
@@ -67,6 +77,8 @@ Salt okunurdur, yalnızca herkese açık bilgileri gösterir ve model çalışt�
 - **Sahiplik:** GitHub veya Google girişi, hesabının değişmeyen kimliğine bağlanır.
 - **Repo izinleri:** Yalnızca seçtiğin repolara salt okunur erişim. Her repo için gizli, herkes, giriş yapanlar veya yalnızca davetliler seçilir.
 - **Kanıtlı bilgi:** Belgelerinden ve repolarından çıkan, senin onayladığın bilgiler.
+- **Kanıtlı sohbet:** Dayanakları gösteren cevaplar, basit sorular için küçük model, ana model hata verirse yedek model.
+- **Uygulanan limitler:** Ziyaretçi başına mesaj, günlük token ve cevap başına model çağrısı.
 - **Herkese açık MCP sunucusu:** Eski ve yeni tüm MCP istemcileri için beş salt okunur araç.
 - **Hareketler:** Kimin giriş yaptığı ve neyin değiştiği kaydedilir.
 - **İngilizce ve Türkçe:** [Yeni dil eklemek](CONTRIBUTING.md#add-a-language) tek dosyalık iş.
@@ -75,11 +87,12 @@ Salt okunurdur, yalnızca herkese açık bilgileri gösterir ve model çalışt�
 
 - [x] **Temel:** kurulum sihirbazı, giriş, modeller, limitler, repo izinleri
 - [x] **Bilgi:** CV, LinkedIn ve GitHub'dan senin onayladığın, kanıtlı bir bilgi grafiği ve herkese açık MCP sunucusu
-- [ ] **Asistan:** üretken arayüzlü sohbet, kademeli erişim, limitlerin uygulanması, konuşma özetleri, bildirimler
+- [x] **Sohbet:** kanıtlı cevaplar, kademeli erişim, davetler, uygulanan limitler
+- [ ] **Asistan:** üretken arayüz, panelde konuşma özetleri, bildirimler
 - [ ] **Ajanlar arası görüşme:** başkalarının ajanları seninkiyle konuşur, hassas sorular onayını bekler
 - [ ] **Yayılma:** ilan uyumu, siteye gömülebilen sohbet, OpenWhoami ile yapılan ajanların vitrini
 
-Kararların gerekçeleri [ADR 0001](docs/adr/0001-architecture.md) içinde (İngilizce).
+Kararların gerekçeleri [karar kayıtlarında](docs/adr) (İngilizce).
 
 ## Projeye destek
 

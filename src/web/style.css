@@ -92,3 +92,18 @@ h2 { font-size: 20px; margin: 32px 0 12px; }
 .facts small { margin-top: 4px; }
 input[type=file] { padding: 8px; }
 main details { margin-top: 16px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.soft { color: var(--soft); margin: 0; min-height: 1.55em; }
+.talk { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.talk > li { margin-bottom: 20px; }
+.talk > .visitor { width: fit-content; max-width: 85%; margin-left: auto; padding: 10px 16px; background: var(--panel); border-radius: 12px; }
+.talk p { white-space: pre-wrap; }
+.talk p:last-child { margin-bottom: 0; }
+.talk sup a { padding: 0 3px; font-weight: 600; }
+.notes { margin-top: 0; font-size: 15px; }
+.notes ol { margin: 0; padding-left: 24px; }
+.notes li { margin-bottom: 10px; }
+.ask { display: flex; gap: 10px; align-items: flex-end; margin: 12px 0 8px; }
+.ask textarea { flex: 1; resize: vertical; }
+.access { margin: 16px 0 0; }
+.talk ul { margin: 0 0 16px; padding-left: 24px; }

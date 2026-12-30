@@ -64,18 +64,18 @@ export class Auth {
     await this.db.query("DELETE FROM sessions WHERE token_hash = $1", [sha256(token)]);
   }
 
-  async createState(kind: StateKind, verifier: string | null = null) {
+  async createState(kind: StateKind, verifier: string | null = null, visitor = false) {
     const state = randomToken();
     await this.db.query("DELETE FROM oauth_states WHERE expires_at < now()");
     await this.db.query(
-      "INSERT INTO oauth_states (state_hash, kind, verifier, expires_at) VALUES ($1, $2, $3, now() + interval '1 hour')",
-      [sha256(state), kind, verifier]);
+      "INSERT INTO oauth_states (state_hash, kind, verifier, visitor, expires_at) VALUES ($1, $2, $3, $4, now() + interval '1 hour')",
+      [sha256(state), kind, verifier, visitor]);
     return state;
   }
   /** Single use. */
   async takeState(kind: StateKind, state: string) {
     const [row] = await this.db.query(
-      "DELETE FROM oauth_states WHERE state_hash = $1 AND kind = $2 AND expires_at > now() RETURNING verifier", [sha256(state), kind]);
-    return row ? { verifier: row.verifier as string | null } : null;
+      "DELETE FROM oauth_states WHERE state_hash = $1 AND kind = $2 AND expires_at > now() RETURNING verifier, visitor", [sha256(state), kind]);
+    return row ? { verifier: row.verifier as string | null, visitor: row.visitor as boolean } : null;
   }
 }

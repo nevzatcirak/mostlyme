@@ -29,7 +29,7 @@ async function setup() {
   const see = () => b.json("/api/knowledge") as Promise<Knowledge>;
   const approve = async (visibility: Visibility, pick: (f: Knowledge["facts"][number]) => boolean = () => true) =>
     b.post("/api/knowledge/review", { decision: "approve", visibility, ids: (await see()).facts.filter(pick).map((f) => f.id) });
-  const share = () => b.put("/api/settings/sharing", { mcp: true, contact: "https://ada.example", contactVisibility: "public" });
+  const share = () => b.put("/api/settings/sharing", { chat: false, mcp: true, contact: "https://ada.example", contactVisibility: "public" });
   return { b, upload, see, approve, share };
 }
 async function mcp(version?: "legacy") {
@@ -76,7 +76,7 @@ test.each([undefined, "legacy" as const])("approved facts reach MCP clients with
   const call = await mcp(version);
   expect(await call("get_profile")).toMatchObject({ name: "Ada Lovelace", contact: "https://ada.example", skills: [{ object: "Go" }] });
   expect(await call("get_experience")).toEqual([
-    { subject: "Ada Lovelace", relation: "works_at", object: "Babbage & Co", detail: "Analyst", from: "2019-03", evidence: { basis: "self_declared" } }]);
+    { subject: "Ada Lovelace", relation: "works_at", object: "Babbage & Co", detail: "Analyst", from: "2019-03", evidence: { basis: "self_declared" }, id: expect.stringMatching(/^f\d+$/) }]);
   expect(await call("search_facts", { query: "C++" })).toEqual([]);
   expect(await call("search_facts", { query: "BABBAGE" })).toHaveLength(1);
 });

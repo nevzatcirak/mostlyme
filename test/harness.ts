@@ -1,3 +1,7 @@
+import { BaseChatModel } from "@langchain/core/language_models/chat_models";
+import { AIMessage, AIMessageChunk, type BaseMessage } from "@langchain/core/messages";
+import type { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
+import { ChatGenerationChunk } from "@langchain/core/outputs";
 import { generateKeyPairSync } from "node:crypto";
 import { beforeEach } from "vitest";
 import { createApp } from "../src/server/app.js";
@@ -14,6 +18,8 @@ type World = {
   during: (url: string) => unknown;
   /** What the model answers, given the prompt. */
   answer: (prompt: string) => unknown;
+  /** What the chat models say, by model name. A thrown error is a failing model. */
+  say: (model: string, messages: BaseMessage[], options: any) => string | AIMessage;
   /** Repository details by full name. */
   details: Record<string, { info?: object; languages?: object; readme?: string }>;
 };
@@ -48,6 +54,8 @@ const http: typeof fetch = async (input, init = {}) => {
 
 export class Browser {
   jar = new Map<string, string>();
+  /** Whether the GitHub App lets visitors sign in too. */
+  open = false;
   async go(path: string, init: { method?: string; body?: unknown; origin?: string | null } = {}) {
     const headers: Record<string, string> = { cookie: [...this.jar].map(([k, v]) => `${k}=${v}`).join("; ") };
     if (init.origin !== null) headers.origin = init.origin ?? URL_;
@@ -64,11 +72,11 @@ export class Browser {
   async json(path: string) { return (await this.go(path)).json() as Promise<any>; }
   async unlock() { return this.post("/api/setup/unlock", { code: (await w.api.auth.issueSetupCode())! }); }
   async createApp() {
-    const { action } = await (await this.post("/api/setup/github/manifest", { organizations: false })).json() as any;
+    const { action } = await (await this.post("/api/setup/github/manifest", { open: this.open })).json() as any;
     return this.go(`/api/setup/github/callback?code=c&state=${new URL(action).searchParams.get("state")}`);
   }
-  async login(provider: "github" | "google") {
-    const to = new URL((await this.go(`/api/auth/${provider}/start`)).headers.get("location")!, URL_);
+  async login(provider: "github" | "google", visitor = false) {
+    const to = new URL((await this.go(`/api/auth/${provider}/start${visitor ? "?visitor" : ""}`)).headers.get("location")!, URL_);
     if (provider === "google") w.claims = { iss: "https://accounts.google.com", aud: GOOGLE_CLIENT, sub: "g-1", email: "a@b.co", exp: Date.now() / 1000 + 60, nonce: to.searchParams.get("nonce"), ...w.claims };
     return this.go(`/api/auth/${provider}/callback?code=c&state=${to.searchParams.get("state")}`);
   }
@@ -78,11 +86,37 @@ export class Browser {
 export function useWorld() {
   beforeEach(async () => {
     Object.assign(w, {
-      calls: [], claims: {}, during: () => {}, answer: () => [], details: {},
+      calls: [], claims: {}, during: () => {}, answer: () => [], say: () => "Hello.", details: {},
       gh: { user: { id: 7, login: "ada" }, installations: [], repos: [] },
     });
     w.db = await openDb("");
-    w.api = createApp({ publicUrl: URL_, secret: "x".repeat(32) }, w.db, http);
+    w.api = createApp({ publicUrl: URL_, secret: "x".repeat(32) }, w.db, http, undefined, async ({ model }) => new ScriptedModel(model));
     return () => w.db.close();
   });
+}
+
+/** Streams what the test scripted, a few letters at a time. */
+class ScriptedModel extends BaseChatModel {
+  constructor(private model: string, private bound: object = {}) { super({}); }
+  _llmType() { return "scripted"; }
+  override bindTools(tools: any[], options?: object) { return new ScriptedModel(this.model, { tools, ...options }) as any; }
+  async *_streamResponseChunks(messages: BaseMessage[], options: any, run?: CallbackManagerForLLMRun): AsyncGenerator<ChatGenerationChunk> {
+    const said = w.say(this.model, messages, { ...this.bound, ...options });
+    const message = typeof said === "string" ? new AIMessage(said) : said;
+    for (const text of message.text.match(/[\s\S]{1,3}/g) ?? []) {
+      options.signal?.throwIfAborted();
+      const chunk = new ChatGenerationChunk({ text, message: new AIMessageChunk(text) });
+      yield chunk;
+      await run?.handleLLMNewToken(text, undefined, undefined, undefined, undefined, { chunk });
+    }
+    yield new ChatGenerationChunk({ text: "", message: new AIMessageChunk({
+      content: "", usage_metadata: { input_tokens: 80, output_tokens: 20, total_tokens: 100 },
+      tool_call_chunks: (message.tool_calls ?? []).map((t, index) => ({ name: t.name, args: JSON.stringify(t.args), id: t.id, index, type: "tool_call_chunk" as const })),
+    }) });
+  }
+  async _generate(messages: BaseMessage[], options: any) {
+    let whole: ChatGenerationChunk | undefined;
+    for await (const c of this._streamResponseChunks(messages, options)) whole = whole ? whole.concat(c) : c;
+    return { generations: [whole!] };
+  }
 }

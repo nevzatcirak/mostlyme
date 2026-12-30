@@ -11,7 +11,8 @@ export const translate = (locale: Locale, key: string, values: Record<string, un
   (messages[locale][key as Key] ?? messages.en[key as Key] ?? key).replace(/\{(\w+)\}/g, (_, k) => String(values[k] ?? ""));
 
 export const LocaleContext = createContext<{ locale: Locale; setLocale(l: Locale): void }>({ locale: "en", setLocale() {} });
+export const useLocale = () => useContext(LocaleContext);
 export function useT() {
-  const { locale } = useContext(LocaleContext);
+  const { locale } = useLocale();
   return (key: Key | `error.${string}` | `audit.${string}`, values?: Record<string, unknown>) => translate(locale, key, values);
 }

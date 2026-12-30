@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CORE_ENTITY_TYPES, CORE_RELATIONS, MAX_DOCUMENT_BYTES, VISIBILITIES,
-  type FactStatus, type Knowledge, type KnowledgeFact, type Sharing, type Status, type Visibility,
+  type FactStatus, type Invite, type Knowledge, type KnowledgeFact, type Sharing, type Status, type Visibility,
 } from "../shared/schema.js";
 import { api, ApiError } from "./api.js";
-import { useT } from "./i18n.js";
+import { useLocale, useT } from "./i18n.js";
 import { Field, Form, Loaded, Notice, useAction, useLoad } from "./ui.js";
 
 function useNames() {
@@ -229,9 +229,9 @@ function Entities({ k, refresh }: Props) {
   );
 }
 
-export function SharingPanel({ status }: { status: Status }) {
+export function SharingPanel({ status, onSaved }: { status: Status; onSaved(): void }) {
   const loaded = useLoad<Sharing>("/settings/sharing");
-  return <Loaded of={loaded}>{(value) => <SharingForm value={value} status={status} onSaved={loaded.setData} />}</Loaded>;
+  return <Loaded of={loaded}>{(value) => <SharingForm value={value} status={status} onSaved={(s) => { loaded.setData(s); onSaved(); }} />}</Loaded>;
 }
 function SharingForm({ value, status, onSaved }: { value: Sharing; status: Status; onSaved(s: Sharing): void }) {
   const t = useT();
@@ -241,6 +241,7 @@ function SharingForm({ value, status, onSaved }: { value: Sharing; status: Statu
   return (
     <>
       <Form action={action} onSave={async () => onSaved(await api<Sharing>("/settings/sharing", "PUT", v))}>
+        <label className="check"><input type="checkbox" checked={v.chat} onChange={(e) => set({ ...v, chat: e.target.checked })} /><span>{t("sharing.chat")}<small>{t("sharing.chatHint")}</small></span></label>
         <label className="check"><input type="checkbox" checked={v.mcp} onChange={(e) => set({ ...v, mcp: e.target.checked })} /><span>{t("sharing.mcp")}<small>{t("sharing.mcpHint")}</small></span></label>
         <div className="pair">
           <Field label={t("sharing.contact")} hint={t("sharing.contactHint")}>{(p) => <input {...p} maxLength={200} value={v.contact} onChange={(e) => set({ ...v, contact: e.target.value })} />}</Field>
@@ -249,6 +250,7 @@ function SharingForm({ value, status, onSaved }: { value: Sharing; status: Statu
           </Field>
         </div>
       </Form>
+      {value.chat && <Invites />}
       {value.mcp && (
         <div className="card">
           <h2>{t("sharing.connect")}</h2>
@@ -257,5 +259,43 @@ function SharingForm({ value, status, onSaved }: { value: Sharing; status: Statu
         </div>
       )}
     </>
+  );
+}
+
+function Invites() {
+  const t = useT();
+  const { locale } = useLocale();
+  const loaded = useLoad<Invite[]>("/invites");
+  const action = useAction();
+  const [v, set] = useState({ label: "", days: 30 });
+  const [link, setLink] = useState<string | null>(null);
+  return (
+    <div className="card">
+      <h2>{t("invites.title")}</h2>
+      <p>{t("invites.text")}</p>
+      <Loaded of={loaded}>
+        {(invites) => invites.length > 0 && (
+          <ul className="list">
+            {invites.map((i) => (
+              <li key={i.id}>
+                <div><strong>{i.label}</strong><small>{t("invites.until", { date: new Date(i.expiresAt).toLocaleDateString(locale) })} {t(i.lastUsedAt ? "invites.used" : "invites.unused")}</small></div>
+                <button type="button" disabled={action.busy} aria-label={`${t("invites.withdraw")}: ${i.label}`} onClick={() => action.run(async () => { await api(`/invites/${i.id}`, "DELETE"); loaded.load(); })}>{t("invites.withdraw")}</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Loaded>
+      <Form action={action} submit={t("invites.create")} onSave={async () => {
+        setLink((await api<{ url: string }>("/invites", "POST", v)).url);
+        set({ ...v, label: "" });
+        loaded.load();
+      }}>
+        <div className="pair">
+          <Field label={t("invites.label")} hint={t("invites.labelHint")}>{(p) => <input {...p} required maxLength={80} value={v.label} onChange={(e) => set({ ...v, label: e.target.value })} />}</Field>
+          <Field label={t("invites.days")}>{(p) => <input {...p} type="number" required min={1} max={365} value={v.days || ""} onChange={(e) => set({ ...v, days: Number(e.target.value) })} />}</Field>
+        </div>
+      </Form>
+      {link && <p role="status">{t("invites.once")}<code className="block">{link}</code></p>}
+    </div>
   );
 }

@@ -1,15 +1,9 @@
+import type { Statement } from "../shared/schema.js";
 import type { Store } from "./store.js";
 
 /** 1 everyone, 2 signed in, 3 invited. The same numbers as visibility_rank() in the database. */
 export type Viewer = 1 | 2 | 3;
 
-type Evidence =
-  | { basis: "linked"; sources: { title: string; url: string; quote: string }[] }
-  | { basis: "private_source" }
-  | { basis: "self_declared" };
-export type Statement = {
-  subject: string; relation: string; object?: string; detail?: string; from?: string; to?: string; evidence: Evidence;
-};
 type Row = Statement & { subjectId: string; objectId: string | null; subjectIsOwner: boolean; subjectType: string; objectType: string | null };
 
 /** The only way the graph leaves this instance. Every query is limited to what this viewer may see. */
@@ -40,7 +34,7 @@ export class Reader {
     const [entities, facts] = [await this.entities("project"), await this.facts()];
     return entities.map(({ id, name }) => {
       const own = facts.filter((f) => f.subjectId === id);
-      const short = (f: Row | undefined, text = f?.object ?? f?.detail) => f && { text, basis: f.evidence.basis };
+      const short = (f: Row | undefined, text = f?.object ?? f?.detail) => f && { id: f.id, text, basis: f.evidence.basis };
       const pick = (relation: string) => short(own.find((f) => f.relation === relation));
       return {
         id, name, description: pick("description"), link: pick("link"), uses: own.filter((f) => f.relation === "uses").map((f) => short(f)),
@@ -53,6 +47,11 @@ export class Reader {
     const entity = (await this.entities("project")).find((e) => e.id === id);
     if (!entity) return null;
     return { id, name: entity.name, facts: (await this.facts()).filter((f) => f.subjectId === id || f.objectId === id).map(clean) };
+  }
+
+  /** The given facts, as far as this viewer may still see them. */
+  async byIds(ids: string[]) {
+    return (await this.facts()).filter((f) => ids.includes(f.id)).map(clean);
   }
 
   async search(query: string, limit: number) {
@@ -91,7 +90,7 @@ export class Reader {
     return facts.map((f) => {
       const all = byFact.get(f.id) ?? [], open = all.filter((e) => e.open);
       return {
-        subjectId: f.subject_id, objectId: f.object_id, subjectIsOwner: f.is_owner, subjectType: f.subject_type, objectType: f.object_type,
+        id: `f${f.id}`, subjectId: f.subject_id, objectId: f.object_id, subjectIsOwner: f.is_owner, subjectType: f.subject_type, objectType: f.object_type,
         subject: f.subject, relation: f.relation, object: f.object ?? undefined, detail: f.value ?? undefined,
         from: f.started ?? undefined, to: f.ended ?? undefined,
         // What a CV says about its own author is a claim, not proof.
@@ -102,6 +101,6 @@ export class Reader {
   }
 }
 
-const clean = ({ subject, relation, object, detail, from, to, evidence }: Row): Statement => ({ subject, relation, object, detail, from, to, evidence });
+const clean = ({ id, subject, relation, object, detail, from, to, evidence }: Row): Statement => ({ id, subject, relation, object, detail, from, to, evidence });
 /** Ignores case and accents, so "cirak" finds "Çırak". */
 const fold = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("ı", "i");

@@ -74,7 +74,7 @@ export class Providers {
       id === "anthropic" ? { "x-api-key": key!, "anthropic-version": "2023-06-01" }
       : id === "google" ? { "x-goog-api-key": key! }
       : key ? { authorization: `Bearer ${key}` } : {};
-    return { baseUrl: baseUrl as string, headers };
+    return { baseUrl: baseUrl as string, headers, key };
   }
 }
 

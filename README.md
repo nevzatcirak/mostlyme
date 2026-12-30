@@ -14,7 +14,7 @@ Build a self-hosted AI agent that represents you, backs its claims with evidence
 <p align="center"><b>English</b> · <a href="README.tr.md">Türkçe</a></p>
 
 > [!NOTE]
-> **Early days.** Today you can set it up, teach it about yourself and let AI assistants ask about you over MCP. The chat for human visitors comes next. See the [roadmap](#roadmap).
+> **Early days.** Today you can set it up, teach it about yourself, and let people chat with it and AI assistants ask it over MCP. Conversation summaries, notifications and richer answers come next. See the [roadmap](#roadmap).
 
 ## Why
 
@@ -77,6 +77,18 @@ Everything can be changed later in the dashboard.
 
 Hide a repository later and everything that rests only on it disappears with it. A fact that another source also backs stays, so hide the fact itself to withdraw it.
 
+## Let people ask
+
+<img src="docs/images/chat.png" alt="An answer with numbered notes that open the evidence behind each claim" width="620">
+
+Turn on chat under **Sharing**. The assistant answers only from facts that the visitor may see:
+
+- **Everyone** sees what you made public.
+- **Signed-in visitors** also see what you share with people who show who they are, through GitHub or Google.
+- **Invited people** open a link you create for them. You can withdraw it at any time.
+
+Claims carry numbered notes that show what they rest on. The model picks the notes, and code removes any that point to a fact it was not given. For GitHub sign-in by visitors, tick "Let other people's accounts use this app" when you create the GitHub App.
+
 ## Let AI assistants ask about you
 
 Turn on MCP under **Sharing**, then anyone can connect:
@@ -93,6 +105,8 @@ It is read-only, shows only what everyone may see, and runs no model, so it cost
 - **Your account, your instance.** GitHub or Google sign-in, tied to your permanent account id.
 - **Repository permissions.** Read-only access to the repositories you pick, with a visibility for each: hidden, everyone, signed-in visitors or invited only.
 - **Knowledge with evidence.** Facts from your documents and repositories, approved by you.
+- **Chat with evidence.** Streamed answers with notes, a small model for simple questions, and a backup when the main one fails.
+- **Limits in force.** Messages per visitor, tokens per day and model calls per answer.
 - **Public MCP server.** Five read-only tools for any MCP client, old or new.
 - **Activity log.** Who signed in and what changed.
 - **English and Turkish.** [Adding a language](CONTRIBUTING.md#add-a-language) is one file.
@@ -101,11 +115,12 @@ It is read-only, shows only what everyone may see, and runs no model, so it cost
 
 - [x] **Foundation:** setup wizard, sign-in, models, limits, repository permissions
 - [x] **Knowledge:** import from CV, LinkedIn and GitHub into an evidence-backed graph you approve, and a public MCP server
-- [ ] **Assistant:** chat with generative UI, tiered access, limits in force, conversation summaries, notifications
+- [x] **Chat:** answers with evidence, tiered access, invitations, limits in force
+- [ ] **Assistant:** generative UI, conversation summaries in the dashboard, notifications
 - [ ] **Agent to agent:** other people's agents can talk to yours, and sensitive questions wait for your approval
 - [ ] **Reach:** job-fit check, an embeddable widget, a showcase of agents built with OpenWhoami
 
-The reasoning behind these choices is in [ADR 0001](docs/adr/0001-architecture.md).
+The reasoning behind these choices is in the [decision records](docs/adr).
 
 ## Settings
 
@@ -116,7 +131,7 @@ The reasoning behind these choices is in [ADR 0001](docs/adr/0001-architecture.m
 | `DATABASE_URL` | built-in database | A Postgres address. |
 | `OPENWHOAMI_SECRET` | created in `DATA_DIR` | Encrypts stored keys. Back it up. |
 | `DATA_DIR` | `./data` | Built-in database and generated secret. |
-| `TRUSTED_PROXIES` | `0` | How many reverse proxies stand in front. Needed to limit MCP callers one by one. Set it only when this server can be reached through the proxy alone, because callers can forge the address otherwise. |
+| `TRUSTED_PROXIES` | `0` | How many reverse proxies stand in front. Needed to limit visitors and MCP callers one by one. Set it only when this server can be reached through the proxy alone, because callers can forge the address otherwise. |
 
 ## Support the project
 
