@@ -271,5 +271,11 @@
   "error.answer_unfinished": "I could not find an answer in time. Try a narrower question.",
   "error.conversation_closed": "Your access has changed, so this conversation is closed. Start a new one.",
   "audit.invite.created": "Invitation created",
-  "audit.invite.withdrawn": "Invitation withdrawn"
+  "audit.invite.withdrawn": "Invitation withdrawn",
+  "nav.settings": "Settings",
+  "settings.assistant": "Its name, language and tone",
+  "settings.models": "Which models it runs on, and their keys",
+  "settings.limits": "Daily limits, topics and your own rules",
+  "settings.repos": "Which GitHub repositories it may read, and who sees them",
+  "settings.language": "For this browser only"
 }

@@ -7,8 +7,8 @@ Build a self-hosted AI agent that represents you, backs its claims with evidence
 
 <p align="center">
 <a href="https://github.com/nevzatcirak/openwhoami/actions/workflows/ci.yml"><img src="https://github.com/nevzatcirak/openwhoami/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1f35c7" alt="Apache-2.0 license"></a>
-<a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-1f35c7" alt="Pull requests welcome"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0b5a5e" alt="Apache-2.0 license"></a>
+<a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-0b5a5e" alt="Pull requests welcome"></a>
 </p>
 
 <p align="center"><b>English</b> · <a href="README.tr.md">Türkçe</a></p>
@@ -139,4 +139,4 @@ If OpenWhoami is useful to you, a ⭐ helps others find it. [Contributions](CONT
 
 ## Credits
 
-Made by [Nevzat Çırak](https://github.com/nevzatcirak). The setup experience was inspired by [AI Portfolio Builder](https://github.com/mutlumehmet/ai-portfolio-builder). Licensed under [Apache-2.0](LICENSE).
+Made by [Nevzat Çırak](https://github.com/nevzatcirak). The setup experience was inspired by [AI Portfolio Builder](https://github.com/mutlumehmet/ai-portfolio-builder). The interface shares its theme with [CIRAK](https://github.com/nevzatcirak/cirak) and uses the [Schibsted Grotesk](src/web/public/fonts/OFL.txt) typeface under the OFL. Licensed under [Apache-2.0](LICENSE).

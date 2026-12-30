@@ -271,5 +271,11 @@
   "error.answer_unfinished": "Cevabı zamanında bulamadım. Daha dar bir soru dene.",
   "error.conversation_closed": "Erişimin değiştiği için bu sohbet kapandı. Yeni bir sohbet başlat.",
   "audit.invite.created": "Davet oluşturuldu",
-  "audit.invite.withdrawn": "Davet iptal edildi"
+  "audit.invite.withdrawn": "Davet iptal edildi",
+  "nav.settings": "Ayarlar",
+  "settings.assistant": "İsmi, dili ve konuşma tarzı",
+  "settings.models": "Hangi modellerle çalıştığı ve anahtarları",
+  "settings.limits": "Günlük limitler, konular ve kendi kuralların",
+  "settings.repos": "Hangi GitHub repolarını okuyabileceği ve kimin göreceği",
+  "settings.language": "Yalnızca bu tarayıcı için"
 }

@@ -36,7 +36,7 @@ export function KnowledgePanel({ status }: { status: Status }) {
   }, [reading, refresh]);
   return (
     <>
-      <p>{t("knowledge.text")}</p>
+      <p className="lead">{t("knowledge.text")}</p>
       <Import status={status} refresh={refresh} />
       <Loaded of={loaded}>
         {(k) => (
@@ -102,8 +102,8 @@ function Sources({ k, refresh }: Props) {
           <li key={s.id}>
             <div>
               {s.url ? <a href={s.url}>{s.title}</a> : <strong>{s.title}</strong>}
-              {s.status === "failed" ? <small className="bad" role="alert">{t(`error.${s.error ?? "internal"}`)}</small>
-                : <small role="status">{s.status === "reading" ? t("knowledge.reading") : `${t("knowledge.found", { count: s.found })}${s.dropped ? ` ${t("knowledge.dropped", { count: s.dropped })}` : ""}`}</small>}
+              {s.status === "failed" ? <small className="mark bad" role="alert">{t(`error.${s.error ?? "internal"}`)}</small>
+                : <small role="status" className={s.status === "reading" ? "mark wait" : "mark"}>{s.status === "reading" ? t("knowledge.reading") : `${t("knowledge.found", { count: s.found })}${s.dropped ? ` ${t("knowledge.dropped", { count: s.dropped })}` : ""}`}</small>}
             </div>
             <button type="button" className="quiet" disabled={action.busy} aria-label={t("knowledge.removeNamed", { title: s.title })}
               onClick={() => confirm(t("knowledge.removeConfirm", { title: s.title })) && void action.run(async () => { await api(`/knowledge/sources/${s.id}`, "DELETE"); await refresh(); })}>{t("knowledge.remove")}</button>

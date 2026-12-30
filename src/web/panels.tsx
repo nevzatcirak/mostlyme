@@ -190,7 +190,7 @@ export function CreateGitHubApp() {
 export function ReposPanel({ status }: { status: Status }) {
   const t = useT();
   if (!status.githubApp) return <><p>{t("repos.connect")}</p><CreateGitHubApp /></>;
-  return <><p>{t("repos.text")}</p><RepoList slug={status.githubApp.slug} /></>;
+  return <><p className="lead">{t("repos.text")}</p><RepoList slug={status.githubApp.slug} /></>;
 }
 type RepoData = { installations: Installation[]; repos: Repo[] };
 function RepoList({ slug }: { slug: string }) {
