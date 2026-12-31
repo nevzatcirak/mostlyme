@@ -49,8 +49,9 @@ export class Store {
     await q.query("INSERT INTO audit_log (actor, action, detail) VALUES ($1, $2, $3::jsonb)", [actor, action, JSON.stringify(detail)]);
   }
   async auditLog(before?: string) {
+    // `id` alone would mean the text in the result, where "9" comes after "10".
     const rows = await this.db.query(
-      "SELECT id::text, at, actor, action, detail FROM audit_log WHERE $1::bigint IS NULL OR id < $1::bigint ORDER BY id DESC LIMIT $2",
+      "SELECT id::text, at, actor, action, detail FROM audit_log WHERE $1::bigint IS NULL OR id < $1::bigint ORDER BY audit_log.id DESC LIMIT $2",
       [before ?? null, AUDIT_PAGE]);
     return rows.map((r) => ({ ...r, at: new Date(r.at).toISOString() }));
   }

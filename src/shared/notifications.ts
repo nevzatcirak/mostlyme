@@ -5,7 +5,7 @@ export const NOTIFY_CHANNELS = ["email", "telegram"] as const;
 export type NotifyChannel = (typeof NOTIFY_CHANNELS)[number];
 
 /** One plain address. No name, no list, no quotes, so a value can never add a recipient or a header. */
-const ADDRESS = /^[\w.+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/;
+export const ADDRESS = /^[\w.+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/;
 const address = z.union([z.literal(""), z.string().trim().max(254).regex(ADDRESS)]);
 const HOST = /^[A-Za-z0-9.:[\]-]+$/;
 
@@ -21,7 +21,7 @@ export const TelegramChannel = z.strictObject({
   enabled: z.boolean(),
   chatId: z.union([z.literal(""), z.string().trim().regex(/^(-?\d{1,20}|@[A-Za-z]\w{3,31})$/)]),
 });
-const timeZone = z.string().trim().min(1).max(60).refine((v) => {
+export const timeZone = z.string().trim().min(1).max(60).refine((v) => {
   try { new Intl.DateTimeFormat("en", { timeZone: v }); return true; } catch { return false; }
 });
 export const Schedule = z.strictObject({

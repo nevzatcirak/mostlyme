@@ -7,6 +7,12 @@ export function month(value: string, locale: string) {
   day.setUTCFullYear(+m[1]!, +m[2]! - 1, 1);
   return day.toLocaleDateString(locale, { month: "short", year: "numeric", timeZone: "UTC" });
 }
+/** For a list: the time today, the day before that. */
+export function brief(iso: string, locale: string, now = new Date()) {
+  const d = new Date(iso);
+  return d.toDateString() === now.toDateString() ? d.toLocaleTimeString(locale, { timeStyle: "short" })
+    : d.toLocaleDateString(locale, { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() && { year: "numeric" }) });
+}
 /** A period. An end that is not known stays open, and one without a start is a single date. */
 export const period = (from: string | null | undefined, to: string | null | undefined, locale: string) =>
   [from ? `${month(from, locale)} –` : "", to ? month(to, locale) : ""].filter(Boolean).join(" ");

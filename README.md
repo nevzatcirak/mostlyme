@@ -101,15 +101,27 @@ ADMIN_URL=http://localhost:3001
 
 Publish port 3000 and keep 3001 to yourself, for example through an SSH tunnel: `ssh -L 3001:localhost:3001 your.server`. Docker Compose already binds it to the server itself only. Set this before you create the GitHub App, or add `<ADMIN_URL>/api/auth/github/callback` to its callback addresses.
 
+## Let people reach you
+
+When a visitor wants to meet you or leave a message, your assistant asks for a name, an email address and the subject, and shows a form to check and send. The request waits for you under **Inbox** and reaches you by email or Telegram. Accept it, pick a time, and the visitor gets a mail with a calendar entry. Nothing is agreed without you.
+
 ## Let AI assistants ask about you
 
-Turn on MCP under **Sharing**, then anyone can connect:
+Turn on open access under **Sharing**, then anyone can connect:
 
 ```bash
 claude mcp add --transport http cirak https://your.domain/mcp
 ```
 
 It is read-only, shows only what everyone may see, and runs no model, so it costs you nothing. Every answer says whether a claim has a public source, a private one, or is your own word.
+
+For your own tools, create a key on the same page. With it they see everything you approved, your requests and conversations, and can record your answer to a request:
+
+```bash
+claude mcp add --transport http cirak-owner https://your.domain/mcp --header "Authorization: Bearer owm_…"
+```
+
+Keep a key like a password. You can remove it at any time.
 
 ## What works today
 
@@ -121,6 +133,7 @@ It is read-only, shows only what everyone may see, and runs no model, so it cost
 - **Conversations you can read.** Every conversation with a short summary, who it was with, and a retention period you choose (90 days by default, or forever). You can delete any of them.
 - **Limits in force.** Messages per visitor, tokens per day and model calls per answer.
 - **Public MCP server.** Five read-only tools for any MCP client, old or new.
+- **Meeting requests.** Collected by the assistant, decided by you, answered by email with a calendar entry ([ADR 0007](docs/adr/0007-requests-and-owner-access.md)).
 - **Notifications.** An email (your own SMTP server, TLS required) or a Telegram message when somebody starts a conversation, at once or as one daily digest. Off until you set it up; details are in [ADR 0005](docs/adr/0005-notifications.md).
 - **Activity log.** Who signed in and what changed.
 - **English and Turkish.** [Adding a language](CONTRIBUTING.md#add-a-language) is one file.

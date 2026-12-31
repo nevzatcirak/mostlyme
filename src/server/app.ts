@@ -7,13 +7,13 @@ import { secureHeaders } from "hono/secure-headers";
 import { extractText } from "unpdf";
 import { z } from "zod";
 import {
-  Assistant, Limits, LOGIN_PROVIDERS, Models, Onboarding, MAX_DOCUMENT_BYTES, MAX_MESSAGE, PROVIDER_IDS, Retention, Rules, Sharing, VISIBILITIES,
+  Assistant, Limits, LOGIN_PROVIDERS, Models, Onboarding, MAX_DOCUMENT_BYTES, MAX_MESSAGE, PROVIDER_IDS, RequestAnswer, RequestInput, Retention, Rules, Sharing, VISIBILITIES,
   type LoginProvider, type SettingKey, type Settings, type Status,
 } from "../shared/schema.js";
 import { Agent } from "./agent.js";
 import { Auth, type Identity, type SessionKind } from "./auth.js";
 import { Chat } from "./chat.js";
-import { Conversations } from "./conversations.js";
+import { Conversations, CURSOR } from "./conversations.js";
 import { randomToken, sha256, Vault } from "./crypto.js";
 import type { Db } from "./db.js";
 import type { Env } from "./env.js";
@@ -27,7 +27,9 @@ import { notifyRoutes } from "./notify-routes.js";
 import { openModel, type OpenModel } from "./models.js";
 import { Problem } from "./problem.js";
 import { Providers } from "./providers.js";
+import { AccessKeys } from "./keys.js";
 import { Reader } from "./reader.js";
+import { Requests } from "./requests.js";
 import { Store, type Actor } from "./store.js";
 import { VISITOR_DAYS, Visitors, type Visitor } from "./visitors.js";
 
@@ -45,7 +47,9 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   const visitors = new Visitors(db);
   const conversations = new Conversations(store, llm);
   const notifier = new Notifier(store, `${env.adminUrl ?? env.publicUrl}/admin`, http, notifications);
-  const chat = new Chat(store, visitors, new Agent(store, llm, models ?? openModel(providers)), (event) => notifier.notify(event));
+  const requests = new Requests(store, visitors, notifier);
+  const keys = new AccessKeys(store);
+  const chat = new Chat(store, visitors, new Agent(store, llm, models ?? openModel(providers)), requests, (event) => notifier.notify(event));
   // The dashboard's own port marks its requests, see main.ts. A header could be forged, a port cannot.
   const atDashboard = (c: Context) => !env.adminUrl || (c.env as { dashboard?: boolean } | undefined)?.dashboard === true;
   const base = (c: Context) => (env.adminUrl && atDashboard(c) ? env.adminUrl : env.publicUrl);
@@ -131,7 +135,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     const rank = c.get("visitor")?.rank ?? 1;
     const visitorLogins = logins.filter((p) => p !== "github" || ghApp?.open);
     return c.json<Status>({
-      dashboard: atDashboard(c), publicUrl: env.publicUrl,
+      dashboard: atDashboard(c), publicUrl: env.publicUrl, newRequests: session === "owner" ? await requests.waiting() : 0,
       assistant, claimed: !!who, session: session ?? "none",
       owner: session === "owner" && who ? { label: who.label, provider: who.provider } : null,
       logins: who ? logins.filter((p) => p === who.provider) : logins,
@@ -341,7 +345,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     return c.json(value);
   });
   app.get("/api/conversations", owner, async (c) =>
-    c.json(await conversations.list(z.string().regex(/^[\d: .+-]{19,40}\|[0-9a-f-]{36}$/).optional().parse(c.req.query("before")))));
+    c.json(await conversations.list(z.string().regex(CURSOR).optional().parse(c.req.query("before")))));
   app.get("/api/conversations/:id", owner, async (c) => c.json(await conversations.get(z.uuid().parse(c.req.param("id")))));
   app.delete("/api/conversations/:id", owner, async (c) => {
     await conversations.remove(z.uuid().parse(c.req.param("id")), (await actor(c)).label);
@@ -378,6 +382,28 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
       for await (const event of answer.run(stop.signal)) await out.write(`${JSON.stringify(event)}\n`);
     });
   });
+  app.post("/api/requests", async (c) => {
+    const input = await read(c, RequestInput);
+    const visitor = c.get("visitor");
+    const sharing = await store.get("sharing");
+    if (!visitor || !sharing.chat || !sharing.requests) throw new Problem(404, "not_found");
+    if (sharing.chatFor === "known" && visitor.rank < 2) throw new Problem(401, "visitor_sign_in");
+    return c.json(await requests.create(visitor, sha256(`${env.secret}:${clientIp(c)}`), input));
+  });
+  app.get("/api/requests", owner, async (c) => c.json(await requests.list()));
+  app.put("/api/requests/:id", owner, async (c) => {
+    await requests.answer(rowId(c), await read(c, RequestAnswer), (await actor(c)).label);
+    return c.json(await requests.list());
+  });
+  app.get("/api/keys", owner, async (c) => c.json(await keys.list()));
+  app.post("/api/keys", owner, async (c) => {
+    const { label } = await read(c, z.strictObject({ label: z.string().trim().min(1).max(80) }));
+    return c.json({ key: await keys.create(label, (await actor(c)).label) });
+  });
+  app.delete("/api/keys/:id", owner, async (c) => {
+    await keys.remove(rowId(c), (await actor(c)).label);
+    return c.json({ ok: true });
+  });
   app.post("/api/visitor/leave", async (c) => {
     const token = getCookie(c, names.visitor(c));
     if (token) await visitors.forget(token);
@@ -406,15 +432,22 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     return c.json({ ok: true });
   });
 
-  // ---- Public MCP server: no sign-in, no cookies, only what everyone may see ----
+  // ---- MCP: without a key only what everyone may see, with one of the owner's keys everything. Cookies count for nothing here ----
   const mcp = mcpHandler(store, VERSION);
   const mcpCalls = new RateLimit(60, 60_000);
   app.use("/mcp", cors({ origin: "*", exposeHeaders: ["retry-after"] }), small);
   app.all("/mcp", async (c) => {
-    if (!(await store.get("sharing")).mcp) throw new Problem(404, "not_found");
+    const auth = c.req.header("authorization");
+    if (auth === undefined && !(await store.get("sharing")).mcp) throw new Problem(404, "not_found");
     if (!mcpCalls.take(clientIp(c))) {
       c.header("retry-after", "60");
       throw new Problem(429, "too_many_requests");
+    }
+    if (auth !== undefined) {
+      // A wrong key is refused rather than treated as a stranger, so a typing error never looks like missing data.
+      const label = await keys.find(/^Bearer (owm_[\w-]{43})$/i.exec(auth.trim())?.[1] ?? "");
+      if (label === null) throw new Problem(401, "key_invalid");
+      return mcpHandler(store, VERSION, { by: `MCP: ${label}`, requests, conversations }).fetch(c.req.raw);
     }
     return mcp.fetch(c.req.raw);
   });
@@ -429,9 +462,9 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 /** What the public address answers when the dashboard has its own. */
-const VISITOR_API = /^\/api\/(health|status|chat|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
+const VISITOR_API = /^\/api\/(health|status|chat|requests|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
 const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;
 const factIds = z.array(z.string().regex(/^\d{1,18}$/)).min(1).max(1000);
 

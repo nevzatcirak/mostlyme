@@ -2,8 +2,9 @@ import { useContext, useEffect, useState } from "react";
 import { type ConversationDetail, type ConversationPage, type ConversationRow, type Retention, type Status } from "../shared/schema.js";
 import { api } from "./api.js";
 import { Answer } from "./answer.js";
+import { brief } from "./dates.js";
 import { LocaleContext, useT } from "./i18n.js";
-import { Field, Form, Loaded, Notice, useAction, useLoad, useMedia, WIDE } from "./ui.js";
+import { Avatar, Field, Form, Loaded, Notice, useAction, useLoad, useMedia, WIDE } from "./ui.js";
 
 const useWhen = () => {
   const { locale } = useContext(LocaleContext);
@@ -25,7 +26,6 @@ export function ConversationsPanel({ status, id }: { status: Status; id: string 
   if (!wide && id) return <Thread key={id} status={status} id={id} back onDeleted={loaded.load} />;
   return (
     <>
-      <h1>{t("conversations.title")}</h1>
       <Loaded of={loaded}>
         {(first) => first.items.length === 0 ? <p className="empty">{t("conversations.empty")}</p> : (
           <div className="inbox">
@@ -40,7 +40,7 @@ export function ConversationsPanel({ status, id }: { status: Status; id: string 
 
 function List({ first, at }: { first: ConversationPage; at: string | null }) {
   const t = useT();
-  const when = useWhen();
+  const { locale } = useContext(LocaleContext);
   const who = useWho();
   const [more, setMore] = useState<ConversationPage | null>(null);
   const action = useAction();
@@ -53,8 +53,8 @@ function List({ first, at }: { first: ConversationPage; at: string | null }) {
         {items.map((r) => (
           <li key={r.id}>
             <a href={`#conversations/${r.id}`} aria-current={r.id === at ? "page" : undefined}>
-              <strong>{who(r)}</strong><time dateTime={r.updatedAt}>{when(r.updatedAt)}</time>
-              <span>{r.summary ?? t("conversations.noSummary")}</span>
+              <Avatar name={r.who.label} /><strong>{who(r)}</strong><time dateTime={r.updatedAt}>{brief(r.updatedAt, locale)}</time>
+              <span className="say">{r.summary ?? t("conversations.noSummary")}</span>
             </a>
           </li>
         ))}

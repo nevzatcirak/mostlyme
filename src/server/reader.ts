@@ -1,8 +1,8 @@
 import type { Statement } from "../shared/schema.js";
 import type { Store } from "./store.js";
 
-/** 1 everyone, 2 signed in, 3 invited. The same numbers as visibility_rank() in the database. */
-export type Viewer = 1 | 2 | 3;
+/** 1 everyone, 2 signed in, 3 invited, 9 the owner. The same numbers as visibility_rank() in the database. */
+export type Viewer = 1 | 2 | 3 | 9;
 
 type Row = Statement & { subjectId: string; objectId: string | null; subjectIsOwner: boolean; subjectType: string; objectType: string | null };
 
@@ -82,7 +82,7 @@ export class Reader {
   /** Only entries that a visible fact mentions: a name must not outlive the source it came from. */
   private entities(type: string) {
     return this.store.db.query<{ id: string; name: string }>(
-      `SELECT e.id::text, e.name FROM entities e JOIN entity_access a ON a.id = e.id AND a.rank <= $1 WHERE e.type = $2
+      `SELECT e.id::text, e.name FROM entities e JOIN entity_access a ON a.id = e.id AND a.rank <= $1 WHERE e.type = $2 AND e.status = 'approved'
          AND EXISTS (SELECT 1 FROM facts f JOIN fact_access fa ON fa.id = f.id AND fa.rank <= $1 WHERE e.id IN (f.subject_id, f.object_id)) ORDER BY lower(e.name)`, [this.viewer, type]);
   }
   private async facts(): Promise<Row[]> {
@@ -92,7 +92,7 @@ export class Reader {
         `SELECT f.id::text, f.subject_id::text, f.object_id::text, s.name AS subject, s.is_owner, s.type AS subject_type, o.name AS object, o.type AS object_type,
            f.relation, f.value, f.started, f.ended
          FROM facts f JOIN fact_access a ON a.id = f.id AND a.rank <= $1 JOIN entities s ON s.id = f.subject_id LEFT JOIN entities o ON o.id = f.object_id
-         ORDER BY f.id`, [this.viewer]),
+         WHERE f.status = 'approved' ORDER BY f.id`, [this.viewer]),
       db.query(
         `SELECT e.fact_id::text, e.quote, s.title, s.url, coalesce(a.rank, 9) <= $1 AS open
          FROM evidence e JOIN sources s ON s.id = e.source_id AND s.kind = 'repo' LEFT JOIN repo_access a ON a.id = s.repo_id`, [this.viewer]),

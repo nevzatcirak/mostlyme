@@ -1,8 +1,9 @@
-import type { ChatEvent, ChatMessage } from "../shared/schema.js";
+import type { ChatEvent, ChatState } from "../shared/schema.js";
 import type { Agent, Turn } from "./agent.js";
 import type { NotifyEvent } from "./notify.js";
 import { Problem } from "./problem.js";
 import { Reader } from "./reader.js";
+import type { Requests } from "./requests.js";
 import type { Store } from "./store.js";
 import type { Visitor, Visitors } from "./visitors.js";
 
@@ -13,7 +14,7 @@ const PER_ADDRESS = 5;
 /** Conversations: who may write, what is kept, and the stream of an answer. */
 export class Chat {
   private busy = new Set<string>();
-  constructor(private store: Store, private visitors: Visitors, private agent: Agent, private notify: (event: NotifyEvent) => void = () => {}) {}
+  constructor(private store: Store, private visitors: Visitors, private agent: Agent, private requests: Requests, private notify: (event: NotifyEvent) => void = () => {}) {}
 
   /** Turns away an address that is over its limit before anything is stored for it. */
   async admit(address: string) {
@@ -59,7 +60,7 @@ export class Chat {
       const history = (await db.query<Turn>("SELECT role, content FROM messages WHERE conversation_id = $1 ORDER BY id DESC LIMIT $2", [id, HISTORY])).reverse();
       while (history[0]?.role === "assistant") history.shift();
       const reader = new Reader(this.store, visitor.rank);
-      for await (const event of this.agent.answer(history, reader, signal, !!visitor.more && (await reader.hasMore()))) {
+      for await (const event of this.agent.answer(history, reader, signal, { more: !!visitor.more && (await reader.hasMore()), sent: await this.requests.sent(id), email: visitor.email })) {
         if (event.type === "end") {
           end = { model: event.model, tokens: event.tokens, facts: event.facts.map((f) => f.id) };
           yield { type: "facts", facts: event.facts };
@@ -67,7 +68,7 @@ export class Chat {
         } else {
           if (event.type === "text") said += event.text;
           else if (event.type === "redo") said = "";
-          yield event;
+          yield event.type === "request" && !event.draft.email && visitor.email ? { ...event, draft: { ...event.draft, email: visitor.email } } : event;
         }
       }
     } catch (e) {
@@ -89,14 +90,14 @@ export class Chat {
   }
 
   /** The visitor's latest conversation, so a reload does not lose it. */
-  async latest(visitor: Visitor): Promise<{ id: string; messages: ChatMessage[] } | null> {
+  async latest(visitor: Visitor): Promise<ChatState | null> {
     const db = this.store.db;
     const [row] = await db.query("SELECT id::text FROM conversations WHERE visitor_id = $1 AND rank <= $2 ORDER BY updated_at DESC LIMIT 1", [visitor.id, visitor.rank]);
     if (!row) return null;
     const messages = await db.query("SELECT role, content, facts::text[] FROM messages WHERE conversation_id = $1 ORDER BY id", [row.id]);
     const known = new Map((await new Reader(this.store, visitor.rank).byIds(messages.flatMap((m) => m.facts.map((f: string) => `f${f}`)))).map((f) => [f.id, f]));
     return {
-      id: row.id,
+      id: row.id, requests: await this.requests.sent(row.id),
       messages: messages.map((m) => ({ role: m.role, content: m.content, facts: m.facts.flatMap((f: string) => known.get(`f${f}`) ?? []) })),
     };
   }

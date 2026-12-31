@@ -220,4 +220,31 @@ export const migrations: string[][] = [
     `CREATE INDEX notify_outbox_due ON notify_outbox (run_after) WHERE state = 'pending'`,
     `CREATE TABLE notify_state (key text PRIMARY KEY, value text NOT NULL)`,
   ],
+  [
+    // What a visitor asked the owner for. It belongs to its conversation and leaves with it.
+    `CREATE TABLE requests (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      kind text NOT NULL CHECK (kind IN ('meeting', 'message')),
+      name text NOT NULL,
+      email text NOT NULL,
+      locale text NOT NULL,
+      preferred_time text NOT NULL,
+      message text NOT NULL,
+      status text NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'accepted', 'declined', 'done')),
+      reply text NOT NULL DEFAULT '',
+      meeting jsonb,
+      mail text NOT NULL DEFAULT 'none' CHECK (mail IN ('none', 'sent', 'failed', 'off')),
+      created_at timestamptz NOT NULL DEFAULT now(),
+      answered_at timestamptz
+    )`,
+    `CREATE INDEX requests_by_conversation ON requests (conversation_id, id)`,
+    `CREATE TABLE access_keys (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      key_hash text NOT NULL UNIQUE,
+      label text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      last_used_at timestamptz
+    )`,
+  ],
 ];

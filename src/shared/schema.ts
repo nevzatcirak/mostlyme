@@ -1,5 +1,5 @@
 import { z } from "./zod.js";
-import { defaultNotifications, Notifications } from "./notifications.js";
+import { ADDRESS, defaultNotifications, Notifications, timeZone } from "./notifications.js";
 
 
 export const LOCALES = ["en", "tr"] as const;
@@ -64,6 +64,8 @@ export const Sharing = z.strictObject({
   mcp: z.boolean(),
   /** Who may talk to the assistant once it is open. */
   chatFor: z.enum(["everyone", "known"]).default("everyone"),
+  /** Whether visitors may ask for a meeting or leave a message. */
+  requests: z.boolean().default(true),
   contact: z.string().trim().max(200),
   contactVisibility: z.enum(["hidden", "public", "known", "invited"]),
 });
@@ -84,7 +86,7 @@ export const defaultSettings: Settings = {
   rules: { allowedTopics: [], blockedTopics: [], instructions: "" },
   models: { main: null, fast: null, fallback: null },
   limits: { dailyTokens: 200_000, dailyMessagesPerVisitor: 30, modelCallsPerTurn: 6 },
-  sharing: { chat: false, mcp: false, chatFor: "everyone", contact: "", contactVisibility: "hidden" },
+  sharing: { chat: false, mcp: false, chatFor: "everyone", requests: true, contact: "", contactVisibility: "hidden" },
   onboarding: { done: false },
   retention: { days: 90 },
   notifications: defaultNotifications,
@@ -102,7 +104,31 @@ export type Repo = {
 export type Installation = { id: string; account: string; trusted: boolean; /** Owns the GitHub App. */ owner: boolean };
 export const AUDIT_PAGE = 50;
 export type AuditEntry = { id: string; at: string; actor: string; action: string; detail: Record<string, unknown> };
+export const REQUESTS_PAGE = 200;
+const line = (max: number) => z.string().trim().max(max);
+const draft = { kind: z.enum(["meeting", "message"]), name: line(80), email: line(254), time: line(200), message: line(1000) };
+export const RequestDraft = z.strictObject(draft);
+export type RequestDraft = z.infer<typeof RequestDraft>;
+export const RequestInput = z.strictObject({
+  ...draft, conversation: z.uuid(), name: draft.name.min(1), email: draft.email.regex(ADDRESS), message: draft.message.min(1),
+  /** The language the visitor reads the page in, for the answer. */
+  locale: z.enum(LOCALES),
+});
+export type RequestInput = z.infer<typeof RequestInput>;
+export const Meeting = z.strictObject({ start: z.iso.datetime(), minutes: z.number().int().min(5).max(480), place: line(300), zone: timeZone });
+export type Meeting = z.infer<typeof Meeting>;
+export const RequestAnswer = z.strictObject({ status: z.enum(["accepted", "declined", "done"]), reply: line(500), /** When the owner agreed to a time. */ meeting: Meeting.nullable().default(null) });
+export type RequestAnswer = z.infer<typeof RequestAnswer>;
+export type RequestStatus = "new" | RequestAnswer["status"];
+/** What the visitor sees of it afterwards. */
+export type SentRequest = { id: string; kind: RequestDraft["kind"]; time: string; status: RequestStatus; reply: string; meeting: Meeting | null };
+export type VisitorRequest = RequestDraft & { id: string; conversation: string; status: RequestStatus; reply: string; meeting: Meeting | null; /** Whether the answer went out by email. `off` when no mail server is set up. */ mail: "none" | "sent" | "failed" | "off"; at: string; access: "public" | "known" | "invited" };
+export type AccessKey = { id: string; label: string; createdAt: string; lastUsedAt: string | null };
+export type ChatState = { id: string; messages: ChatMessage[]; requests: SentRequest[] };
+
 export type Status = {
+  /** Requests the owner has not answered. Zero for everybody else. */
+  newRequests: number;
   /** Whether this address has the dashboard. False on the public address when the two are separate. */
   dashboard: boolean;
   /** Where visitors reach the assistant. */
@@ -160,6 +186,8 @@ export type ChatEvent =
   | { type: "start"; conversation: string }
   | { type: "looking"; tool: string }
   | { type: "text"; text: string }
+  /** The visitor wants something from the owner. The form is drawn from this, and only the visitor can send it. */
+  | { type: "request"; draft: RequestDraft }
   /** What was said so far led to a search, so the answer starts over. */
   | { type: "redo" }
   | { type: "facts"; facts: Statement[] }
