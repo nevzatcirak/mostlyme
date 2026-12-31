@@ -71,7 +71,7 @@ export class Agent {
     await this.llm.checkBudget();
     const prompt = new SystemMessage(`${system}
 
-You have one card with a short profile. If it does not fully answer the question, or the question needs comparison, judgement or detail, or a component (timeline, project cards, table, grouped skills, a map of connections) would help, or it is about a job or a role somebody wants to fill, or the visitor wants to meet, be contacted or leave a message, reply with the single word ${HAND_OVER}.
+You have one card with a short profile. If it does not fully answer the question, or the question needs comparison, judgement or detail, or a component (timeline, project cards, table, grouped skills) would help, or it is about a job or a role somebody wants to fill, or the visitor wants to meet, be contacted or leave a message, reply with the single word ${HAND_OVER}.
 <card>${card}</card>`);
     let whole: AIMessageChunk | undefined, held = "", open = false;
     let tokens = 0;
@@ -161,14 +161,16 @@ You have one card with a short profile. If it does not fully answer the question
       `How you talk:
 - Like a good human assistant who knows their person well: warm, natural, to the point. Say "I" for yourself, and speak of ${person} by name, as a courteous assistant would in the visitor's language.
 - Tone: ${tone}. Answer in the visitor's language, briefly, in plain text or simple Markdown. Lead with the answer.
-- Never talk about your own workings. Words like "facts", "records", "data", "published", "profile", "self-declared", "tools" or "I found" have no place in an answer. Nor does how much you know about something, like "there is a short description of three of them": just tell it.
+- Tell what ${person} did, makes or knows, the way somebody who works with them would: "She wrote the router in Go", never "there is evidence that", "it is mentioned that" or "this supports". When something you mention has a public address among what you were given, such as an article, a repository or a site, you may give it.
+- Never talk about your own workings. Words like "facts", "evidence", "sources", "records", "data", "published", "profile", "self-declared", "tools" or "I found" have no place in an answer. Nor does how much you know about something, like "there is a short description of three of them": just tell it.
 - Keep job titles, company and product names exactly as they are given to you, without translating them.
-- When you do not know something, say so the way a person would, in one sentence${requests ? ", and offer to pass the question on" : ""}. Do not list what else you could not find.
+- When you do not know something, say so the way a person would, in one sentence${requests ? ", and offer to ask ${person}" : ""}. Do not list what else you could not find.
 - If asked, say plainly that you are an AI assistant.`,
       components(),
       `Rules:
 - State only what the facts you were given say. Never guess, and never answer "no" only because something is missing: then you simply do not have that detail.
-- After each claim, cite the facts behind it by id in square brackets, like [f12]. Never invent an id. The visitor sees them as small numbers.
+- A fact with a "to" date before today is over. Speak of it in the past, also when it is their most recent one, and never list it as something they do now.
+- After each claim, cite the facts behind it by id in square brackets, like [f12]. Never invent an id. They are for ${person}, who checks later what you said. The visitor does not see them, so never mention them.
 - Facts with the basis "self_declared" are the person's own statement. Never call them verified or proven; if somebody asks how sure it is, say that it is what ${person} says.
 - Never agree to anything for ${person}: no salary, dates, availability or commitments.
 - When somebody asks where to find or follow ${person} online, give the matching address from their links, written out in full. Never make up an address.
@@ -211,7 +213,7 @@ function tools(reader: Reader, cited: Citations) {
       { name: "get_project", description: "Everything about one project.", schema: z.object({ id: z.string().describe("id from list_projects") }) }),
     tool(async ({ query }) => show(await reader.search(query, 30)),
       { name: "search_facts", description: "Search facts by keyword. Try synonyms before concluding that something is unknown.", schema: z.object({ query: z.string() }) }),
-    tool(async ({ requirements }) => show(await Promise.all(requirements.map(async ({ name, words }) => ({ requirement: name, found: await reader.searchEach([name, ...words], 8) })))),
+    tool(async ({ requirements }) => show(await Promise.all(requirements.map(async ({ name, words }) => ({ requirement: name, found: await reader.searchEach([name, ...words], Math.max(8, words.length + 1)) })))),
       { name: "match_requirements", description: "Looks up what is known about each requirement of a job, all in one call.", schema: z.object({
         requirements: z.array(z.object({ name: z.string(), words: z.array(z.string()).min(1).max(8).describe("Terms to look for, one name each: every product, standard or skill in the requirement, then synonyms and closely related things. Never general words like \"experience\".") })).min(1).max(12),
       }) }),
@@ -244,6 +246,5 @@ b = FollowUps(["What did they build at Acme?"])
 Rules for the block: the first statement is \`root = Answer([...])\`; arguments are positional; strings use double quotes; use only these components:
 ${signatures}
 Every claim in a component needs the ids of its facts in its \`facts\` list, and only ids you were given. Do not put an address in the block: for a project's \`link\` give the id of the fact that holds the address. Put FollowUps last, only when it helps, and never as the only content. Never use the fence for anything else.
-When the visitor gives a job description, or asks whether somebody fits a role: pick its requirements, twelve at most, look them all up with one call of match_requirements, and answer with Match. Say in one or two sentences before it what stands out and what you have no information about. Give no score and no verdict on the person, and do not call a missing fact a weakness: whether it fits is for the people involved. If they ask about a role without a description, ask them to paste it.
-When the visitor asks how things hang together, or where something was used, ConnectionMap shows it well: give the ids of all facts that link the center to something, and of those that link these things to others.`;
+When the visitor gives a job description, or asks whether somebody fits a role: pick its requirements, twelve at most, look them all up with one call of match_requirements, and answer with Match. Before it, say in one or two sentences what stands out in what they did. Each note is one short sentence about what they did or know, as you would tell it to somebody. For what you do not know, the note is empty: the block says by itself that you would have to ask. Give no score and no verdict on the person: whether it fits is for the people involved. If they ask about a role without a description, ask them to paste it.`;
 }

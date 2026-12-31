@@ -3,11 +3,9 @@ import { createContext, Fragment, useContext, type ReactNode } from "react";
 import "../shared/schema.js";
 import { ID, MAX_QUESTIONS, makeLibrary, readable } from "../shared/answer.js";
 import { period } from "./dates.js";
-import { connections } from "./graph.js";
-import { Hub } from "./hub.js";
 import { useLocale, useT } from "./i18n.js";
-import { useNames } from "./names.js";
-import { Cite, safeUrl, useNotes } from "./notes.js";
+import { Icon } from "./icons.js";
+import { Cite, safeUrl, useBacked, useNotes } from "./notes.js";
 
 // Everything a model writes arrives here as data. It is drawn only as text, through React, and
 // only by these components: no HTML, no styles, no images, and addresses only as described in `Link`.
@@ -37,22 +35,6 @@ function Link({ to }: { to: unknown }) {
   return href ? <a href={href} target="_blank" rel="noreferrer noopener" title={label(href) === href.replace(/^https?:\/\//, "") ? undefined : href}>{label(href)}</a> : raw ? <small>{raw}</small> : null;
 }
 
-/** Only facts are drawn, so there is nothing in it that the model could have made up. */
-function ConnectionMap({ props }: { props: { title?: unknown; center?: unknown; facts?: unknown } }) {
-  const t = useT();
-  const { facts, send, busy } = useNotes();
-  const names = useNames();
-  const chosen = list(props.facts).flatMap((id) => facts.find((f) => f.id === id) ?? []);
-  const g = connections(chosen, text(props.center));
-  if (!g) return null;
-  return (
-    <Section title={props.title}>
-      <Hub title={g.center} part={100} arcs={g.arcs} nodes={g.nodes.map(({ via, ...n }) => ({ ...n, far: !n.relation, note: via && names.line(via), said: n.relation ? names.line(n.relation) : undefined, ...(send ? { onClick: () => send(t("answer.tellMore", { name: n.label })), disabled: busy } : {}) }))} />
-      <p><Cite required ids={chosen.map((f) => f.id)} /></p>
-    </Section>
-  );
-}
-
 function FollowUps({ props }: { props: { questions?: unknown } }) {
   const t = useT();
   const { send, busy } = useNotes();
@@ -67,16 +49,20 @@ function FollowUps({ props }: { props: { questions?: unknown } }) {
   );
 }
 
+/** A visitor sees an entry only when a fact is behind it. The owner sees it marked instead. */
+const useShown = (ids: unknown) => { const { proof } = useNotes(), backed = useBacked(); return proof || backed(list(ids)); };
+
 const library = makeLibrary(defineComponent, createLibrary as any, {
   TimelineItem: ({ props }: any) => {
     const { locale } = useLocale();
+    if (!useShown(props.facts)) return null;
     return <li>
       {props.from || props.to ? <time>{period(text(props.from), text(props.to), locale)}</time> : null}
       <p><strong>{text(props.title)}</strong> {text(props.place)}<Cite required ids={list(props.facts)} /></p>
     </li>;
   },
   Timeline: ({ props }: any) => <Section title={props.title}><ol className="timeline"><Children of={props.items} /></ol></Section>,
-  Project: ({ props }: any) => (
+  Project: ({ props }: any) => useShown(props.facts) && (
     <li className="card">
       <h4>{text(props.name)}<Cite required ids={list(props.facts)} /></h4>
       <p>{text(props.description)}</p>
@@ -87,6 +73,7 @@ const library = makeLibrary(defineComponent, createLibrary as any, {
   Projects: ({ props }: any) => <Section title={props.title}><ul className="cards"><Children of={props.items} /></ul></Section>,
   Row: ({ props }: any) => {
     const columns = useContext(Columns);
+    if (!useShown(props.facts)) return null;
     return <tr><th scope="row">{text(props.label)}<Cite required ids={list(props.facts)} /></th>{list(props.cells).slice(0, columns.length || 8).map((c, i) => <td key={i} data-label={columns[i]}>{text(c)}</td>)}</tr>;
   },
   CompareTable: ({ props }: any) => {
@@ -106,27 +93,26 @@ const library = makeLibrary(defineComponent, createLibrary as any, {
       </Section>
     );
   },
-  Group: ({ props }: any) => (
+  Group: ({ props }: any) => useShown(props.facts) && (
     <li><h4>{text(props.name)}<Cite required ids={list(props.facts)} /></h4>
       <ul className="row tight techs">{list(props.skills).map((s, i) => <li key={i} className="tag">{text(s)}</li>)}</ul></li>
   ),
   Skills: ({ props }: any) => <Section title={props.title}><ul className="groups"><Children of={props.groups} /></ul></Section>,
   Requirement: ({ props }: any) => {
     const t = useT();
-    const { facts } = useNotes();
-    const ids = list(props.facts), backed = ids.some((id) => facts.some((f) => f.id === id));
-    // Whatever the model says, without a fact it is not known.
+    const ids = list(props.facts), backed = useBacked()(ids);
+    // Whatever the model says, without a fact it is not known, and what it wrote about it is not shown.
     const level = backed && (props.level === "yes" || props.level === "partly") ? props.level as "yes" | "partly" : "unknown";
-    return <li><p><strong>{text(props.name)}</strong><Cite ids={ids} /></p><span className={`level ${level}`}>{t(`match.${level}`)}</span><small>{text(props.note)}</small></li>;
+    return <li className={level}><Icon name={level === "yes" ? "check" : level === "partly" ? "partly" : "ask"} /><div><p><strong>{text(props.name)}</strong><Cite ids={ids} /><span className="unseen"> {t(`match.${level}`)}</span></p>
+      <small>{level === "unknown" ? t("match.unknown") : text(props.note)}</small></div></li>;
   },
   Match: ({ props }: any) => {
     const t = useT();
-    const { facts } = useNotes();
-    const needs = list(props.items).map((r: any) => r?.props).filter(Boolean);
-    const backed = needs.filter((p) => ["yes", "partly"].includes(p.level) && list(p.facts).some((id) => facts.some((f) => f.id === id))).length;
-    return <Section title={props.title}><p>{t("match.count", { backed, all: needs.length })}</p><ul className="fit"><Children of={props.items} /></ul><small>{t("match.about")}</small></Section>;
+    const { send, busy } = useNotes();
+    const backed = useBacked();
+    const open = list(props.items).some((r: any) => r?.props && (r.props.level === "unknown" || !backed(list(r.props.facts))));
+    return <Section title={props.title}><ul className="fit"><Children of={props.items} /></ul>{open && send && <button type="button" disabled={busy} onClick={() => send(t("match.pass"))}>{t("match.passOn")}</button>}</Section>;
   },
-  ConnectionMap,
   FollowUps,
   Answer: ({ props }: any) => <div className="blocks"><Children of={props.blocks} /></div>,
 });
@@ -137,12 +123,14 @@ export default function Blocks({ code }: { code: string }) {
   const t = useT();
   const parsed = createParser(schema, library.root).parse(code);
   const words = readable(code);
+  const { proof } = useNotes();
   if (!parsed.root) return words.length ? <ul>{words.map((w, i) => <li key={i}>{w}</li>)}</ul> : null;
   const broken = parsed.meta.errors.some((e) => e.severity !== "warning");
   return (
     <>
       <Renderer response={code} library={library} isStreaming={false} />
-      {broken && words.length > 0 && <details><summary>{t("answer.partial")}</summary><ul>{words.map((w, i) => <li key={i}>{w}</li>)}</ul></details>}
+      {/* Words that could not be drawn were not checked either, so only the owner gets them. */}
+      {proof && broken && words.length > 0 && <details><summary>{t("answer.partial")}</summary><ul>{words.map((w, i) => <li key={i}>{w}</li>)}</ul></details>}
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { MAX_MESSAGE, type ChatEvent, type ChatMessage, type ChatState, type RequestDraft, type Status } from "../shared/schema.js";
 import { api, ApiError } from "./api.js";
-import { Answer, Note } from "./answer.js";
+import { Answer } from "./answer.js";
 import { useLocale, useT, type Key } from "./i18n.js";
 import { Icon, StopIcon, type IconName } from "./icons.js";
 import { Mark } from "./logo.js";
@@ -105,7 +105,6 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
   const [draft, setDraft] = useState("");
   const [state, setState] = useState<"idle" | "thinking" | "looking" | "writing">("idle");
   const [error, setError] = useState<string | null>(pageError);
-  const [notes, setNotes] = useState<{ message: ChatMessage; note: number | null } | null>(null);
   const [form, setForm] = useState<RequestDraft | null>(null);
   const [sent, setSent] = useState<ChatState["requests"]>([]);
   const running = useRef<AbortController | null>(null);
@@ -135,7 +134,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
   useLayoutEffect(() => { const s = stage.current; if (s && follow.current && messages.length) s.scrollTop = s.scrollHeight; }, [messages, state, form, sent]);
   useLayoutEffect(() => { const b = box.current; if (b) { b.style.height = "auto"; b.style.height = `${b.scrollHeight}px`; } }, [draft]);
 
-  const fresh = () => { setMessages([]); setConversation(null); setError(null); setNotes(null); setForm(null); setSent([]); clearError(); if (!touch) box.current?.focus(); };
+  const fresh = () => { setMessages([]); setConversation(null); setError(null); setForm(null); setSent([]); clearError(); if (!touch) box.current?.focus(); };
   const send = async (text: string) => {
     if (busy || !text.trim()) return;
     const stop = (running.current = new AbortController());
@@ -175,7 +174,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
   const waiting = state === "thinking" ? t("chat.thinking") : state === "looking" ? t("chat.looking") : "";
 
   return (
-    <div className={notes ? "visit with-notes" : "visit"}>
+    <div className="visit">
       <Bar status={status} refresh={refresh} onNew={messages.length > 0 && !busy ? fresh : undefined} />
       <main className="stage" ref={stage} onScroll={(e) => { const s = e.currentTarget; follow.current = s.scrollHeight - s.scrollTop - s.clientHeight < 80; }}>
         <div className="column">
@@ -189,7 +188,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
               {messages.map((m, i) => (
                 <li key={i} className={m.role}>
                   <span className="unseen">{m.role === "visitor" ? t("chat.you") : name}</span>
-                  {m.role === "visitor" ? <p>{m.content}</p> : <Answer message={m} links={status.visitor.links} send={(q) => void send(q)} busy={busy} onNotes={(message, note) => setNotes({ message, note })} />}
+                  {m.role === "visitor" ? <p>{m.content}</p> : <Answer message={m} links={status.visitor.links} send={(q) => void send(q)} busy={busy} />}
                 </li>
               ))}
             </ol>
@@ -214,27 +213,6 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
         <small>{status.visitor.retentionDays === null ? t("chat.privacyForever") : t("chat.privacy", { days: status.visitor.retentionDays })}</small>
         {messages.length === 0 && <a className="made" href={REPO_URL} target="_blank" rel="noreferrer"><Mark size={14} />{t("builtWith")}</a>}
       </div>
-      {notes && <Notes key={messages.indexOf(notes.message)} {...notes} onClose={() => setNotes(null)} />}
     </div>
-  );
-}
-
-/** What an answer rests on: beside the conversation on a wide screen, over it on a phone. */
-function Notes({ message, note, onClose }: { message: ChatMessage; note: number | null; onClose(): void }) {
-  const t = useT();
-  const id = useId();
-  const ref = useRef<HTMLDialogElement>(null);
-  const beside = useMedia("(min-width: 70rem)");
-  useLayoutEffect(() => { const d = ref.current!; if (beside) d.show(); else d.showModal(); return () => d.close(); }, [beside]);
-  useEffect(() => { if (note) ref.current?.querySelectorAll("ol > li")[note - 1]?.scrollIntoView({ block: "nearest" }); }, [note, beside]);
-  const close = () => ref.current?.close();
-  return (
-    <dialog ref={ref} className="notes-panel" aria-labelledby={id} onClose={() => { if (!ref.current?.open) onClose(); }}
-      onKeyDown={(e) => { if (e.key === "Escape" && beside) close(); }} onMouseDown={(e) => { if (e.target === ref.current && !beside) close(); }}>
-      <div className="sheet-in">
-        <div className="sheet-head"><h2 id={id}>{t("chat.notes")}</h2><button type="button" className="quiet square" aria-label={t("close")} onClick={close}><Icon name="close" /></button></div>
-        <ol>{message.facts.map((f, i) => <li key={f.id} aria-current={note === i + 1 || undefined}><Note fact={f} /></li>)}</ol>
-      </div>
-    </dialog>
   );
 }

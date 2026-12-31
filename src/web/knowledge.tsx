@@ -57,7 +57,7 @@ export function KnowledgePage({ status, view, focus }: { status: Status; view?: 
               {reading && at !== "sources" && <p role="status" className="mark wait">{t("knowledge.reading")}</p>}
               {at === "sources" ? <Sources {...props} /> : at === "links" ? <LinkList {...props} />
                 : at === "names" ? <Entities {...props} /> : at === "map" ? <KnowledgeMap k={k} focus={focus} refresh={refresh} />
-                : <>{at === "review" && <Proposals {...props} />}<Facts key={at} status={at === "review" ? "proposed" : at} facts={k.facts} refresh={refresh} /></>}
+                : <>{at !== "approved" && <Proposals {...props} rejected={at === "rejected"} />}<Facts key={at} status={at === "review" ? "proposed" : at} facts={k.facts} refresh={refresh} /></>}
             </Views>
           );
         }}
@@ -223,12 +223,15 @@ function Sources({ k, refresh }: Props) {
   );
 }
 
-function Proposals({ k, refresh }: Props) {
+/** Categories to decide on, next to the facts that wait for it. Ones that only rejected facts use come up only there. */
+function Proposals({ k, refresh, rejected }: Props & { rejected: boolean }) {
   const t = useT();
   const names = useNames();
   const action = useAction();
-  if (!k.proposals.length) return null;
   const types = new Map(k.entities.map((e) => [e.id, e.type]));
+  const about = (p: Knowledge["proposals"][number]) => k.facts.filter((f) => (p.kind === "relation" ? f.relation === p.name : types.get(f.subjectId) === p.name || types.get(f.objectId ?? "") === p.name));
+  const open = k.proposals.filter((p) => about(p).every((f) => f.status === "rejected") === rejected);
+  if (!open.length) return null;
   const decide = (p: Knowledge["proposals"][number], approved: boolean) => action.run(async () => { await api("/knowledge/types", "PUT", { ...p, approved }); await refresh(); });
   return (
     <div className="card">
@@ -236,12 +239,12 @@ function Proposals({ k, refresh }: Props) {
       <p>{t("knowledge.proposalsText")}</p>
       <Notice code={action.error} />
       <ul className="list">
-        {k.proposals.map((p) => {
+        {open.map((p) => {
           const name = p.kind === "entity" ? names.type(p.name) : names.relation(p.name);
           return (
             <li key={p.kind + p.name}>
               <div><strong>{name}</strong><small>{t(p.kind === "entity" ? "knowledge.kindEntity" : "knowledge.kindRelation")}</small>
-                <Examples facts={k.facts.filter((f) => (p.kind === "relation" ? f.relation === p.name : types.get(f.subjectId) === p.name || types.get(f.objectId ?? "") === p.name))} /></div>
+                <Examples facts={about(p)} /></div>
               <span className="row tight">
                 <button type="button" disabled={action.busy} aria-label={`${t("knowledge.allow")}: ${name}`} onClick={() => decide(p, true)}>{t("knowledge.allow")}</button>
                 <button type="button" className="quiet" disabled={action.busy} aria-label={`${t("knowledge.reject")}: ${name}`} onClick={() => decide(p, false)}>{t("knowledge.reject")}</button>

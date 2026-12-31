@@ -113,12 +113,11 @@ dialog::backdrop { background: var(--veil); }
 .talk sup :is(a, button) { display: inline-block; min-height: 0; border: 0; color: var(--action); min-width: 18px; margin-left: 3px; padding: 0 4px; border-radius: 5px; background: var(--tint); font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; text-decoration: none; }
 .notes ol { margin: 0; padding-left: 24px; font-size: 15px; }
 .notes li { margin-bottom: 10px; }
-.rests { min-height: 36px; padding: 4px 12px; font-size: 15px; border-color: var(--hair); }
 
 .blocks { margin: 0 0 16px; }
 .block { margin: 0 0 24px; }
 .block > h3 { margin: 20px 0 10px; }
-.talk :is(.cards, .groups, .asks, .techs, .timeline) { list-style: none; padding-left: 0; }
+.talk :is(.cards, .groups, .asks, .techs, .timeline, .elsewhere, .fit) { list-style: none; padding-left: 0; }
 .timeline { margin: 0; }
 .timeline li { position: relative; display: grid; grid-template-columns: 9.5rem 1fr; gap: 0 28px; padding-bottom: 18px; }
 .timeline li::before { content: ""; position: absolute; left: calc(9.5rem + 10px); top: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--action); }
@@ -187,23 +186,12 @@ dialog::backdrop { background: var(--veil); }
 .map li small { position: relative; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--bg) 80%, transparent); }
 .map .line { position: absolute; padding: 0 6px; border-radius: 8px; background: var(--bg); color: var(--soft); font-size: 13px; line-height: 1.4; white-space: nowrap; pointer-events: none; transform: translate(-50%, -50%); }
 .map .line.on { background: var(--tint); color: var(--ink); }
-.talk .map { height: 440px; }
-.talk .map ul { padding: 0; }
-.talk .map .middle { width: 124px; height: 124px; }
-.talk .map .middle > div { width: 114px; height: 114px; padding: 8px; }
-.talk .map h2 { font-size: 16px; }
-.fit { list-style: none; margin: 0; padding: 0; }
+.fit { list-style: none; margin: 0 0 14px; padding: 0; }
 .talk .fit { padding: 0; }
-.fit > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: start; padding: 12px 0; border-top: 1px solid var(--hair); }
+.fit > li { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--hair); }
 .fit p { margin: 0; }
-.fit small { grid-column: 1; }
-.fit + small { display: block; margin-top: 4px; }
-.level { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; white-space: nowrap; }
-.level::before { content: ""; width: 12px; height: 12px; border: 2px solid var(--action); border-radius: 50%; }
-.level.yes::before { background: var(--action); }
-.level.partly::before { background: linear-gradient(90deg, var(--action) 50%, transparent 0); }
-.level.unknown { color: var(--soft); }
-.level.unknown::before { border-color: var(--line); border-style: dashed; }
+.fit .icon { margin-top: 2px; color: var(--action); }
+.fit .unknown .icon, .fit .unknown small { color: var(--soft); }
 @media (max-width: 47.99rem) {
   .map { height: 480px; margin-inline: -8px; }
   .map .line { padding: 0 3px; font-size: 11.5px; }
@@ -213,5 +201,4 @@ dialog::backdrop { background: var(--veil); }
   .map li { width: 92px; transform: translate(-50%, -22px); }
   .map .node { font-size: 12.5px; }
   .map .dot { width: 44px; height: 44px; }
-  .talk .map { height: 420px; margin-inline: 0; }
-}
+  }

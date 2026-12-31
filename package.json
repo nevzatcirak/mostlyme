@@ -1,6 +1,6 @@
 {
   "name": "mostlyme",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "description": "Build a self-hosted AI agent that represents you.",
   "license": "Apache-2.0",
   "type": "module",

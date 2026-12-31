@@ -28,6 +28,7 @@
 .elsewhere a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; }
 .elsewhere a:hover { text-decoration: underline; }
 .greeting .elsewhere { margin-top: 10px; }
+.talk .elsewhere { padding: 0; font-size: 16px; }
 .start .asks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .start .asks button { width: 100%; min-height: 72px; gap: 16px; padding: 12px 18px; border-color: var(--hair); border-radius: 14px; color: var(--ink); }
 .start .asks .icon { color: var(--action); }
@@ -46,21 +47,6 @@
 .made:hover { text-decoration: underline; }
 .dock > small { margin-top: 10px; font-size: 14px; text-align: center; }
 
-.notes-panel { overflow-y: auto; overscroll-behavior: contain; }
-.notes-panel ol { margin: 0; padding: 0; list-style: none; counter-reset: note; }
-.notes-panel li { position: relative; counter-increment: note; padding: 12px 12px 12px 44px; border-radius: 10px; font-size: 15px; overflow-wrap: anywhere; }
-.notes-panel li::before { content: counter(note); position: absolute; left: 12px; top: 13px; min-width: 20px; border-radius: 5px; background: var(--tint); color: var(--action); font-size: 13px; font-weight: 600; line-height: 20px; text-align: center; }
-.notes-panel li[aria-current] { background: var(--panel); }
-.notes-panel small { margin-top: 6px; }
-
-@media (min-width: 70rem) {
-  .with-notes { grid-template-columns: minmax(0, 1fr) 380px; }
-  .with-notes > .bar-top { grid-column: 1 / -1; }
-  .notes-panel { position: static; grid-column: 2; grid-row: 2 / 4; margin: 0; width: 100%; height: 100%; max-width: none; max-height: none; border-left: 1px solid var(--hair); }
-}
-@media (max-width: 69.99rem) {
-  .notes-panel { position: fixed; inset: 0 0 0 auto; width: min(100%, 420px); height: 100dvh; max-width: none; max-height: none; margin: 0; }
-}
 @media (max-width: 40rem) {
   .bar-top { padding-inline: 16px 6px; }
   .guest { max-width: 7rem; }
@@ -72,7 +58,6 @@
   .dock { padding-inline: 12px; }
   .dock > small { margin-top: 8px; font-size: 13px; line-height: 1.35; }
   .composer { padding-left: 16px; }
-  .notes-panel { inset: auto 0 0; width: 100%; height: auto; max-height: 80dvh; border-radius: 18px 18px 0 0; }
 }
 @media (max-height: 34rem) { .greeting { padding: 8px 0; } .greeting h1 { font-size: 28px; } }
 

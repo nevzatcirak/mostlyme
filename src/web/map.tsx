@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { CORE_ENTITY_TYPES, familyOf } from "../shared/ontology.js";
 import { VISIBILITIES, type Knowledge, type KnowledgeEntity, type TypeChange } from "../shared/schema.js";
 import { api } from "./api.js";
-import { period } from "./dates.js";
+import { isOver, period } from "./dates.js";
 import { makeGraph, MAX_NODES } from "./graph.js";
 import { Hub } from "./hub.js";
 import { useLocale, useT } from "./i18n.js";
@@ -35,13 +35,13 @@ export function KnowledgeMap({ k, focus, refresh }: { k: Knowledge; focus?: stri
       {sorting && <Sheet title={t("map.sort")} onClose={() => setSorting(false)}><Sort refresh={refresh} onDone={() => setSorting(false)} /></Sheet>}
       <Hub title={title} note={t("map.approved", { percent })} part={percent} arcs={g.arcs} nodes={nodes.map((n) => {
         const open = n.kind === "entity" && n.entity.status === "proposed";
-        return { id: n.id, href: n.href, label: n.kind === "type" ? names.type(n.type) : n.entity.name, type: n.kind === "type" ? n.type : n.entity.type, relation: n.relation, note: String(n.count), open, said: open ? t("map.waiting") : undefined };
+        return { id: n.id, href: n.href, label: n.kind === "type" ? names.type(n.type) : n.entity.name, type: n.kind === "type" ? n.type : n.entity.type, relation: n.relation, over: n.over, note: String(n.count), open, said: open ? t("map.waiting") : undefined };
       })} />
       {g.rest.length > MAX_NODES && <p>{t("map.shown", { count: MAX_NODES })}</p>}
       {g.patterns.length > 0 && <section className="group"><h2>{t("map.connections")}</h2><p>{t("map.connectionsText")}</p>
         <ul className="patterns">{g.patterns.map((p) => <li key={`${p.from} ${p.relation} ${p.to}`}><span><b>{names.type(p.from)}</b> {names.relation(p.relation)} {p.to ? <b>{names.type(p.to)}</b> : <i>{t("map.words")}</i>}</span><span className="count">{p.count}</span></li>)}</ul></section>}
       {g.facts.length > 0 && <section className="group"><h2>{t("map.facts")}</h2>
-        <ul className="patterns">{g.facts.map((f) => <li key={f.id}><span><b>{f.subject}</b> {names.relation(f.relation)}{f.object && <> <b>{f.object}</b></>}{f.value && <>{f.object ? ", " : " "}{f.value}</>}{(f.started || f.ended) && <> ({period(f.started, f.ended, locale)})</>}{f.status === "proposed" && <> <a href="#knowledge/review">{t("map.waiting")}</a></>}</span><button type="button" className="quiet square" disabled={action.busy} aria-label={t("map.rejectFact")} title={t("map.rejectFact")} onClick={() => action.run(async () => { await api("/knowledge/review", "POST", { decision: "reject", ids: [f.id] }); await refresh(); })}><Icon name="close" /></button></li>)}</ul></section>}
+        <ul className="patterns">{g.facts.map((f) => <li key={f.id}><span><b>{f.subject}</b> {names.relation(f.relation, isOver(f.ended))}{f.object && <> <b>{f.object}</b></>}{f.value && <>{f.object ? ", " : " "}{f.value}</>}{(f.started || f.ended) && <> ({period(f.started, f.ended, locale)})</>}{f.status === "proposed" && <> <a href="#knowledge/review">{t("map.waiting")}</a></>}</span><button type="button" className="quiet square" disabled={action.busy} aria-label={t("map.rejectFact")} title={t("map.rejectFact")} onClick={() => action.run(async () => { await api("/knowledge/review", "POST", { decision: "reject", ids: [f.id] }); await refresh(); })}><Icon name="close" /></button></li>)}</ul></section>}
       {(middle.kind === "type" || g.rest.length > MAX_NODES) && <section className="group"><h2>{t("map.all")}<span className="count">{g.rest.length}</span></h2>
         <ul className="row tight around">{g.rest.map((e) => <li key={e.id}><a className="tag" href={e.owner ? "#knowledge/map" : `#knowledge/map/${e.id}`}>{e.name}</a></li>)}</ul></section>}
     </>

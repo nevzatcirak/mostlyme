@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { KnowledgeEntity, KnowledgeFact } from "../src/shared/schema.js";
+import { isOver } from "../src/web/dates.js";
 import { makeGraph, MAX_NODES } from "../src/web/graph.js";
 
 const entity = (id: string, type: string, name: string, extra: Partial<KnowledgeEntity> = {}): KnowledgeEntity => ({ id, type, name, owner: false, status: "approved", visibility: "public", removed: false, ...extra });
@@ -36,4 +37,13 @@ test("a type lists all its entries but draws only what fits", () => {
 
 test("an address that leads nowhere draws nothing", () => {
   for (const focus of ["99", "5", "type:planet", "type:%"]) expect(makeGraph(k, focus), focus).toBeNull();
+});
+
+test("a link that has ended says so, unless another of the kind goes on", () => {
+  const work = (id: string, to: string, ended: string | null) => fact(id, "1", "works_at", to, { ended });
+  const g = makeGraph({ entities: [k.entities[0]!, entity("7", "organization", "Old"), entity("8", "organization", "Now")], facts: [work("a", "7", "2016-07"), work("b", "8", "2020-09"), work("c", "8", null)] }, "type:organization")!;
+  expect(g.nodes).toHaveLength(2);
+  const from = (id: string) => makeGraph({ entities: [k.entities[0]!, entity("7", "organization", "Old"), entity("8", "organization", "Now")], facts: [work("a", "7", "2016-07"), work("b", "8", "2020-09"), work("c", "8", null)] }, id)!.nodes[0]!.over;
+  expect([from("7"), from("8")]).toEqual([true, false]);
+  expect([isOver("2016"), isOver("2026-12", new Date("2026-12-31")), isOver("2026", new Date("2026-12-31")), isOver("2026-11", new Date("2026-12-31")), isOver(null)]).toEqual([true, false, false, true, false]);
 });
