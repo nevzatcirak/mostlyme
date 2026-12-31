@@ -162,7 +162,7 @@ test("a key opens everything over MCP, no key only what is public, and a wrong k
   await visitor.post("/api/requests", input(id));
 
   const { key } = await (await owner.post("/api/keys", { label: "Laptop" })).json() as any;
-  expect(key).toMatch(/^owm_[\w-]{43}$/);
+  expect(key).toMatch(/^mme_[\w-]{43}$/);
   expect(JSON.stringify([await owner.json("/api/keys"), await owner.json("/api/audit"), await w.db.query("SELECT * FROM access_keys")])).not.toContain(key.slice(4));
 
   // Works although public MCP is off, which stays closed for everybody else.
@@ -180,7 +180,7 @@ test("a key opens everything over MCP, no key only what is public, and a wrong k
   expect(await open.names()).not.toContain("list_requests");
   expect((await open.call("get_profile")).skills.map((f: any) => f.object)).toEqual(["Go"]);
   const raw = (authorization: string) => w.api.app.request(`${URL_}/mcp`, { method: "POST", headers: { authorization, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
-  for (const bad of ["Bearer owm_" + "x".repeat(43), "Bearer", "Basic abc", ""]) expect((await raw(bad)).status, bad).toBe(401);
+  for (const bad of ["Bearer mme_" + "x".repeat(43), "Bearer", "Basic abc", ""]) expect((await raw(bad)).status, bad).toBe(401);
   expect((await raw(`Bearer ${key}`)).status).toBe(200);
   await owner.go(`/api/keys/${(await owner.json("/api/keys"))[0].id}`, { method: "DELETE" });
   expect((await raw(`Bearer ${key}`)).status).toBe(401);

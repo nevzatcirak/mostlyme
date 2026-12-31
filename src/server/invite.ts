@@ -56,7 +56,7 @@ export function calendarEntry(r: Reply, from: string, host: string, now = new Da
   if (!m || r.answer.status !== "accepted") return null;
   const start = new Date(m.start);
   return [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//OpenWhoami//EN", "METHOD:REQUEST", "BEGIN:VEVENT",
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//MostlyMe//EN", "METHOD:REQUEST", "BEGIN:VEVENT",
     // The same id and a later sequence, so a second answer moves the entry instead of adding one.
     `UID:request-${r.id}@${host}`, `SEQUENCE:${Math.floor(now.getTime() / 1000)}`, `DTSTAMP:${stamp(now)}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(new Date(+start + m.minutes * 60_000))}`,
     `SUMMARY:${escape(TEXT[r.locale].title(r.person, r.name))}`, ...(m.place ? [`LOCATION:${escape(m.place)}`] : []), ...(r.answer.reply ? [`DESCRIPTION:${escape(r.answer.reply)}`] : []),

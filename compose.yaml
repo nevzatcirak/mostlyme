@@ -8,11 +8,13 @@ services:
       # Set it to move the dashboard to its own port, reachable from this machine only.
       ADMIN_URL: ${ADMIN_URL:-}
       ADMIN_PORT: ${ADMIN_PORT:-3001}
+      # The database keeps the name it had before the project was renamed, so existing volumes still work.
       DATABASE_URL: postgres://openwhoami@db:5432/openwhoami
       # Kept out of the address, where characters such as # would need escaping.
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-0}
-      OPENWHOAMI_SECRET: ${OPENWHOAMI_SECRET:-}
+      # The second name is from before the project was renamed.
+      MOSTLYME_SECRET: ${MOSTLYME_SECRET:-${OPENWHOAMI_SECRET:-}}
     volumes: ["app:/data"]
     depends_on:
       db: { condition: service_healthy }

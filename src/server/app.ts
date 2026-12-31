@@ -55,9 +55,9 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   const base = (c: Context) => (env.adminUrl && atDashboard(c) ? env.adminUrl : env.publicUrl);
   const isSecure = (c: Context) => base(c).startsWith("https:");
   const names = {
-    session: (c: Context) => (isSecure(c) ? "__Host-owm" : "owm"),
-    state: (c: Context) => (isSecure(c) ? "__Host-owm_state" : "owm_state"),
-    visitor: (c: Context) => (isSecure(c) ? "__Host-owm_visitor" : "owm_visitor"),
+    session: (c: Context) => (isSecure(c) ? "__Host-mostlyme" : "mostlyme"),
+    state: (c: Context) => (isSecure(c) ? "__Host-mostlyme_state" : "mostlyme_state"),
+    visitor: (c: Context) => (isSecure(c) ? "__Host-mostlyme_visitor" : "mostlyme_visitor"),
   };
   const cookie = (c: Context) => ({ httpOnly: true, secure: isSecure(c), sameSite: "Lax", path: "/" }) as const;
 
@@ -445,7 +445,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     }
     if (auth !== undefined) {
       // A wrong key is refused rather than treated as a stranger, so a typing error never looks like missing data.
-      const label = await keys.find(/^Bearer (owm_[\w-]{43})$/i.exec(auth.trim())?.[1] ?? "");
+      const label = await keys.find(/^Bearer ((?:mme|owm)_[\w-]{43})$/i.exec(auth.trim())?.[1] ?? "");
       if (label === null) throw new Problem(401, "key_invalid");
       return mcpHandler(store, VERSION, { by: `MCP: ${label}`, requests, conversations }).fetch(c.req.raw);
     }
@@ -462,7 +462,7 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.6.2";
+const VERSION = "0.7.0";
 /** What the public address answers when the dashboard has its own. */
 const VISITOR_API = /^\/api\/(health|status|chat|requests|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
 const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;

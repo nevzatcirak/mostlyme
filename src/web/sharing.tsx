@@ -73,7 +73,7 @@ function Keys({ status, mcp }: { status: Status; mcp: string }) {
   const [adding, setAdding] = useState(false);
   const [label, setLabel] = useState("");
   const [key, setKey] = useState<string | null>(null);
-  const name = status.assistant.name.normalize("NFKD").replace(/[^\w-]+/g, "").toLowerCase() || "openwhoami";
+  const name = status.assistant.name.normalize("NFKD").replace(/[^\w-]+/g, "").toLowerCase() || "mostlyme";
   return (
     <section>
       <div className="head"><div><h2>{t("keys.title")}</h2><small>{t("keys.text")}</small></div><button type="button" className="primary" onClick={() => { setKey(null); create.clear(); setAdding(true); }}><Icon name="key" />{t("keys.new")}</button></div>

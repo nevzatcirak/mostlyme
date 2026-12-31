@@ -32,9 +32,9 @@ function App() {
   const [status, setStatus] = useState<Status | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [error, setError] = useState(initialError);
-  const [chosen, setChosen] = useState<Locale | null>(() => LOCALES.find((l) => l === localStorage.getItem("owm-locale")) ?? null);
+  const [chosen, setChosen] = useState<Locale | null>(() => LOCALES.find((l) => l === localStorage.getItem("mostlyme-locale")) ?? null);
   const locale = chosen ?? browserLocale ?? status?.assistant.locale ?? "en";
-  const setLocale = useCallback((l: Locale) => { localStorage.setItem("owm-locale", l); setChosen(l); }, []);
+  const setLocale = useCallback((l: Locale) => { localStorage.setItem("mostlyme-locale", l); setChosen(l); }, []);
   const refresh = useCallback(async () => {
     setFailure(null);
     const refused = await invited;

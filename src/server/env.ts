@@ -19,11 +19,13 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (adminPort !== undefined && (!Number.isInteger(adminPort) || adminPort < 1 || adminPort > 65535 || adminPort === port)) throw new Error("ADMIN_PORT must be a port number other than PORT");
   const trustedProxies = Number(source.TRUSTED_PROXIES || 0);
   if (!Number.isInteger(trustedProxies) || trustedProxies < 0) throw new Error("TRUSTED_PROXIES must be the number of proxies in front of this server");
+  // The second name is from before the project was renamed.
+  const secret = source.MOSTLYME_SECRET || source.OPENWHOAMI_SECRET;
   const dataDir = resolve(source.DATA_DIR || "./data");
   return {
     publicUrl, port, adminUrl, adminPort, dataDir, trustedProxies,
     databaseUrl: source.DATABASE_URL || "",
-    secret: source.OPENWHOAMI_SECRET ? checkSecret(source.OPENWHOAMI_SECRET) : fileSecret(dataDir),
+    secret: secret ? checkSecret(secret) : fileSecret(dataDir),
   };
 }
 
@@ -35,7 +37,7 @@ function origin(name: string, value: string) {
 }
 
 function checkSecret(value: string) {
-  if (value.length < 32) throw new Error("OPENWHOAMI_SECRET must be at least 32 characters. Try: openssl rand -hex 32");
+  if (value.length < 32) throw new Error("MOSTLYME_SECRET must be at least 32 characters. Try: openssl rand -hex 32");
   return value;
 }
 

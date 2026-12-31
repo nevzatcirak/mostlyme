@@ -26,7 +26,7 @@ test("with its own address, the dashboard does not exist on the public one", asy
 
   const outside = new Split(false);
   // Even with the owner's cookies, under the names the public address uses.
-  for (const [name, value] of owner.jar) outside.jar.set(name.replace(/^owm/, "__Host-owm"), value);
+  for (const [name, value] of owner.jar) outside.jar.set(name.replace(/^mostlyme/, "__Host-mostlyme"), value);
   for (const path of ["/admin", "/admin/x", "/api/knowledge", "/api/settings/models", "/api/providers", "/api/conversations", "/api/invites", "/api/audit", "/api/repos", "/api/notifications"]) {
     expect((await outside.go(path)).status, path).toBe(404);
   }
@@ -64,9 +64,9 @@ test("visitors sign in on the public address, the owner on the dashboard's, each
   expect((await visitor.json("/api/status")).visitor).toMatchObject({ access: "known", label: "ada" });
   // The owner's own sign-in, finished on the public address, gives nothing.
   const started = new URL((await owner.go("/api/auth/github/start")).headers.get("location")!).searchParams.get("state")!;
-  visitor.jar.set("__Host-owm_state", started);
+  visitor.jar.set("__Host-mostlyme_state", started);
   expect((await visitor.go(`/api/auth/github/callback?code=c&state=${started}`)).headers.get("location")).toBe("/?error=login_failed");
-  expect(visitor.jar.has("__Host-owm")).toBe(false);
+  expect(visitor.jar.has("__Host-mostlyme")).toBe(false);
 });
 
 test("each address accepts changes only from its own pages", async () => {
@@ -88,7 +88,7 @@ test("a visitor's failed sign-in leads back to the assistant, the owner's to the
 });
 
 test("the dashboard's address and port are checked at the start", () => {
-  const env = (extra: object) => loadEnv({ OPENWHOAMI_SECRET: "x".repeat(32), PUBLIC_URL: "https://me.example", ...extra });
+  const env = (extra: object) => loadEnv({ MOSTLYME_SECRET: "x".repeat(32), PUBLIC_URL: "https://me.example", ...extra });
   expect(env({})).toMatchObject({ adminUrl: undefined, adminPort: undefined });
   expect(env({ ADMIN_URL: "http://localhost:3001" })).toMatchObject({ adminUrl: "http://localhost:3001", adminPort: 3001 });
   expect(() => env({ ADMIN_URL: "https://me.example" })).toThrow(/differ/);
