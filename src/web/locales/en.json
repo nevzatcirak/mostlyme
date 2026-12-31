@@ -165,7 +165,7 @@
   "knowledge.seenBy": "Visible to: {who}",
   "knowledge.limited": "You chose “{chosen}”, but it depends on something more restricted. Visible to: {who}",
   "knowledge.entities": "Names",
-  "knowledge.entitiesText": "A fact is only shown to people who can see every name in it.",
+  "knowledge.entitiesText": "A fact is shown only to those who may see every name in it. Names without a note are open to everyone.",
   "knowledge.you": "You",
   "knowledge.rename": "Name of {name}",
   "knowledge.whoSees": "Who can see {name}",
@@ -646,5 +646,16 @@
   "error.instagram_token": "Instagram no longer accepts the token. Disconnect and connect again with a new one.",
   "error.instagram_permission": "This token may not read the account. Create a new one with the permissions from the guide.",
   "error.instagram_limit": "Instagram allows no more requests for now. Try again in an hour.",
-  "error.instagram_failed": "Instagram could not be read right now. Try again later."
+  "error.instagram_failed": "Instagram could not be read right now. Try again later.",
+  "links.back": "Back",
+  "links.remove": "Remove link",
+  "account.offer": "Posts and numbers",
+  "account.offerHint": "So that you can ask about them. Only you see them until you decide otherwise.",
+  "names.find": "Find a name",
+  "names.filter": "Show only what is seen by",
+  "names.all": "All",
+  "names.none": "No name matches.",
+  "names.name": "Name",
+  "names.type": "Type",
+  "names.onMap": "Show on the map"
 }

@@ -165,7 +165,7 @@
   "knowledge.seenBy": "Görebilen: {who}",
   "knowledge.limited": "“{chosen}” seçtin ama daha kısıtlı bir şeye bağlı. Görebilen: {who}",
   "knowledge.entities": "Adlar",
-  "knowledge.entitiesText": "Bir bilgi, yalnızca içindeki tüm isimleri görebilenlere gösterilir.",
+  "knowledge.entitiesText": "Bir bilgi, yalnızca içindeki tüm adları görebilenlere gösterilir. Yanında not olmayan adlar herkese açıktır.",
   "knowledge.you": "Sen",
   "knowledge.rename": "{name} adı",
   "knowledge.whoSees": "{name} kaydını kim görebilir",
@@ -646,5 +646,16 @@
   "error.instagram_token": "Instagram anahtarı artık kabul etmiyor. Bağlantıyı kes ve yeni bir anahtarla yeniden bağla.",
   "error.instagram_permission": "Bu anahtar hesabı okuyamıyor. Rehberdeki izinlerle yeni bir anahtar oluştur.",
   "error.instagram_limit": "Instagram şimdilik daha fazla isteğe izin vermiyor. Bir saat sonra yeniden dene.",
-  "error.instagram_failed": "Instagram şu an okunamadı. Daha sonra yeniden dene."
+  "error.instagram_failed": "Instagram şu an okunamadı. Daha sonra yeniden dene.",
+  "links.back": "Geri",
+  "links.remove": "Bağlantıyı kaldır",
+  "account.offer": "Paylaşımlar ve sayılar",
+  "account.offerHint": "Bunları sorabilmen için. Sen aksini seçene kadar yalnızca sen görürsün.",
+  "names.find": "Ad ara",
+  "names.filter": "Kimin gördüğüne göre süz",
+  "names.all": "Tümü",
+  "names.none": "Uyan bir ad yok.",
+  "names.name": "Ad",
+  "names.type": "Tür",
+  "names.onMap": "Haritada göster"
 }
