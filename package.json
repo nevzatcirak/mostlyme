@@ -1,6 +1,6 @@
 {
   "name": "openwhoami",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Build a self-hosted AI agent that represents you.",
   "license": "Apache-2.0",
   "type": "module",

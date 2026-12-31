@@ -125,6 +125,7 @@ dialog::backdrop { background: var(--veil); }
 .timeline strong { display: block; }
 .cards { margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
 .cards .card { padding: 16px; border: 1px solid var(--hair); border-radius: 12px; }
+.cards .card > :last-child { margin-bottom: 0; }
 .cards h4 { margin: 0 0 6px; }
 .cards p { margin-bottom: 10px; }
 .groups { margin: 0; }

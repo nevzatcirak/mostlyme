@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { RequestAnswer, Status, VisitorRequest } from "../shared/schema.js";
 import { api } from "./api.js";
 import { ConversationsPanel } from "./conversations.js";
@@ -18,15 +18,18 @@ export function InboxPage({ status, waiting, tab, id, refresh }: { status: Statu
         <a href="#requests" aria-current={tab === "requests" ? "page" : undefined}>{t("nav.requests")}{waiting > 0 && <span className="badge">{waiting}</span>}</a>
         <a href="#conversations" aria-current={tab === "conversations" ? "page" : undefined}>{t("nav.conversations")}</a>
       </nav>
-      {tab === "requests" ? <Requests refresh={refresh} /> : <ConversationsPanel status={status} id={id} />}
+      {tab === "requests" ? <Requests waiting={waiting} refresh={refresh} /> : <ConversationsPanel status={status} id={id} />}
     </>
   );
 }
 
-function Requests({ refresh }: { refresh(): Promise<void> }) {
+function Requests({ waiting, refresh }: { waiting: number; refresh(): Promise<void> }) {
   const t = useT();
   const { locale } = useLocale();
   const loaded = useLoad<VisitorRequest[]>("/requests");
+  // A new request, or an answer given over MCP, changes the number before it changes this list.
+  const { load } = loaded;
+  useEffect(load, [load, waiting]);
   const [open, setOpen] = useState<{ r: VisitorRequest; status: RequestAnswer["status"] } | null>(null);
   const action = useAction();
   const answer = async (id: string, body: RequestAnswer) => { loaded.setData(await api<VisitorRequest[]>(`/requests/${id}`, "PUT", body)); await refresh(); };

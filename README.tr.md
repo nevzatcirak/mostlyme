@@ -75,7 +75,7 @@ ADMIN_URL=http://localhost:3001
 
 ## İnsanlar sana ulaşabilsin
 
-Bir ziyaretçi seninle görüşmek ya da mesaj bırakmak istediğinde asistanın adını, e-posta adresini ve konuyu sorar, sonra kontrol edip göndereceği bir form gösterir. İstek **Gelenler** bölümünde seni bekler, e-posta veya Telegram ile de haber verilir. Kabul edip saat seçersen ziyaretçiye takvim davetiyle birlikte e-posta gider. Sen onaylamadan hiçbir şey kesinleşmez.
+Bir ziyaretçi seninle görüşmek ya da mesaj bırakmak istediğinde asistanın ad, e-posta adresi ve konu için kısa bir form açar; söyledikleri formda hazır gelir. İstek **Gelenler** bölümünde seni bekler, e-posta veya Telegram ile de haber verilir. Kabul edip saat seçersen ziyaretçiye takvim davetiyle birlikte e-posta gider. Sen onaylamadan hiçbir şey kesinleşmez.
 
 ## Yapay zekâ asistanları seni sorabilsin
 

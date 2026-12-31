@@ -60,7 +60,7 @@ export class Chat {
       const history = (await db.query<Turn>("SELECT role, content FROM messages WHERE conversation_id = $1 ORDER BY id DESC LIMIT $2", [id, HISTORY])).reverse();
       while (history[0]?.role === "assistant") history.shift();
       const reader = new Reader(this.store, visitor.rank);
-      for await (const event of this.agent.answer(history, reader, signal, { more: !!visitor.more && (await reader.hasMore()), sent: await this.requests.sent(id), email: visitor.email })) {
+      for await (const event of this.agent.answer(history, reader, signal, { more: !!visitor.more && (await reader.hasMore()), sent: await this.requests.sent(id)})) {
         if (event.type === "end") {
           end = { model: event.model, tokens: event.tokens, facts: event.facts.map((f) => f.id) };
           yield { type: "facts", facts: event.facts };

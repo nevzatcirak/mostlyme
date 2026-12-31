@@ -43,9 +43,12 @@ export function useAction() {
 export function useLoad<T>(path: string) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
   const load = useCallback(() => {
     setError(null);
-    api<T>(path).then(setData, (e) => setError(e instanceof ApiError ? e.message : "internal"));
+    // An older answer that arrives late must not replace a newer one.
+    const mine = ++latest.current;
+    api<T>(path).then((d) => { if (mine === latest.current) setData(d); }, (e) => { if (mine === latest.current) setError(e instanceof ApiError ? e.message : "internal"); });
   }, [path]);
   useEffect(load, [load]);
   return { data, setData, error, load };

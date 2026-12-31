@@ -64,6 +64,18 @@ test("only what the document really says gets in, and all of it waits for the ow
   expect(await call("search_facts", { query: "babbage" })).toEqual([]);
 });
 
+test("a second document may use the shorter name of something already known, but no unrelated one", async () => {
+  const { upload, see } = await setup();
+  w.answer = () => [fact({}), skill("Go")];
+  await upload(CV);
+  const short = "Lead at Babbage since 2021-01";
+  w.answer = () => [fact({ object: "Babbage Co", value: "Lead", started: "2021-01", quote: short }), fact({ relation: "knows", object: "Go", object_type: "skill", value: null, started: null, quote: short })];
+  await upload(`Ada Lovelace\n${short}`, "new.txt");
+  const k = await see();
+  expect(k.sources.find((s) => s.title === "new.txt")).toMatchObject({ found: 1, dropped: 1 });
+  expect(k.facts.filter((f) => f.object === "Babbage & Co").map((f) => f.value).sort()).toEqual(["Analyst", "Lead"]);
+});
+
 test.each([undefined, "legacy" as const])("approved facts reach MCP clients with what they rest on (%s)", async (version) => {
   const { b, upload, see, approve, share } = await setup();
   w.answer = () => [fact({}), skill("Go"), skill("C++", "cooking, C++")];
