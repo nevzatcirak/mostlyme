@@ -244,3 +244,13 @@ test("signing in is offered only when it would show more, without saying what", 
   await ask(new Browser());
   expect(prompt).not.toContain("sign in from the menu");
 });
+
+test("requirements of a job are looked up in one call, within what this visitor may see", async () => {
+  await site();
+  let seen: any;
+  w.say = research("match_requirements", { requirements: [{ name: "Go", words: ["Go", "golang"] }, { name: "Rust", words: ["Rust"] }] }, (r) => { seen = r; return `Go is there [${r[0].found[0].id}].`; });
+  const a = await ask(new Browser(), `How does this role fit?\n${"We need Go and Rust. ".repeat(300)}`);
+  expect(a.text).toMatch(/^Go is there/);
+  expect(seen.map((x: any) => [x.requirement, x.found.map((f: Statement) => f.object)])).toEqual([["Go", ["Go"]], ["Rust", []]]);
+  expect(a.facts[0]).toMatchObject({ object: "Go", subjectType: "person", objectType: "programming_language" });
+});

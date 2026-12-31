@@ -13,7 +13,7 @@ const facts = z.array(z.string()).describe("ids of the facts behind this, like \
 type Define = (c: { name: string; props: any; description: string; component: any }) => any;
 type Make = (c: { components: any[]; root: string }) => any;
 export type Renderers = Partial<Record<(typeof NAMES)[number], any>>;
-export const NAMES = ["TimelineItem", "Timeline", "Project", "Projects", "Row", "CompareTable", "Group", "Skills", "FollowUps", "Answer"] as const;
+export const NAMES = ["TimelineItem", "Timeline", "Project", "Projects", "Row", "CompareTable", "Group", "Skills", "Requirement", "Match", "ConnectionMap", "FollowUps", "Answer"] as const;
 
 export function makeLibrary(define: Define, create: Make, render: Renderers = {}) {
   const d = (name: (typeof NAMES)[number], description: string, props: Record<string, z.ZodType>) =>
@@ -30,9 +30,14 @@ export function makeLibrary(define: Define, create: Make, render: Renderers = {}
   const table = d("CompareTable", "A comparison of several things side by side. Columns name the cells, not the labels of the rows.", { title: z.string(), columns: z.array(z.string()), rows: z.array(row.ref) });
   const group = d("Group", "A named group of skills.", { name: z.string(), skills: z.array(z.string()), facts });
   const skills = d("Skills", "Skills grouped by area.", { title: z.string(), groups: z.array(group.ref) });
+  const need = d("Requirement", "One thing a job asks for. `level` is \"yes\" when the facts show it, \"partly\" when they show something close, \"unknown\" when you have no fact about it. `note` says in one short sentence what the facts show, or what is missing.", {
+    name: z.string(), level: z.enum(["yes", "partly", "unknown"]), note: z.string(), facts,
+  });
+  const match = d("Match", "What a job description asks for next to what is known. Give the requirements in its order, the most important ones first.", { title: z.string(), items: z.array(need.ref) });
+  const web = d("ConnectionMap", "A small map of one thing and what it is connected to, drawn from the facts alone. `center` is a name exactly as it stands in those facts.", { title: z.string(), center: z.string(), facts });
   const ups = d("FollowUps", `Up to ${MAX_QUESTIONS} short questions the visitor may want to ask next. Each becomes a button that sends it.`, { questions: z.array(z.string()) });
-  const answer = d("Answer", "The root. Lists the blocks in order.", { blocks: z.array(z.union([timeline.ref, projects.ref, table.ref, skills.ref, ups.ref])) });
-  return create({ components: [item, timeline, project, projects, row, table, group, skills, ups, answer], root: "Answer" });
+  const answer = d("Answer", "The root. Lists the blocks in order.", { blocks: z.array(z.union([timeline.ref, projects.ref, table.ref, skills.ref, match.ref, web.ref, ups.ref])) });
+  return create({ components: [item, timeline, project, projects, row, table, group, skills, need, match, web, ups, answer], root: "Answer" });
 }
 
 export const ID = /^f\d+$/;

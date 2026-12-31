@@ -1,4 +1,4 @@
-import type { Knowledge, KnowledgeEntity, KnowledgeFact } from "../shared/schema.js";
+import type { Knowledge, KnowledgeEntity, KnowledgeFact, Statement } from "../shared/schema.js";
 
 /** All types there are, almost. They have short names. */
 const MAX_TYPES = 12;
@@ -85,6 +85,26 @@ export function makeGraph(k: Pick<Knowledge, "entities" | "facts">, focus = ""):
     middle: { kind: "owner", entity: owner }, nodes, arcs: between(nodes, (id) => byId.get(id)?.owner ? undefined : byId.get(id)?.type),
     rest: [], facts: [], patterns: [...patterns.values()].sort((a, b) => b.count - a.count), approved: share(facts),
   };
+}
+
+/** The same picture from the facts of one answer. `center` is the name to put in the middle, or else the one most facts mention. */
+export function connections(facts: Statement[], center: string) {
+  const linked = facts.filter((f) => f.object && f.object !== f.subject);
+  const said = new Map<string, number>();
+  for (const f of linked) for (const n of [f.subject, f.object!]) said.set(n, (said.get(n) ?? 0) + 1);
+  const fold = (s: string) => s.trim().toLocaleLowerCase("en");
+  const middle = [...said.keys()].find((n) => fold(n) === fold(center)) ?? [...said].sort(([, a], [, b]) => b - a)[0]?.[0];
+  if (!middle) return null;
+  const nodes = new Map<string, { label: string; type?: string; relation: string | null }>();
+  // Direct neighbours first. What only they are connected to has no line of its own to the middle, so it is left out.
+  for (const f of linked) {
+    if (f.subject !== middle && f.object !== middle) continue;
+    const out = f.subject === middle, label = out ? f.object! : f.subject;
+    if (!nodes.has(label) && nodes.size < MAX_NODES) nodes.set(label, { label, type: out ? f.objectType : f.subjectType, relation: f.relation });
+  }
+  const at = [...nodes.keys()];
+  const arcs = linked.flatMap((f): Arc[] => { const a = at.indexOf(f.subject), b = at.indexOf(f.object!); return a < 0 || b < 0 || a === b ? [] : [{ from: Math.min(a, b), to: Math.max(a, b), count: 1, relation: f.relation }]; });
+  return { center: middle, nodes: [...nodes.values()], arcs: arcs.filter((a, i) => arcs.findIndex((x) => x.from === a.from && x.to === a.to) === i) };
 }
 
 /** Where circle `i` of `n` stands, in percent of the drawing. The first is at the top. */

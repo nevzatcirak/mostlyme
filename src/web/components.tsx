@@ -3,7 +3,10 @@ import { createContext, Fragment, useContext, type ReactNode } from "react";
 import "../shared/schema.js";
 import { ID, MAX_QUESTIONS, makeLibrary, readable } from "../shared/answer.js";
 import { period } from "./dates.js";
+import { connections } from "./graph.js";
+import { Hub } from "./hub.js";
 import { useLocale, useT } from "./i18n.js";
+import { useNames } from "./names.js";
 import { Cite, safeUrl, useNotes } from "./notes.js";
 
 // Everything a model writes arrives here as data. It is drawn only as text, through React, and
@@ -32,6 +35,22 @@ function Link({ to }: { to: unknown }) {
   const raw = addresses[0];
   const href = addresses.map(safeUrl).find(Boolean);
   return href ? <a href={href} target="_blank" rel="noreferrer noopener" title={label(href) === href.replace(/^https?:\/\//, "") ? undefined : href}>{label(href)}</a> : raw ? <small>{raw}</small> : null;
+}
+
+/** Only facts are drawn, so there is nothing in it that the model could have made up. */
+function ConnectionMap({ props }: { props: { title?: unknown; center?: unknown; facts?: unknown } }) {
+  const t = useT();
+  const { facts, send, busy } = useNotes();
+  const names = useNames();
+  const chosen = list(props.facts).flatMap((id) => facts.find((f) => f.id === id) ?? []);
+  const g = connections(chosen, text(props.center));
+  if (!g) return null;
+  return (
+    <Section title={props.title}>
+      <Hub title={g.center} part={100} arcs={g.arcs} nodes={g.nodes.map((n) => ({ ...n, id: n.label, said: n.relation ? names.line(n.relation) : undefined, ...(send ? { onClick: () => send(t("answer.tellMore", { name: n.label })), disabled: busy } : {}) }))} />
+      <p><Cite required ids={chosen.map((f) => f.id)} /></p>
+    </Section>
+  );
 }
 
 function FollowUps({ props }: { props: { questions?: unknown } }) {
@@ -92,6 +111,22 @@ const library = makeLibrary(defineComponent, createLibrary as any, {
       <ul className="row tight techs">{list(props.skills).map((s, i) => <li key={i} className="tag">{text(s)}</li>)}</ul></li>
   ),
   Skills: ({ props }: any) => <Section title={props.title}><ul className="groups"><Children of={props.groups} /></ul></Section>,
+  Requirement: ({ props }: any) => {
+    const t = useT();
+    const { facts } = useNotes();
+    const ids = list(props.facts), backed = ids.some((id) => facts.some((f) => f.id === id));
+    // Whatever the model says, without a fact it is not known.
+    const level = backed && (props.level === "yes" || props.level === "partly") ? props.level as "yes" | "partly" : "unknown";
+    return <li><p><strong>{text(props.name)}</strong><Cite ids={ids} /></p><span className={`level ${level}`}>{t(`match.${level}`)}</span><small>{text(props.note)}</small></li>;
+  },
+  Match: ({ props }: any) => {
+    const t = useT();
+    const { facts } = useNotes();
+    const needs = list(props.items).map((r: any) => r?.props).filter(Boolean);
+    const backed = needs.filter((p) => ["yes", "partly"].includes(p.level) && list(p.facts).some((id) => facts.some((f) => f.id === id))).length;
+    return <Section title={props.title}><p>{t("match.count", { backed, all: needs.length })}</p><ul className="fit"><Children of={props.items} /></ul><small>{t("match.about")}</small></Section>;
+  },
+  ConnectionMap,
   FollowUps,
   Answer: ({ props }: any) => <div className="blocks"><Children of={props.blocks} /></div>,
 });

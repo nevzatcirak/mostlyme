@@ -9,7 +9,7 @@ Some answers are better as a timeline, cards or a table than as prose. The model
 ## Decisions
 
 ### A fixed library, written once
-`src/shared/answer.ts` defines the components: `Timeline`, `Projects`, `CompareTable`, `Skills`, `FollowUps` and the root `Answer`, with their sub-components. The server builds the library from it (to write the prompt's signatures) and the browser builds the same one with renderers (`src/web/components.tsx`). No other component exists: unknown names are dropped by the parser. We define no actions, functions, queries or tools, and pass no tool provider, so a program cannot run anything or fetch anything. The renderers return our own elements with our own classes from `style.css`, and OpenUI's theme is not used.
+`src/shared/answer.ts` defines the components: `Timeline`, `Projects`, `CompareTable`, `Skills`, `Match`, `ConnectionMap`, `FollowUps` and the root `Answer`, with their sub-components. The server builds the library from it (to write the prompt's signatures) and the browser builds the same one with renderers (`src/web/components.tsx`). No other component exists: unknown names are dropped by the parser. We define no actions, functions, queries or tools, and pass no tool provider, so a program cannot run anything or fetch anything. The renderers return our own elements with our own classes from `style.css`, and OpenUI's theme is not used.
 
 ### Plain text stays the answer
 Text is the normal answer. A component sits in a fenced block (` ```openui-lang `) after a short introduction, and the prompt asks for one only when it is worth it. The fence format is OpenUI's own inline mode. We did not use its inline prompt, which is written for dashboards.
@@ -24,6 +24,12 @@ Every component with a claim has a `facts` list of ids. `Citations` (now `src/se
 - When another model takes over, what the first one left unfinished is dropped (`reset`). The rule that a backup only takes over before the first words is unchanged: a block that was held back has not been said.
 
 Cost: a block appears when it is complete, not piece by piece. Text before it streams as before.
+
+### Job descriptions
+`Match` puts the requirements of a job next to what is known. One tool, `match_requirements`, looks all of them up in one call, as far as this visitor may see. The browser shows "Shown" or "Partly" only when a delivered fact backs it, whatever the model wrote, and it counts them itself. There is no score and no verdict: the assistant does not decide who fits.
+
+### A map without words from the model
+`ConnectionMap` takes ids and the name for the middle. Circles, lines and the words on them come from the facts, so an invented connection cannot be drawn. A circle asks the next question.
 
 ### Links
 The model never writes an address. A project's `link` is the id of a fact. The browser looks that fact up in the answer's facts and uses its link, or the address of its evidence, and only if it is http or https. Otherwise the text is shown as text. Other strings are text: no markup, no styles, no images.

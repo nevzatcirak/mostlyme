@@ -3,21 +3,18 @@ import { CORE_ENTITY_TYPES, familyOf } from "../shared/ontology.js";
 import { VISIBILITIES, type Knowledge, type KnowledgeEntity, type TypeChange } from "../shared/schema.js";
 import { api } from "./api.js";
 import { period } from "./dates.js";
-import { along, bend, makeGraph, MAX_NODES, place, type Node } from "./graph.js";
+import { makeGraph, MAX_NODES } from "./graph.js";
+import { Hub } from "./hub.js";
 import { useLocale, useT } from "./i18n.js";
-import { Icon, type IconName } from "./icons.js";
+import { Icon } from "./icons.js";
 import { useNames } from "./names.js";
 import { Notice, Sheet, useAction } from "./ui.js";
-
-const ICONS: Record<string, IconName> = { person: "person", organization: "organization", project: "project", skill: "skills", publication: "publication", certification: "certification", language: "language", group: "group", school: "school", technology: "technology", standard: "standard", programming_language: "code", event: "calendar", award: "star" };
-const icon = (type: string): IconName => (Object.hasOwn(ICONS, type) ? ICONS[type]! : "tag");
 
 /** The facts as a picture. Everything in it is also in the lists below, for those who cannot use a picture. */
 export function KnowledgeMap({ k, focus, refresh }: { k: Knowledge; focus?: string; refresh(): Promise<void> }) {
   const t = useT();
   const { locale } = useLocale();
   const names = useNames();
-  const [over, setOver] = useState<number | null>(null);
   const [gone, setGone] = useState<KnowledgeEntity | null>(null);
   const [sorting, setSorting] = useState(false);
   const action = useAction();
@@ -27,9 +24,6 @@ export function KnowledgeMap({ k, focus, refresh }: { k: Knowledge; focus?: stri
   if (!g || (!g.nodes.length && !g.facts.length && !gone)) return <p className="empty">{t("knowledge.nothing")}</p>;
   const { middle, nodes } = g;
   const title = middle.kind === "type" ? names.type(middle.type) : middle.entity.name;
-  const label = (n: Node) => (n.kind === "type" ? names.type(n.type) : n.entity.name);
-  const at = nodes.map((_, i) => place(i, nodes.length));
-  const most = Math.max(1, ...g.arcs.map((a) => a.count));
   const percent = Math.floor(g.approved * 100);
   return (
     <>
@@ -39,31 +33,10 @@ export function KnowledgeMap({ k, focus, refresh }: { k: Knowledge; focus?: stri
         {middle.kind === "entity" && <EntityTools entity={middle.entity} refresh={refresh} onRemoved={() => { setGone(middle.entity as KnowledgeEntity); location.hash = "#knowledge/map"; }} />}</div>
         : <div className="map-head"><p className="lead">{t("map.text")}</p><button type="button" onClick={() => setSorting(true)}>{t("map.sort")}</button></div>}
       {sorting && <Sheet title={t("map.sort")} onClose={() => setSorting(false)}><Sort refresh={refresh} onDone={() => setSorting(false)} /></Sheet>}
-      <div className="map">
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          {at.map((p, i) => <path key={i} className={over === i ? "spoke on" : "spoke"} d={`M50 48L${p.x} ${p.y}`} />)}
-          {g.arcs.map((a) => <path key={`${a.from} ${a.to}`} className={over === a.from || over === a.to ? "arc on" : "arc"} d={bend(at[a.from]!, at[a.to]!)} style={{ strokeWidth: 1 + (2.5 * a.count) / most }} />)}
-        </svg>
-        {nodes.map((n, i) => { const p = along(at[i]!); return n.relation && <span key={n.id} className="line" aria-hidden="true" style={{ left: `${p.x}%`, top: `${p.y}%` }}>{names.line(n.relation)}</span>; })}
-        {over !== null && g.arcs.filter((a) => a.from === over || a.to === over).map((a) => { const from = at[a.from]!, to = at[a.to]!; const p = along({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }); return <span key={`${a.from} ${a.to}`} className="line on" aria-hidden="true" style={{ left: `${p.x}%`, top: `${p.y}%` }}>{names.line(a.relation)}</span>; })}
-        <div className="middle" style={{ "--part": `${percent}%` } as React.CSSProperties}>
-          <div><h2>{title}</h2><small>{t("map.approved", { percent })}</small></div>
-        </div>
-        <ul>
-          {nodes.map((n, i) => {
-            const type = n.kind === "type" ? n.type : n.entity.type;
-            const open = n.kind === "entity" && n.entity.status === "proposed";
-            return (
-              <li key={n.id} style={{ left: `${at[i]!.x}%`, top: `${at[i]!.y}%` }}>
-                <a href={n.href} className={open ? "open" : undefined} title={label(n)} onPointerEnter={() => setOver(i)} onPointerLeave={() => setOver(null)} onFocus={() => setOver(i)} onBlur={() => setOver(null)} onClick={() => setOver(null)}>
-                  <span className="dot"><Icon name={icon(type)} /></span>
-                  <span className="name">{label(n)}</span><small>{n.count}{open && <span className="unseen"> {t("map.waiting")}</span>}</small>
-                </a>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+      <Hub title={title} note={t("map.approved", { percent })} part={percent} arcs={g.arcs} nodes={nodes.map((n) => {
+        const open = n.kind === "entity" && n.entity.status === "proposed";
+        return { id: n.id, href: n.href, label: n.kind === "type" ? names.type(n.type) : n.entity.name, type: n.kind === "type" ? n.type : n.entity.type, relation: n.relation, note: String(n.count), open, said: open ? t("map.waiting") : undefined };
+      })} />
       {g.rest.length > MAX_NODES && <p>{t("map.shown", { count: MAX_NODES })}</p>}
       {g.patterns.length > 0 && <section className="group"><h2>{t("map.connections")}</h2><p>{t("map.connectionsText")}</p>
         <ul className="patterns">{g.patterns.map((p) => <li key={`${p.from} ${p.relation} ${p.to}`}><span><b>{names.type(p.from)}</b> {names.relation(p.relation)} {p.to ? <b>{names.type(p.to)}</b> : <i>{t("map.words")}</i>}</span><span className="count">{p.count}</span></li>)}</ul></section>}

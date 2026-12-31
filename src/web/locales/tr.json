@@ -407,8 +407,6 @@
   "chat.askWho": "Kimdir?",
   "chat.askWhoPerson": "{person} kimdir?",
   "chat.askWho.hint": "Geçmişi ve öne çıkanlar",
-  "chat.askNow": "Şu an ne üzerinde çalışıyor?",
-  "chat.askNow.hint": "Bugünkü görevi ve odağı",
   "chat.askProjects": "Hangi projeleri öne çıkıyor?",
   "chat.askProjects.hint": "Geliştirdikleri, yan yana",
   "chat.askContact": "Ona nasıl ulaşabilirim?",
@@ -580,5 +578,14 @@
   "feeds.day": "Her gün",
   "feeds.week": "Her hafta",
   "feeds.month": "Her ay",
-  "feeds.everything": "Tüm kaynaklar"
+  "feeds.everything": "Tüm kaynaklar",
+  "match.yes": "Dayanağı var",
+  "match.partly": "Kısmen",
+  "match.unknown": "Bilgi yok",
+  "match.count": "{all} beklentiden {backed} tanesinin dayanağı var.",
+  "match.about": "“Bilgi yok”, asistanın bunu bilmediği anlamına gelir, eksik olduğu anlamına gelmez.",
+  "answer.tellMore": "{name} hakkında daha fazla anlat",
+  "chat.askFit": "Bir ilana uyuyor mu?",
+  "chat.askFit.hint": "İş ilanını yapıştır",
+  "chat.fitDraft": "Bu ilana ne kadar uyuyor?"
 }

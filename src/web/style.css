@@ -165,3 +165,53 @@ dialog::backdrop { background: var(--veil); }
   .compare td[data-label]::before { content: attr(data-label) ": "; color: var(--soft); }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { animation: none !important; transition: none !important; } }
+
+/* Map of the facts: lines in a stretched drawing, circles and words on top at their own size */
+.map { position: relative; height: 560px; margin: 0 0 24px; }
+.map svg:not(.icon) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map path { fill: none; vector-effect: non-scaling-stroke; }
+.map .spoke { stroke: var(--edge); stroke-width: 1.5; }
+.map .arc { stroke: var(--action); opacity: .28; }
+.map .on { stroke: var(--action); opacity: 1; }
+.map .middle { position: absolute; left: 50%; top: 48%; display: grid; place-items: center; width: 168px; height: 168px; border-radius: 50%; background: conic-gradient(var(--action) var(--part), var(--hair) 0); transform: translate(-50%, -50%); }
+.map .middle > div { display: grid; align-content: center; gap: 2px; width: 156px; height: 156px; padding: 14px; border-radius: 50%; background: var(--bg); text-align: center; }
+.map h2 { display: -webkit-box; margin: 0; overflow: hidden; font-size: 18px; line-height: 1.2; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.map button.node:hover { background: none; }
+.map ul { list-style: none; margin: 0; padding: 0; }
+.map li { position: absolute; width: 128px; transform: translate(-50%, -26px); }
+.map .node { display: grid; justify-items: center; align-content: start; gap: 0; width: 100%; min-height: 0; padding: 0; border: 0; background: none; font-weight: 400; color: inherit; font-size: 15px; line-height: 1.2; text-align: center; text-decoration: none; }
+.map .dot { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 4px; border: 1.5px solid var(--edge); border-radius: 50%; background: var(--float); color: var(--action); }
+.map .open .dot { border-style: dashed; }
+.map :is(a, button):hover .dot, .map :is(a, button):focus-visible .dot { border-color: var(--action); background: var(--tint); }
+.map .name { display: -webkit-box; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--bg) 80%, transparent); overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.map li small { position: relative; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--bg) 80%, transparent); }
+.map .line { position: absolute; padding: 0 6px; border-radius: 8px; background: var(--bg); color: var(--soft); font-size: 13px; line-height: 1.4; white-space: nowrap; pointer-events: none; transform: translate(-50%, -50%); }
+.map .line.on { background: var(--tint); color: var(--ink); }
+.talk .map { height: 440px; }
+.talk .map ul { padding: 0; }
+.talk .map .middle { width: 124px; height: 124px; }
+.talk .map .middle > div { width: 114px; height: 114px; padding: 8px; }
+.talk .map h2 { font-size: 16px; }
+.fit { list-style: none; margin: 0; padding: 0; }
+.talk .fit { padding: 0; }
+.fit > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: start; padding: 12px 0; border-top: 1px solid var(--hair); }
+.fit p { margin: 0; }
+.fit small { grid-column: 1; }
+.fit + small { display: block; margin-top: 4px; }
+.level { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; white-space: nowrap; }
+.level::before { content: ""; width: 12px; height: 12px; border: 2px solid var(--action); border-radius: 50%; }
+.level.yes::before { background: var(--action); }
+.level.partly::before { background: linear-gradient(90deg, var(--action) 50%, transparent 0); }
+.level.unknown { color: var(--soft); }
+.level.unknown::before { border-color: var(--line); border-style: dashed; }
+@media (max-width: 47.99rem) {
+  .map { height: 480px; margin-inline: -8px; }
+  .map .line { padding: 0 3px; font-size: 11.5px; }
+  .map .middle { width: 120px; height: 120px; }
+  .map .middle > div { width: 110px; height: 110px; padding: 8px; }
+  .map h2 { font-size: 14px; }
+  .map li { width: 92px; transform: translate(-50%, -22px); }
+  .map .node { font-size: 12.5px; }
+  .map .dot { width: 44px; height: 44px; }
+  .talk .map { height: 420px; margin-inline: 0; }
+}

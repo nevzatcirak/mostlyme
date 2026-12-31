@@ -173,3 +173,29 @@ test("a card with many facts and a long address stays readable", () => {
   expect(numbers(card(3)).map((m) => m[1])).toEqual(["1", "2", "3"]);
   expect(card(8)).toMatch(new RegExp(`<a href="${url}"[^>]*>medium.com</a>`));
 });
+
+test("a requirement is met only when a fact backs it, whatever the model says", () => {
+  const code = `root = Answer([m])
+m = Match("The role", [a, b, c, d])
+a = Requirement("Go", "yes", "Built services in it.", ["f1"])
+b = Requirement("Rust", "yes", "Surely.", ["f99"])
+c = Requirement("SQL", "partly", "Something close.", ["f2"])
+d = Requirement("AWS", "expert", "x", ["f2"])`;
+  const html = drawBlocks(code, [fact("f1"), fact("f2")]);
+  expect([...html.matchAll(/class="level (\w+)"/g)].map((m) => m[1])).toEqual(["yes", "unknown", "partly"]);
+  // A level that does not exist is dropped by the parser.
+  expect(html).toContain("2 of 3 have something behind them");
+});
+
+test("a map of connections holds facts and nothing else", () => {
+  const facts = [fact("f1", { relation: "built", object: "Loom", objectType: "project", subjectType: "person" }), fact("f2", { subject: "Loom", relation: "uses", object: "Go", subjectType: "project", objectType: "programming_language" }), fact("f3", { relation: "knows", object: "Go", objectType: "programming_language" })];
+  const map = (center: string, ids: string) => drawBlocks(`root = Answer([m])\nm = ConnectionMap("Go", "${center}", ${ids})`, facts, () => {});
+  const html = map("go", '["f1", "f2", "f3"]');
+  expect(html).toContain("<h2>Go</h2>");
+  expect([...html.matchAll(/class="name">([^<]+)</g)].map((m) => m[1])).toEqual(["Loom", "Ada"]);
+  expect([...html.matchAll(/class="line"[^>]*>([^<]+)</g)].map((m) => m[1])).toEqual(["uses", "knows"]);
+  expect(html.match(/class="arc"/g)).toHaveLength(1);
+  // A name that is in no fact is not drawn. The best connected one takes the middle.
+  expect(map("Invented Corp", '["f2", "f3"]')).not.toContain("Invented");
+  expect(map("Go", '["f77"]')).not.toContain("class=\"map\"");
+});

@@ -148,10 +148,10 @@ Keep a key like a password. You can remove it at any time.
 - [x] **Foundation:** setup wizard, sign-in, models, limits, repository permissions
 - [x] **Knowledge:** import from CV, LinkedIn, GitHub and Medium into an evidence-backed graph you approve, and a public MCP server
 - [x] **Chat:** answers with evidence, tiered access, invitations, limits in force
-- [x] **Generative UI:** answers can carry a timeline, project cards, a comparison, grouped skills and follow-up buttons, each claim with its evidence ([ADR 0004](docs/adr/0004-generative-ui.md))
+- [x] **Generative UI:** answers can carry a timeline, project cards, a comparison, grouped skills, a job description next to what is known, a map of connections and follow-up buttons, each claim with its evidence ([ADR 0004](docs/adr/0004-generative-ui.md))
 - [x] **Assistant:** conversation summaries in the dashboard, email and Telegram notifications
 - [ ] **Agent to agent:** other people's agents can talk to yours, and sensitive questions wait for your approval
-- [ ] **Reach:** job-fit check, an embeddable widget, a showcase of agents built with MostlyMe
+- [ ] **Reach:** an embeddable widget, a showcase of agents built with MostlyMe
 
 The reasoning behind these choices is in the [decision records](docs/adr).
 
