@@ -117,9 +117,9 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
   const busy = state !== "idle";
   const { name, person } = status.assistant;
   // Asking for contact details leads nowhere when this visitor may not see any.
-  const asks: { key: "chat.askWho" | "chat.askWhoPerson" | "chat.askNow" | "chat.askProjects" | "chat.askContact" | "chat.askSkills"; hint: Key; icon: IconName }[] = [
+  const asks: { key: "chat.askWho" | "chat.askWhoPerson" | "chat.askFit" | "chat.askProjects" | "chat.askContact" | "chat.askSkills"; hint: Key; icon: IconName }[] = [
     { key: person ? "chat.askWhoPerson" : "chat.askWho", hint: "chat.askWho.hint", icon: "person" },
-    { key: "chat.askNow", hint: "chat.askNow.hint", icon: "bolt" },
+    { key: "chat.askFit", hint: "chat.askFit.hint", icon: "check" },
     { key: "chat.askProjects", hint: "chat.askProjects.hint", icon: "star" },
     status.visitor.contact ? { key: "chat.askContact", hint: "chat.askContact.hint", icon: "mail" } : { key: "chat.askSkills", hint: "chat.askSkills.hint", icon: "skills" },
   ];
@@ -182,7 +182,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
           {messages.length === 0 ? (
             <div className="start">
               <Greeting status={status}>{t("chat.intro")}</Greeting>
-              <ul className="asks">{asks.map(({ key, hint, icon }) => <li key={key}><button type="button" disabled={busy} onClick={() => void send(t(key, { person }))}><Icon name={icon} /><span>{t(key, { person })}<small>{t(hint)}</small></span></button></li>)}</ul>
+              <ul className="asks">{asks.map(({ key, hint, icon }) => <li key={key}><button type="button" disabled={busy} onClick={() => { if (key !== "chat.askFit") return void send(t(key, { person })); setDraft(`${t("chat.fitDraft")}\n\n`); box.current?.focus(); }}><Icon name={icon} /><span>{t(key, { person })}<small>{t(hint)}</small></span></button></li>)}</ul>
             </div>
           ) : (
             <ol className="talk">

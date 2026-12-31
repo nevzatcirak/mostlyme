@@ -74,7 +74,7 @@ export class Reader {
 
   /** The given facts, as far as this viewer may still see them. */
   async byIds(ids: string[]) {
-    return (await this.facts()).filter((f) => ids.includes(f.id)).map(clean);
+    return (await this.facts()).filter((f) => ids.includes(f.id)).map((f) => ({ ...clean(f), subjectType: f.subjectType, ...(f.objectType && { objectType: f.objectType }) }));
   }
 
   async search(query: string, limit: number) {

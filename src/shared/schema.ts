@@ -183,7 +183,8 @@ export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 
 // ---- Chat ----
 
-export const MAX_MESSAGE = 2000;
+/** Long enough for a job description. */
+export const MAX_MESSAGE = 8000;
 export type Evidence =
   | { basis: "linked"; sources: { title: string; url: string; quote: string }[] }
   | { basis: "private_source" }
@@ -192,6 +193,8 @@ export type Evidence =
 export type Statement = {
   /** Cited in answers as [f12]. */
   id: string; subject: string; relation: string; object?: string; detail?: string; from?: string; to?: string; evidence: Evidence;
+  /** What the two ends are, for drawing. */
+  subjectType?: string; objectType?: string;
 };
 /** Sent one per line while an answer is written. `text` is appended; `facts` lists what the answer cited. */
 export type ChatEvent =

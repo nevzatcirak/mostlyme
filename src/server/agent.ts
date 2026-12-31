@@ -71,7 +71,7 @@ export class Agent {
     await this.llm.checkBudget();
     const prompt = new SystemMessage(`${system}
 
-You have one card with a short profile. If it does not fully answer the question, or the question needs comparison, judgement or detail, or a component (timeline, project cards, table, grouped skills) would help, or the visitor wants to meet, be contacted or leave a message, reply with the single word ${HAND_OVER}.
+You have one card with a short profile. If it does not fully answer the question, or the question needs comparison, judgement or detail, or a component (timeline, project cards, table, grouped skills, a map of connections) would help, or it is about a job or a role somebody wants to fill, or the visitor wants to meet, be contacted or leave a message, reply with the single word ${HAND_OVER}.
 <card>${card}</card>`);
     let whole: AIMessageChunk | undefined, held = "", open = false;
     let tokens = 0;
@@ -211,6 +211,10 @@ function tools(reader: Reader, cited: Citations) {
       { name: "get_project", description: "Everything about one project.", schema: z.object({ id: z.string().describe("id from list_projects") }) }),
     tool(async ({ query }) => show(await reader.search(query, 30)),
       { name: "search_facts", description: "Search facts by keyword. Try synonyms before concluding that something is unknown.", schema: z.object({ query: z.string() }) }),
+    tool(async ({ requirements }) => show(await Promise.all(requirements.map(async ({ name, words }) => ({ requirement: name, found: await reader.search(words.join(" "), 6) })))),
+      { name: "match_requirements", description: "Looks up what is known about each requirement of a job, all in one call.", schema: z.object({
+        requirements: z.array(z.object({ name: z.string(), words: z.array(z.string()).min(1).max(8).describe("Words to look for: the thing itself, synonyms and closely related things. Never general words like \"experience\".") })).min(1).max(12),
+      }) }),
   ];
 }
 
@@ -239,5 +243,7 @@ b = FollowUps(["What did they build at Acme?"])
 \`\`\`
 Rules for the block: the first statement is \`root = Answer([...])\`; arguments are positional; strings use double quotes; use only these components:
 ${signatures}
-Every claim in a component needs the ids of its facts in its \`facts\` list, and only ids you were given. Do not put an address in the block: for a project's \`link\` give the id of the fact that holds the address. Put FollowUps last, only when it helps, and never as the only content. Never use the fence for anything else.`;
+Every claim in a component needs the ids of its facts in its \`facts\` list, and only ids you were given. Do not put an address in the block: for a project's \`link\` give the id of the fact that holds the address. Put FollowUps last, only when it helps, and never as the only content. Never use the fence for anything else.
+When the visitor gives a job description, or asks whether somebody fits a role: pick its requirements, twelve at most, look them all up with one call of match_requirements, and answer with Match. Say in one or two sentences before it what stands out and what you have no information about. Give no score and no verdict on the person, and do not call a missing fact a weakness: whether it fits is for the people involved. If they ask about a role without a description, ask them to paste it.
+When the visitor asks how things hang together, or where something was used, ConnectionMap shows it well: give the ids of all facts that link the center to something.`;
 }

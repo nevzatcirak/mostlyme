@@ -3,7 +3,9 @@
 .bar-top { display: flex; align-items: center; gap: 4px; padding: 10px max(16px, env(safe-area-inset-right)) 10px max(20px, env(safe-area-inset-left)); }
 .who { display: flex; align-items: center; gap: 10px; margin-right: auto; font-size: 18px; letter-spacing: -.01em; }
 .who > div { display: grid; line-height: 1.2; }
-.who small { font-size: 14px; letter-spacing: 0; }
+.who { min-width: 0; }
+.who > div { min-width: 0; }
+.who small { overflow: hidden; font-size: 14px; letter-spacing: 0; white-space: nowrap; text-overflow: ellipsis; }
 .face { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--face); font-size: 16px; font-weight: 700; }
 .guest { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pop { position: fixed; inset: 60px max(16px, env(safe-area-inset-right)) auto auto; width: min(320px, calc(100% - 32px)); margin: 0; padding: 4px 16px; border: 1px solid var(--hair); border-radius: 14px; background: var(--bg); color: inherit; box-shadow: var(--lift); }

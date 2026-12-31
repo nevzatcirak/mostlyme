@@ -407,8 +407,6 @@
   "chat.askWho": "Who are they?",
   "chat.askWhoPerson": "Who is {person}?",
   "chat.askWho.hint": "Background and highlights",
-  "chat.askNow": "What are they working on?",
-  "chat.askNow.hint": "Current role and focus",
   "chat.askProjects": "Which projects stand out?",
   "chat.askProjects.hint": "What they built, side by side",
   "chat.askContact": "How can I reach them?",
@@ -580,5 +578,14 @@
   "feeds.day": "Every day",
   "feeds.week": "Every week",
   "feeds.month": "Every month",
-  "feeds.everything": "All sources"
+  "feeds.everything": "All sources",
+  "match.yes": "Shown",
+  "match.partly": "Partly",
+  "match.unknown": "No information",
+  "match.count": "{backed} of {all} have something behind them.",
+  "match.about": "“No information” means that the assistant knows nothing about it, not that it is missing.",
+  "answer.tellMore": "Tell me more about {name}",
+  "chat.askFit": "Does a role fit?",
+  "chat.askFit.hint": "Paste a job description",
+  "chat.fitDraft": "How does this role fit?"
 }
