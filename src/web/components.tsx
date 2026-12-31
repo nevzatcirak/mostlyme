@@ -47,7 +47,7 @@ function ConnectionMap({ props }: { props: { title?: unknown; center?: unknown; 
   if (!g) return null;
   return (
     <Section title={props.title}>
-      <Hub title={g.center} part={100} arcs={g.arcs} nodes={g.nodes.map((n) => ({ ...n, id: n.label, said: n.relation ? names.line(n.relation) : undefined, ...(send ? { onClick: () => send(t("answer.tellMore", { name: n.label })), disabled: busy } : {}) }))} />
+      <Hub title={g.center} part={100} arcs={g.arcs} nodes={g.nodes.map(({ via, ...n }) => ({ ...n, far: !n.relation, note: via && names.line(via), said: n.relation ? names.line(n.relation) : undefined, ...(send ? { onClick: () => send(t("answer.tellMore", { name: n.label })), disabled: busy } : {}) }))} />
       <p><Cite required ids={chosen.map((f) => f.id)} /></p>
     </Section>
   );

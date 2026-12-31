@@ -188,13 +188,19 @@ d = Requirement("AWS", "expert", "x", ["f2"])`;
 });
 
 test("a map of connections holds facts and nothing else", () => {
-  const facts = [fact("f1", { relation: "built", object: "Loom", objectType: "project", subjectType: "person" }), fact("f2", { subject: "Loom", relation: "uses", object: "Go", subjectType: "project", objectType: "programming_language" }), fact("f3", { relation: "knows", object: "Go", objectType: "programming_language" })];
+  const facts = [fact("f1", { relation: "built", object: "Loom", objectType: "project", subjectType: "person" }), fact("f2", { subject: "Loom", relation: "uses", object: "Go", subjectType: "project", objectType: "programming_language" }), fact("f3", { relation: "knows", object: "Go", subjectType: "person", objectType: "programming_language" })];
   const map = (center: string, ids: string) => drawBlocks(`root = Answer([m])\nm = ConnectionMap("Go", "${center}", ${ids})`, facts, () => {});
   const html = map("go", '["f1", "f2", "f3"]');
   expect(html).toContain("<h2>Go</h2>");
   expect([...html.matchAll(/class="name">([^<]+)</g)].map((m) => m[1])).toEqual(["Loom", "Ada"]);
   expect([...html.matchAll(/class="line"[^>]*>([^<]+)</g)].map((m) => m[1])).toEqual(["uses", "knows"]);
   expect(html.match(/class="arc"/g)).toHaveLength(1);
+  // What is one step further has no line to the middle, and says how it is linked. One name can be two things.
+  const more = [fact("f1", { relation: "knows", object: "Signals", subjectType: "person", objectType: "standard" }), fact("f2", { relation: "built", object: "Signals", subjectType: "person", objectType: "project" }), fact("f3", { relation: "contributed_to", object: "Signals Working Group", subjectType: "person", objectType: "group" })];
+  const wide = drawBlocks('root = Answer([m])\nm = ConnectionMap("x", "Signals", ["f1", "f2", "f3"])', more);
+  expect([...wide.matchAll(/class="name">([^<]+)</g)].map((m) => m[1])).toEqual(["Ada", "Signals", "Signals Working Group"]);
+  expect([wide.match(/class="spoke"/g)!.length, wide.match(/class="arc"/g)!.length]).toEqual([1, 2]);
+  expect(wide).toContain("<small>contributed</small>");
   // A name that is in no fact is not drawn. The best connected one takes the middle.
   expect(map("Invented Corp", '["f2", "f3"]')).not.toContain("Invented");
   expect(map("Go", '["f77"]')).not.toContain("class=\"map\"");

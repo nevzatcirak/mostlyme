@@ -211,9 +211,9 @@ function tools(reader: Reader, cited: Citations) {
       { name: "get_project", description: "Everything about one project.", schema: z.object({ id: z.string().describe("id from list_projects") }) }),
     tool(async ({ query }) => show(await reader.search(query, 30)),
       { name: "search_facts", description: "Search facts by keyword. Try synonyms before concluding that something is unknown.", schema: z.object({ query: z.string() }) }),
-    tool(async ({ requirements }) => show(await Promise.all(requirements.map(async ({ name, words }) => ({ requirement: name, found: await reader.search(words.join(" "), 6) })))),
+    tool(async ({ requirements }) => show(await Promise.all(requirements.map(async ({ name, words }) => ({ requirement: name, found: await reader.searchEach([name, ...words], 8) })))),
       { name: "match_requirements", description: "Looks up what is known about each requirement of a job, all in one call.", schema: z.object({
-        requirements: z.array(z.object({ name: z.string(), words: z.array(z.string()).min(1).max(8).describe("Words to look for: the thing itself, synonyms and closely related things. Never general words like \"experience\".") })).min(1).max(12),
+        requirements: z.array(z.object({ name: z.string(), words: z.array(z.string()).min(1).max(8).describe("Terms to look for, one name each: every product, standard or skill in the requirement, then synonyms and closely related things. Never general words like \"experience\".") })).min(1).max(12),
       }) }),
   ];
 }
@@ -245,5 +245,5 @@ Rules for the block: the first statement is \`root = Answer([...])\`; arguments 
 ${signatures}
 Every claim in a component needs the ids of its facts in its \`facts\` list, and only ids you were given. Do not put an address in the block: for a project's \`link\` give the id of the fact that holds the address. Put FollowUps last, only when it helps, and never as the only content. Never use the fence for anything else.
 When the visitor gives a job description, or asks whether somebody fits a role: pick its requirements, twelve at most, look them all up with one call of match_requirements, and answer with Match. Say in one or two sentences before it what stands out and what you have no information about. Give no score and no verdict on the person, and do not call a missing fact a weakness: whether it fits is for the people involved. If they ask about a role without a description, ask them to paste it.
-When the visitor asks how things hang together, or where something was used, ConnectionMap shows it well: give the ids of all facts that link the center to something.`;
+When the visitor asks how things hang together, or where something was used, ConnectionMap shows it well: give the ids of all facts that link the center to something, and of those that link these things to others.`;
 }

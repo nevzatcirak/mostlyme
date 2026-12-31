@@ -2,6 +2,7 @@ import { AIMessage, type BaseMessage } from "@langchain/core/messages";
 import { expect, test } from "vitest";
 import { Citations } from "../src/server/agent.js";
 import type { ChatEvent, Statement, Visibility } from "../src/shared/schema.js";
+import { Reader } from "../src/server/reader.js";
 import { Browser, GOOGLE_CLIENT, useWorld, w } from "./harness.js";
 
 useWorld();
@@ -253,4 +254,17 @@ test("requirements of a job are looked up in one call, within what this visitor 
   expect(a.text).toMatch(/^Go is there/);
   expect(seen.map((x: any) => [x.requirement, x.found.map((f: Statement) => f.object)])).toEqual([["Go", ["Go"]], ["Rust", []]]);
   expect(a.facts[0]).toMatchObject({ object: "Go", subjectType: "person", objectType: "programming_language" });
+});
+
+test("the exact thing a job asks for is found next to longer texts that mention more", async () => {
+  const b = await site();
+  const lines = ["Skill Keycloak", ...Array.from({ length: 9 }, (_, i) => `Project P${i} is an identity provider for access management with SSO and algorithms`)];
+  w.answer = () => [{ subject: "OWNER", relation: "knows", object: "Keycloak", object_type: "technology", confidence: 1, quote: lines[0] },
+    ...lines.slice(1).map((l, i) => ({ subject: `P${i}`, subject_type: "project", relation: "description", value: l, confidence: 1, quote: l }))];
+  await w.api.knowledge.addDocument("more", lines.join("\n"), "ada"); await w.api.knowledge.idle();
+  await b.post("/api/knowledge/review", { decision: "approve", visibility: "public", ids: (await b.json("/api/knowledge")).facts.filter((f: any) => f.status === "proposed").map((f: any) => f.id) });
+  const reader = new Reader(w.api.store, 1);
+  const found = await reader.searchEach(["IdP", "Keycloak", "identity provider", "access management", "SSO"], 6);
+  expect(found.map((f) => f.object)).toContain("Keycloak");
+  expect((await reader.search("go", 20)).map((f) => f.object)).toEqual(["Go"]);
 });

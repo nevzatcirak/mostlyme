@@ -87,24 +87,33 @@ export function makeGraph(k: Pick<Knowledge, "entities" | "facts">, focus = ""):
   };
 }
 
+/** How many things without a link of their own to the middle are added around it. */
+const MAX_FAR = 5;
+type Around = { id: string; label: string; type?: string; /** The link to the middle. Null when it is only linked to something else in the picture. */ relation: string | null; /** For those: the link they do have. */ via?: string };
 /** The same picture from the facts of one answer. `center` is the name to put in the middle, or else the one most facts mention. */
 export function connections(facts: Statement[], center: string) {
-  const linked = facts.filter((f) => f.object && f.object !== f.subject);
-  const said = new Map<string, number>();
-  for (const f of linked) for (const n of [f.subject, f.object!]) said.set(n, (said.get(n) ?? 0) + 1);
-  const fold = (s: string) => s.trim().toLocaleLowerCase("en");
-  const middle = [...said.keys()].find((n) => fold(n) === fold(center)) ?? [...said].sort(([, a], [, b]) => b - a)[0]?.[0];
+  // A project and a standard can carry one name, so the type is part of what identifies them.
+  const ends = facts.flatMap((f) => (f.object ? [{ f, a: `${f.subjectType ?? ""}:${f.subject}`, b: `${f.objectType ?? ""}:${f.object}` }] : [])).filter((x) => x.a !== x.b);
+  const said = new Map<string, { label: string; type?: string; count: number }>();
+  for (const { f, a, b } of ends) for (const [id, label, type] of [[a, f.subject, f.subjectType], [b, f.object!, f.objectType]] as const) { const e = said.get(id); if (e) e.count++; else said.set(id, { label, type, count: 1 }); }
+  const fold = (s: string) => s.trim().toLocaleLowerCase("en"), wanted = fold(center);
+  const strongest = [...said].sort(([, x], [, y]) => y.count - x.count);
+  const middle = (strongest.find(([, e]) => fold(e.label) === wanted) ?? strongest[0])?.[0];
   if (!middle) return null;
-  const nodes = new Map<string, { label: string; type?: string; relation: string | null }>();
-  // Direct neighbours first. What only they are connected to has no line of its own to the middle, so it is left out.
-  for (const f of linked) {
-    if (f.subject !== middle && f.object !== middle) continue;
-    const out = f.subject === middle, label = out ? f.object! : f.subject;
-    if (!nodes.has(label) && nodes.size < MAX_NODES) nodes.set(label, { label, type: out ? f.objectType : f.subjectType, relation: f.relation });
+  const nodes = new Map<string, Around>();
+  for (const { f, a, b } of ends) {
+    const id = a === middle ? b : b === middle ? a : null;
+    if (id && !nodes.has(id) && nodes.size < MAX_NODES) nodes.set(id, { id, label: said.get(id)!.label, type: said.get(id)!.type, relation: f.relation });
   }
+  // One step further, those that sound like the middle first: "Shared Signals Working Group" next to "Shared Signals".
+  const near = new Set(nodes.keys()), name = fold(said.get(middle)!.label);
+  const far = ends.flatMap(({ f, a, b }) => (near.has(a) && !near.has(b) && b !== middle ? [{ id: b, via: f.relation }] : near.has(b) && !near.has(a) && a !== middle ? [{ id: a, via: f.relation }] : []))
+    .map((x) => ({ ...x, alike: fold(said.get(x.id)!.label).includes(name) })).sort((x, y) => Number(y.alike) - Number(x.alike));
+  let added = 0;
+  for (const { id, via } of far) if (!nodes.has(id) && added < MAX_FAR && nodes.size < MAX_NODES) { nodes.set(id, { id, label: said.get(id)!.label, type: said.get(id)!.type, relation: null, via }); added++; }
   const at = [...nodes.keys()];
-  const arcs = linked.flatMap((f): Arc[] => { const a = at.indexOf(f.subject), b = at.indexOf(f.object!); return a < 0 || b < 0 || a === b ? [] : [{ from: Math.min(a, b), to: Math.max(a, b), count: 1, relation: f.relation }]; });
-  return { center: middle, nodes: [...nodes.values()], arcs: arcs.filter((a, i) => arcs.findIndex((x) => x.from === a.from && x.to === a.to) === i) };
+  const arcs = ends.flatMap(({ f, a, b }): Arc[] => { const x = at.indexOf(a), y = at.indexOf(b); return x < 0 || y < 0 ? [] : [{ from: Math.min(x, y), to: Math.max(x, y), count: 1, relation: f.relation }]; });
+  return { center: said.get(middle)!.label, nodes: [...nodes.values()], arcs: arcs.filter((x, i) => arcs.findIndex((y) => y.from === x.from && y.to === x.to) === i) };
 }
 
 /** Where circle `i` of `n` stands, in percent of the drawing. The first is at the top. */

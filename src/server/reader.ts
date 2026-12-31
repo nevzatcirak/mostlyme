@@ -78,13 +78,25 @@ export class Reader {
   }
 
   async search(query: string, limit: number) {
-    const words = fold(query).split(/[^\p{L}\p{N}+#.]+/u).filter(Boolean);
+    const words = tokens(query);
     return (await this.facts())
-      .map((f) => {
-        const text = fold([f.subject, f.relation.replaceAll("_", " "), f.object, f.detail].filter(Boolean).join(" "));
-        return { f, score: words.filter((w) => text.includes(w)).length };
-      })
+      .map((f) => { const has = finder(f); return { f, score: words.filter(has).length }; })
       .filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map((x) => clean(x.f));
+  }
+
+  /** Facts for several terms at once. Each term gets its turn, so a long text that mentions many does not push out the one that is exactly it. */
+  async searchEach(terms: string[], limit: number) {
+    const facts = await this.facts();
+    const lists = terms.map((term) => {
+      const words = tokens(term), whole = words.join(" ");
+      return facts.map((f) => {
+        const has = finder(f), named = [f.subject, f.object].some((n) => n && tokens(n).join(" ") === whole);
+        return { f, score: !words.length || !words.every(has) ? 0 : named ? 2 : 1 };
+      }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).map((x) => x.f);
+    });
+    const found = new Map<string, Row>();
+    for (let turn = 0; found.size < limit && lists.some((l) => l.length > turn); turn++) for (const l of lists) if (l[turn] && found.size < limit) found.set(l[turn]!.id, l[turn]!);
+    return [...found.values()].map(clean);
   }
 
   private async owner() {
@@ -133,3 +145,9 @@ const clean = ({ id, subject, relation, object, detail, from, to, evidence }: Ro
 const short = (f: Row | undefined, text = f?.object ?? f?.detail) => f && { id: f.id, text, basis: f.evidence.basis };
 /** Ignores case and accents, so "cirak" finds "Çırak". */
 const fold = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("ı", "i");
+const tokens = (s: string) => fold(s).split(/[^\p{L}\p{N}+#.]+/u).map((w) => w.replace(/\.+$/, "")).filter(Boolean);
+/** Whether a word is in a fact. A short one has to stand alone: "go" is not in "algorithm". */
+function finder(f: Row) {
+  const text = fold([f.subject, f.relation.replaceAll("_", " "), f.object, f.detail].filter(Boolean).join(" ")), all = new Set(tokens(text));
+  return (word: string) => (word.length < 4 ? all.has(word) : text.includes(word));
+}

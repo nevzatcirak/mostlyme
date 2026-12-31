@@ -366,7 +366,9 @@ export class Knowledge {
     const [links, sources, proposals, entities, facts, evidence] = await Promise.all([
       this.db.query<ProfileLink>("SELECT id::text, url, site, visibility FROM links ORDER BY links.id"),
       this.db.query<KnowledgeSource>("SELECT id::text, kind, title, url, status, error, found, dropped FROM sources ORDER BY kind, title, id"),
-      this.db.query<OntologyProposal>("SELECT kind, name FROM ontology WHERE status = 'proposed' ORDER BY kind, name"),
+      this.db.query<OntologyProposal>(// One that only rejected facts use needs no decision.
+        `SELECT kind, name FROM ontology o WHERE status = 'proposed' AND EXISTS (SELECT 1 FROM facts f JOIN entities s ON s.id = f.subject_id LEFT JOIN entities x ON x.id = f.object_id
+           WHERE f.status <> 'rejected' AND CASE WHEN o.kind = 'relation' THEN f.relation = o.name ELSE o.name IN (s.type, x.type) END) ORDER BY kind, name`),
       this.db.query<KnowledgeEntity>("SELECT id::text, type, name, is_owner AS owner, status, visibility, removed IS NOT NULL AS removed FROM entities ORDER BY is_owner DESC, type, lower(name)"),
       this.db.query(
         `SELECT f.id::text, f.subject_id::text AS "subjectId", s.name AS subject, f.relation, f.object_id::text AS "objectId", o.name AS object, f.value, f.started, f.ended, f.confidence, f.status, f.visibility, a.rank
