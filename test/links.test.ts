@@ -155,3 +155,39 @@ test("the assistant can look up articles and links", async () => {
   expect(read[0]).toContain("https://medium.com/@ada");
   expect(read[1]).toContain(URL1);
 });
+
+test("sources elsewhere are read again by hand, on schedule and only when they changed", async () => {
+  const { b, see, add } = await owner();
+  w.gh.installations = [{ id: 1, account: { id: 7, login: "ada" } }];
+  w.gh.repos = [{ id: 10, full_name: "ada/loom", private: false, html_url: "https://github.com/ada/loom" }];
+  w.details = { "ada/loom": { info: { description: "Pattern compiler" }, languages: { Go: 9 }, readme: "Loom compiles patterns." } };
+  w.feed = () => feed(item("Stop Polling", URL1, HTML));
+  let asked = 0;
+  w.answer = () => { asked++; return []; };
+  await add("medium.com/@ada", "public", true);
+  await b.post("/api/repos/sync"); await b.put("/api/repos/10", { visibility: "public" }); await b.post("/api/knowledge/repos"); await w.api.knowledge.idle();
+  expect(asked).toBe(2);
+  const again = async (id: string | null = null) => { const r = await (await b.post("/api/knowledge/refresh", { id })).json(); await w.api.knowledge.idle(); return r; };
+  expect((await b.json("/api/knowledge/feeds")).map((f: any) => [f.kind, f.title, f.lastAt])).toEqual([["medium", "medium.com/@ada", null], ["github", "GitHub", null]]);
+  expect((await again()).map((r: any) => r.changed)).toEqual([0, 0]);
+  expect(asked).toBe(2);
+  expect((await see()).sources.map((s) => s.status)).toEqual(["ready", "ready"]);
+
+  w.details["ada/loom"]!.readme = "Loom compiles patterns, and weaves.";
+  w.feed = () => feed(item("Stop Polling", URL1, HTML), item("Second", "https://medium.com/@ada/second-2", "<p>More.</p>"));
+  // Off until the owner chooses, then once per period.
+  await w.api.refresh.tick();
+  expect(asked).toBe(2);
+  await b.put("/api/settings/refresh", { every: "day" });
+  await w.api.refresh.tick(); await w.api.knowledge.idle();
+  expect(asked).toBe(2);
+  await w.db.query("UPDATE refreshes SET at = now() - interval '25 hours'");
+  await w.api.refresh.tick(); await w.api.refresh.tick(); await w.api.knowledge.idle();
+  expect(asked).toBe(4);
+  expect((await see()).facts.every((f) => f.status === "proposed")).toBe(true);
+
+  w.feed = () => new Response(null, { status: 404 });
+  expect((await again()).map((r: any) => [r.changed, r.error])).toEqual([[0, "medium_not_found"], [0, null]]);
+  expect(await again("link:999")).toEqual({ error: "not_found" });
+  expect((await new Browser().post("/api/knowledge/refresh", { id: null })).status).toBe(401);
+});

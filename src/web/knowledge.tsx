@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   MAX_DOCUMENT_BYTES, VISIBILITIES,
-  type FactStatus, type Knowledge, type KnowledgeFact, type Status, type Visibility,
+  type FactStatus, type Feed, type Knowledge, type KnowledgeFact, type RefreshPlan, type Status, type Visibility,
 } from "../shared/schema.js";
 import { mediumAccount, readLink } from "../shared/links.js";
 import { api, ApiError } from "./api.js";
@@ -165,11 +165,45 @@ function LinkList({ k, refresh }: Props) {
   );
 }
 
+/** Sources that live elsewhere: read them again now, or on a schedule. */
+function Feeds({ refresh }: { refresh(): Promise<void> }) {
+  const t = useT();
+  const { locale } = useLocale();
+  const action = useAction();
+  const feeds = useLoad<Feed[]>("/knowledge/feeds"), plan = useLoad<RefreshPlan>("/settings/refresh");
+  const [result, setResult] = useState<{ id: string; changed: number }[]>([]);
+  if (!feeds.data?.length || !plan.data) return null;
+  const read = (id: string | null) => { setResult([]); return action.run(async () => { setResult(await api("/knowledge/refresh", "POST", { id })); feeds.setData(await api("/knowledge/feeds")); await refresh(); }); };
+  const name = (f: Feed) => (f.kind === "github" ? t("feeds.repos") : f.title);
+  return (
+    <section className="group">
+      <div className="head"><h2>{t("feeds.title")}</h2>{feeds.data.length > 1 && <button type="button" disabled={action.busy} onClick={() => read(null)}>{t("feeds.all")}</button>}</div>
+      <p>{t("feeds.text")}</p>
+      <Notice code={action.error} />
+      <ul className="list">
+        {feeds.data.map((f) => { const now = result.find((r) => r.id === f.id); return (
+          <li key={f.id}>
+            <div><strong>{name(f)}</strong>
+              {f.error ? <small className="mark bad">{t(`error.${f.error}`)}</small> : <small role="status">{now ? t(now.changed ? "feeds.changed" : "feeds.same", { count: now.changed }) : f.lastAt ? t("feeds.last", { when: new Date(f.lastAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) }) : t("feeds.never")}</small>}
+            </div>
+            <button type="button" disabled={action.busy} aria-label={t("feeds.readNamed", { name: name(f) })} onClick={() => read(f.id)}>{t("feeds.read")}</button>
+          </li>
+        ); })}
+      </ul>
+      <Field label={t("feeds.every")} hint={t("feeds.everyHint")}>
+        {(p) => <select {...p} disabled={action.busy} value={plan.data!.every} onChange={(e) => { const every = e.target.value as RefreshPlan["every"]; void action.run(async () => plan.setData(await api("/settings/refresh", "PUT", { every }))); }}>{(["off", "day", "week", "month"] as const).map((x) => <option key={x} value={x}>{t(`feeds.${x}`)}</option>)}</select>}
+      </Field>
+    </section>
+  );
+}
+
 function Sources({ k, refresh }: Props) {
   const t = useT();
   const action = useAction();
   return (
     <>
+      <Feeds key={k.links.length} refresh={refresh} />
+      <h2>{t("feeds.everything")}</h2>
       <p className="lead">{t("knowledge.sourcesText")}</p>
       <Notice code={action.error} />
       <ul className="list">

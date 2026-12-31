@@ -40,19 +40,31 @@ export class Knowledge {
     });
   }
 
-  async addRepos(actor: string) {
+  /** With `again`, only repositories that changed since they were read. */
+  async addRepos(actor: string, again = false) {
     const repos = await this.db.query(
       `SELECT r.id::text, r.full_name, r.url FROM repos r JOIN installations i ON i.id = r.installation_id AND i.trusted
        WHERE r.visibility <> 'hidden' ORDER BY r.full_name`);
     if (!repos.length) throw new Problem(409, "repos_all_hidden");
+    let changed = 0;
     for (const repo of repos) {
       const [row] = await this.db.query(
         `INSERT INTO sources (kind, title, url, repo_id) VALUES ('repo', $1, $2, $3)
          ON CONFLICT (repo_id) DO UPDATE SET title = excluded.title, url = excluded.url, status = 'reading', error = NULL
-         RETURNING id::text`, [repo.full_name, repo.url, repo.id]);
-      this.run(row!.id, () => this.readRepo(row!.id, repo.id));
+           WHERE sources.status <> 'reading' OR NOT $4 RETURNING id::text`, [repo.full_name, repo.url, repo.id, again]);
+      if (!row) continue;
+      if (!again) { this.run(row.id, () => this.readRepo(row.id, repo.id)); continue; }
+      // Looking is quick and free, so do it now to be able to say what changed.
+      try {
+        const details = await this.github.read(repo.id), digest = sha256(JSON.stringify(details));
+        const [same] = await this.db.query("UPDATE sources SET status = 'ready' WHERE id = $1 AND digest = $2 RETURNING 1", [row.id, digest]);
+        if (same) continue;
+        changed++;
+        this.run(row.id, () => this.readRepo(row.id, repo.id, details));
+      } catch (e) { this.run(row.id, () => Promise.reject(e)); }
     }
-    await this.store.audit(actor, "knowledge.repos_imported", { count: repos.length });
+    if (!again || changed) await this.store.audit(actor, "knowledge.repos_imported", { count: again ? changed : repos.length });
+    return changed;
   }
 
   /** Reads the latest articles of a Medium account. Ones that did not change since last time are left alone. */
@@ -95,8 +107,8 @@ export class Knowledge {
     if (model) await this.db.query("UPDATE sources SET digest = $2 WHERE id = $1", [sourceId, digest]);
   }
 
-  private async readRepo(sourceId: string, repoId: string) {
-    const repo = await this.github.read(repoId);
+  private async readRepo(sourceId: string, repoId: string, details?: Awaited<ReturnType<GitHub["read"]>>) {
+    const repo = details ?? (await this.github.read(repoId));
     const lines: string[] = [];
     const found: Found[] = [];
     const add = (quote: string, fact: Partial<Found> & Pick<Found, "relation">) => {
@@ -111,13 +123,16 @@ export class Knowledge {
     else if (repo.description) add(`Description: ${repo.description}`, { relation: "description", value: repo.description.slice(0, 600) });
     for (const name of repo.languages.slice(0, 5)) add(`Languages: ${repo.languages.join(", ")}`, { relation: "uses", object: { type: fitType("technology", name, "uses"), name } });
 
-    if (repo.readme.trim() && (await this.store.get("models")).main) {
+    const model = !!(await this.store.get("models")).main;
+    if (repo.readme.trim() && model) {
       const text = `${repo.topics.length ? `Topics: ${repo.topics.join(", ")}\n` : ""}${repo.readme.slice(0, 60_000)}`;
       const result = await extract(this.llm, text, { ...(await this.context()), kind: "repository" });
       found.push(...result.found);
       dropped += result.dropped;
     }
     await this.save(sourceId, found, dropped, { type: "project", key: `repo:${repoId}`, name: repo.name, repoId });
+    // Without a model the text is still unread, so it stays due.
+    if (model || !repo.readme.trim()) await this.db.query("UPDATE sources SET digest = $2 WHERE id = $1", [sourceId, sha256(JSON.stringify(repo))]);
   }
 
   private async context() {

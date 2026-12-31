@@ -281,7 +281,7 @@ export function AuditPanel() {
     const d = { ...e.detail };
     if (typeof d.visibility === "string") d.visibility = t(`visibility.${d.visibility as Visibility}`);
     if (typeof d.provider === "string" && d.provider in PROVIDERS) d.provider = PROVIDERS[d.provider as ProviderId].label;
-    if (typeof d.section === "string") d.section = { assistant: t("nav.assistant"), models: t("nav.models"), limits: t("nav.limits"), rules: t("nav.rules"), sharing: t("nav.sharing"), onboarding: t("steps.label") }[d.section] ?? d.section;
+    if (typeof d.section === "string") d.section = { assistant: t("nav.assistant"), models: t("nav.models"), limits: t("nav.limits"), rules: t("nav.rules"), sharing: t("nav.sharing"), refresh: t("feeds.title"), onboarding: t("steps.label") }[d.section] ?? d.section;
     return t(`audit.${e.action}`, d);
   };
   return (

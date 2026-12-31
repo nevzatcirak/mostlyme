@@ -563,5 +563,22 @@
   "error.entity_exists": "You removed something with this name under that type. Bring it back first.",
   "audit.knowledge.entity_removed": "Removed {name}",
   "audit.knowledge.entity_restored": "Brought back {name}",
-  "audit.knowledge.entities_sorted": "Changed types: {count}"
+  "audit.knowledge.entities_sorted": "Changed types: {count}",
+  "feeds.title": "Read again",
+  "feeds.text": "These live elsewhere and can change. Only what changed is read, and new facts wait for your review.",
+  "feeds.repos": "Shared GitHub repositories",
+  "feeds.all": "Refresh all",
+  "feeds.read": "Refresh",
+  "feeds.readNamed": "Refresh {name}",
+  "feeds.last": "Last checked: {when}",
+  "feeds.never": "Not checked again yet",
+  "feeds.changed": "New or changed: {count}. Reading now.",
+  "feeds.same": "Nothing has changed.",
+  "feeds.every": "Do this by itself",
+  "feeds.everyHint": "New and changed ones use your main model.",
+  "feeds.off": "Never",
+  "feeds.day": "Every day",
+  "feeds.week": "Every week",
+  "feeds.month": "Every month",
+  "feeds.everything": "All sources"
 }

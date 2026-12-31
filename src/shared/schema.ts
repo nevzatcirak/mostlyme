@@ -81,7 +81,12 @@ export const Onboarding = z.strictObject({ done: z.boolean() });
 export const Retention = z.strictObject({ days: z.number().int().min(1).max(3650).nullable() });
 export type Retention = z.infer<typeof Retention>;
 
-export const settingSchemas = { assistant: Assistant, rules: Rules, models: Models, limits: Limits, sharing: Sharing, onboarding: Onboarding, retention: Retention, notifications: Notifications };
+/** How often sources that live elsewhere are read again. Off until the owner chooses, because new things cost model calls. */
+export const REFRESH_HOURS = { day: 24, week: 24 * 7, month: 24 * 30 } as const;
+export const RefreshPlan = z.strictObject({ every: z.enum(["off", "day", "week", "month"]) });
+export type RefreshPlan = z.infer<typeof RefreshPlan>;
+
+export const settingSchemas = { refresh: RefreshPlan, assistant: Assistant, rules: Rules, models: Models, limits: Limits, sharing: Sharing, onboarding: Onboarding, retention: Retention, notifications: Notifications };
 export type SettingKey = keyof typeof settingSchemas;
 export type Settings = { [K in SettingKey]: z.infer<(typeof settingSchemas)[K]> };
 
@@ -92,6 +97,7 @@ export const defaultSettings: Settings = {
   limits: { dailyTokens: 200_000, dailyMessagesPerVisitor: 30, modelCallsPerTurn: 6 },
   sharing: { chat: false, mcp: false, chatFor: "everyone", requests: true, contact: "", contactVisibility: "hidden" },
   onboarding: { done: false },
+  refresh: { every: "off" },
   retention: { days: 90 },
   notifications: defaultNotifications,
 };
@@ -167,6 +173,8 @@ export type KnowledgeFact = {
   evidence: { title: string; url: string | null; quote: string }[];
 };
 export type OntologyProposal = { kind: "entity" | "relation"; name: string };
+/** A source that lives elsewhere and can be read again. */
+export type Feed = { id: string; kind: "medium" | "github"; title: string; lastAt: string | null; /** What was new or different then. */ changed: number | null; error: string | null };
 /** An entry that seems to belong under another type. */
 export type TypeChange = { id: string; name: string; from: string; to: string };
 export type ProfileLink = Link & { id: string; visibility: Visibility };
