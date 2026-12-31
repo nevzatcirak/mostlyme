@@ -485,6 +485,7 @@
   "links.add": "Profil veya web sitesi",
   "links.addHint": "Örneğin LinkedIn, Medium, X ya da kendi sayfan.",
   "links.is": "{site}. Soran olduğunda asistanın bu adresi verir.",
+  "links.example": "medium.com/@sen",
   "links.articles": "Yazılarımı da oku",
   "links.articlesHint": "Son yazıları ana modelin okur. Bulduğu bilgiler onayını bekler.",
   "links.who": "Kim görebilir?",

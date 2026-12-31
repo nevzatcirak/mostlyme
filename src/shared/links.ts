@@ -4,6 +4,9 @@ const SITES: Record<string, string> = {
   "youtube.com": "YouTube", "bsky.app": "Bluesky", "stackoverflow.com": "Stack Overflow", "dev.to": "DEV", "substack.com": "Substack", "huggingface.co": "Hugging Face",
 };
 
+/** Added when an address is shared, and says nothing about where it leads. */
+const TRACKING = /^(utm_.*|trk|trackingId|source|ref|referrer|fbclid|gclid|igshid|igsh|originalSubdomain)$/i;
+
 export type Link = { url: string; site: string };
 
 /** Reads an address as people type it. Only https on a public name, so it is safe to put in front of visitors. */
@@ -16,11 +19,10 @@ export function readLink(text: string): Link | null {
   if (url.protocol !== "https:" || url.username || url.password || url.port || !/^[\w-]+(\.[\w-]+)*\.[a-z][a-z\d-]+$/i.test(host)) return null;
   const known = Object.keys(SITES).find((s) => host === s || host.endsWith(`.${s}`));
   url.hash = "";
-  // What follows ? on a profile is tracking.
-  if (known) url.search = "";
+  for (const name of [...url.searchParams.keys()]) if (TRACKING.test(name)) url.searchParams.delete(name);
   // The front page of a network says nothing about anybody.
   if (known && host === known && url.pathname === "/") return null;
-  return { url: url.href.replace(/\/$/, ""), site: known ? SITES[known]! : host };
+  return { url: url.origin + url.pathname.replace(/\/+$/, "") + url.search, site: known ? SITES[known]! : host };
 }
 
 /** The account behind a Medium profile, as its feed is named. Publications are not one person's. */

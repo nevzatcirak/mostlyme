@@ -72,7 +72,7 @@ export class Knowledge {
   }
 
   private async readArticle(sourceId: string, { title, url, published, text }: Article, digest: string) {
-    const article = { type: "publication", name: title };
+    const article = { ref: "article" } as const;
     const plain = { value: null, object: null, started: null, ended: null, confidence: 1 };
     // Medium states these itself, so no model is involved.
     const found: Found[] = [
@@ -82,11 +82,11 @@ export class Knowledge {
     let dropped = 0;
     const model = !!text && !!(await this.store.get("models")).main;
     if (model) {
-      const result = await extract(this.llm, `${title}\n${text}`.slice(0, 20_000), { ...(await this.context()), kind: "article", title });
+      const result = await extract(this.llm, `${title}\n${text}`.slice(0, 20_000), { ...(await this.context()), kind: "article" });
       found.push(...result.found);
       dropped = result.dropped;
     }
-    await this.save(sourceId, found, dropped);
+    await this.save(sourceId, found, dropped, { type: "publication", key: `article:${url}`, name: title });
     // Without a model the text is still unread, so it stays due.
     if (model) await this.db.query("UPDATE sources SET digest = $2 WHERE id = $1", [sourceId, digest]);
   }
@@ -113,7 +113,7 @@ export class Knowledge {
       found.push(...result.found);
       dropped += result.dropped;
     }
-    await this.save(sourceId, found, dropped, { id: repoId, name: repo.name });
+    await this.save(sourceId, found, dropped, { type: "project", key: `repo:${repoId}`, name: repo.name, repoId });
   }
 
   private async context() {
@@ -131,28 +131,28 @@ export class Knowledge {
   }
 
   /** Everything new starts as a proposal that nobody but the owner sees. Earlier decisions are kept. */
-  private async save(sourceId: string, found: Found[], dropped: number, repo?: { id: string; name: string }) {
+  private async save(sourceId: string, found: Found[], dropped: number, self?: { type: string; key: string; name: string; repoId?: string }) {
     await this.db.tx(async (q) => {
       const [source] = await q.query("SELECT 1 FROM sources WHERE id = $1 FOR UPDATE", [sourceId]);
       if (!source) return; // Deleted while it was being read.
       const entity = async (e: Exclude<Found["object"], null>) => {
         if ("ref" in e && e.ref === "owner") return this.ownerId(q);
-        const [type, name, repoId] = "ref" in e ? ["project", repo!.name, repo!.id] : [e.type, e.name, null];
+        const own = "ref" in e ? self! : null, { type, name } = own ?? (e as { type: string; name: string });
         await this.propose(q, "entity", type);
-        // A repository keeps its own entry, so two repositories with one name stay apart.
-        // A project named elsewhere is that repository when exactly one carries the name.
-        if (type === "project" && !repoId) {
-          const same = await q.query("SELECT id::text FROM entities WHERE type = 'project' AND repo_id IS NOT NULL AND lower(name) = $1", [nameKey(name)]);
-          if (same.length === 1) return same[0]!.id as string;
-        } else if (repoId) {
+        // A repository or article keeps its own entry, so two with one name stay apart.
+        // A name mentioned elsewhere means that one when exactly one carries it.
+        if (own) {
           await q.query(
-            `UPDATE entities SET key = $1, repo_id = $2 WHERE type = 'project' AND key = $3 AND status = 'proposed'
-             AND NOT EXISTS (SELECT 1 FROM entities WHERE type = 'project' AND key = $1)`, [`repo:${repoId}`, repoId, nameKey(name)]);
+            `UPDATE entities SET key = $1, repo_id = $2 WHERE type = $4 AND key = $3 AND status = 'proposed'
+             AND NOT EXISTS (SELECT 1 FROM entities WHERE type = $4 AND key = $1)`, [own.key, own.repoId ?? null, nameKey(name), type]);
+        } else if (type === "project" || type === "publication") {
+          const same = await q.query("SELECT id::text FROM entities WHERE type = $1 AND key LIKE $2 AND lower(name) = $3", [type, type === "project" ? "repo:%" : "article:%", nameKey(name)]);
+          if (same.length === 1) return same[0]!.id as string;
         }
         const [row] = await q.query(
           `INSERT INTO entities (type, key, name, repo_id) VALUES ($1, $2, $3, $4)
            ON CONFLICT (type, key) DO UPDATE SET type = excluded.type RETURNING id::text`,
-          [type, repoId ? `repo:${repoId}` : nameKey(name), name, repoId]);
+          [type, own?.key ?? nameKey(name), name, own?.repoId ?? null]);
         return row!.id as string;
       };
       const kept: string[] = [];

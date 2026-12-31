@@ -46,7 +46,8 @@ export class Reader {
   /** What the owner wrote, newest first. */
   async publications() {
     const [entities, facts] = [await this.entities("publication"), await this.facts()];
-    return entities.map(({ id, name }) => {
+    // Somebody else's work that is only mentioned is not theirs.
+    return entities.filter((e) => facts.some((f) => f.subjectIsOwner && f.objectId === e.id)).map(({ id, name }) => {
       const own = facts.filter((f) => f.subjectId === id), wrote = facts.find((f) => f.subjectIsOwner && f.objectId === id && f.relation === "wrote");
       const pick = (relation: string) => short(own.find((f) => f.relation === relation));
       return { title: name, published: wrote?.from ?? null, author: short(wrote, "wrote it"), description: pick("description"), link: pick("link"), covers: own.filter((f) => f.relation === "covers").map((f) => short(f)) };

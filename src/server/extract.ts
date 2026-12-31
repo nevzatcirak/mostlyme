@@ -2,11 +2,11 @@ import { z } from "zod";
 import type { Llm } from "./llm.js";
 import { Problem } from "./problem.js";
 
-/** `owner` is the person this instance represents, `project` the repository being read. */
+/** `owner` is the person this instance represents, `project` the repository and `article` the article being read. */
 export type Found = {
-  subject: { ref: "owner" | "project" } | { type: string; name: string };
+  subject: { ref: "owner" | "project" | "article" } | { type: string; name: string };
   relation: string;
-  object: { ref: "owner" | "project" } | { type: string; name: string } | null;
+  object: { ref: "owner" | "project" | "article" } | { type: string; name: string } | null;
   value: string | null; started: string | null; ended: string | null; confidence: number; quote: string;
 };
 
@@ -41,8 +41,7 @@ const ARTICLE = `The document is an article that OWNER wrote. "I" in it is OWNER
 - what OWNER says in it about their own work, role or projects
 Nothing about how a technology works, and nothing about other people.`;
 
-/** What is being read. An article is named, so that facts can be about it. */
-export type Reading = { types: string[]; relations: string[]; names: string[]; kind: "document" | "repository" } | { types: string[]; relations: string[]; names: string[]; kind: "article"; title: string };
+export type Reading = { types: string[]; relations: string[]; names: string[]; kind: "document" | "repository" | "article" };
 
 export async function extract(llm: Llm, text: string, context: Reading) {
   const found: Found[] = [];
@@ -71,7 +70,7 @@ function toFact(i: z.infer<typeof Item>, haystack: string, known: Map<string, st
   const end = (name: string, type: string | null | undefined): Exclude<Found["object"], null> | null => {
     if (name === "OWNER") return { ref: "owner" };
     if (name === "PROJECT") return context.kind === "repository" ? { ref: "project" } : null;
-    if (name === "ARTICLE") return context.kind === "article" ? { type: "publication", name: context.title } : null;
+    if (name === "ARTICLE") return context.kind === "article" ? { ref: "article" } : null;
     // A name the document never mentions is an invention, whatever the quote says. The exception is a longer
     // spelling the owner already has ("Acme Industries Inc."), when the quote carries at least its first word.
     const plain = squash(name), first = squash(name.trim().split(/\s+/)[0] ?? "");
@@ -87,9 +86,10 @@ function toFact(i: z.infer<typeof Item>, haystack: string, known: Map<string, st
 
 /** General knowledge from an article says nothing about its author, so only the article and the owner may be the subject. */
 function fitsArticle({ subject, relation }: Found, found: Found[]) {
-  if ("ref" in subject) return subject.ref === "owner" && relation !== "wrote" && relation !== "full_name";
-  const about = found.filter((f) => !("ref" in f.subject) && f.relation === relation).length;
-  return subject.type === "publication" && (relation === "description" ? about < 1 : relation === "covers" && about < 8);
+  if (!("ref" in subject)) return false;
+  if (subject.ref === "owner") return relation !== "wrote" && relation !== "full_name";
+  const about = found.filter((f) => "ref" in f.subject && f.subject.ref === "article" && f.relation === relation).length;
+  return (relation === "description" ? about < 1 : relation === "covers" && about < 8);
 }
 
 /** Whole words, so "Meta" is not found in "Metalworks". */

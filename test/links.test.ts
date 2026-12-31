@@ -31,6 +31,8 @@ test("an address is read as people type it, and only a safe one is taken", () =>
   expect(readLink("medium.com/@nevzatcirak")).toEqual({ url: "https://medium.com/@nevzatcirak", site: "Medium" });
   expect(readLink("http://www.LinkedIn.com/in/ada/?trk=x#a")).toEqual({ url: "https://www.linkedin.com/in/ada", site: "LinkedIn" });
   expect(readLink("ada.example/")).toEqual({ url: "https://ada.example", site: "ada.example" });
+  expect(readLink("youtube.com/watch?v=abc&utm_source=x")!.url).toBe("https://youtube.com/watch?v=abc");
+  expect(readLink("ada.example/a/?next=/b/")!.url).toBe("https://ada.example/a?next=/b/");
   for (const bad of ["", "ada", "github.com", "javascript:alert(1)", "data:text/html,x", "https://u:p@ada.example", "https://ada.example:8443", "http://127.0.0.1/x", "http://[::1]/", "localhost/x", "ada@example.com", "a b.com"]) expect(readLink(bad), bad).toBeNull();
   expect(readLink("notmedium.com/@ada")!.site).toBe("notmedium.com");
   expect([mediumAccount("https://medium.com/@Ada"), mediumAccount("ada.medium.com"), mediumAccount("medium.com/havelsan"), mediumAccount("ada.example/@ada")]).toEqual(["ada", "ada", null, null]);
@@ -108,7 +110,13 @@ test("articles wait for approval, then show what they prove and no more", async 
   const after = await see();
   expect(after.sources).toHaveLength(2);
   expect(after.facts.find((f) => f.relation === "wrote" && f.object === "Stop Polling")).toMatchObject({ status: "approved", visibility: "invited" });
+  // A new title is still the same article, and another one with an old title is not.
   expect(after.facts.find((f) => f.object === "Second")).toMatchObject({ status: "proposed" });
+  w.feed = () => feed(item("Stop Polling, Again", URL1, HTML), item("Stop Polling", "https://medium.com/@ada/other-3", "<p>Shared Signals anew.</p>"));
+  expect(await again()).toEqual({ reading: 2 });
+  const last = await see();
+  expect(last.entities.filter((e) => e.type === "publication").map((e) => [e.name, e.status])).toEqual([["Second", "proposed"], ["Stop Polling", "approved"], ["Stop Polling", "proposed"]]);
+  expect(last.facts.filter((f) => f.relation === "wrote" && f.status === "approved")).toHaveLength(1);
 });
 
 test("a feed that cannot be read saves nothing and says why", async () => {

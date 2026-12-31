@@ -125,7 +125,7 @@ function AddLink({ onAdded }: { onAdded(view?: string): Promise<void> }) {
       await onAdded(reading ? "sources" : "links");
     }); }}>
       <Field label={t("links.add")} hint={link ? t("links.is", { site: link.site }) : t("links.addHint")}>
-        {(p) => <input {...p} required inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={300} placeholder="medium.com/@you" disabled={action.busy} value={address} onChange={(e) => setAddress(e.target.value)} />}
+        {(p) => <input {...p} required inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={300} placeholder={t("links.example")} disabled={action.busy} value={address} onChange={(e) => setAddress(e.target.value)} />}
       </Field>
       {medium && <label className="check"><input type="checkbox" checked={articles} disabled={action.busy} onChange={(e) => setArticles(e.target.checked)} /><span>{t("links.articles")}<small>{t("links.articlesHint")}</small></span></label>}
       <Notice code={action.error} />

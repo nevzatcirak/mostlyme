@@ -485,6 +485,7 @@
   "links.add": "Profile or website",
   "links.addHint": "For example your LinkedIn, Medium, X or own page.",
   "links.is": "{site}. Your assistant gives this address when somebody asks.",
+  "links.example": "medium.com/@you",
   "links.articles": "Read my articles too",
   "links.articlesHint": "Your main model reads the latest ones. What it finds waits for your approval.",
   "links.who": "Who can see it?",

@@ -16,11 +16,13 @@ export function Answer({ message, links = [], send, busy, onNotes }: { message: 
   const base = useId();
   const number = new Map(message.facts.map((f, i) => [f.id, i + 1]));
   // Only addresses the owner gave can be opened. A model can be talked into writing any other.
-  const known = new Set([...links.map((l) => l.url), ...message.facts.flatMap((f) => [...(f.relation === "link" && f.detail ? [f.detail] : []), ...(f.evidence.basis === "private_source" ? [] : (f.evidence.sources ?? []).map((s) => s.url))])].map(same));
-  const inline = (text: string): ReactNode => text.split(/(\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>"()[\]]+|\s?\[f\d+\])/g).map((part, i) => {
-    const named = /^\[([^\]]+)\]\((.+)\)$/.exec(part), bare = /^https?:/.test(part) ? /^(.*?)([.,;:!?*]*)$/.exec(part)! : null;
-    if (named) return known.has(same(named[2]!)) ? <a key={i} href={named[2]} target="_blank" rel="noreferrer">{named[1]}</a> : <Fragment key={i}>{named[1]}</Fragment>;
-    if (bare) return known.has(same(bare[1]!)) ? <Fragment key={i}><a href={bare[1]} target="_blank" rel="noreferrer">{bare[1]!.replace(/^https?:\/\//, "")}</a>{bare[2]}</Fragment> : <Fragment key={i}>{part}</Fragment>;
+  const known = new Map([...links.map((l) => l.url), ...message.facts.flatMap((f) => [...(f.relation === "link" && f.detail ? [f.detail] : []), ...(f.evidence.basis === "private_source" ? [] : (f.evidence.sources ?? []).map((s) => s.url))])].map((url) => [same(url), url]));
+  const leadsTo = (url: string | undefined) => url && known.get(same(url));
+  const inline = (text: string): ReactNode => text.split(/(\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/(?:[^\s()]|\([^\s()]*\))+\)|https?:\/\/(?:[^\s<>"()[\]]|\([^\s()]*\))+|\s?\[f\d+\])/g).map((part, i) => {
+    const named = /^\[([^\]]+)\]\((.+)\)$/.exec(part), bare = /^https?:/.test(part) ? (leadsTo(part) ? [part, part, ""] : /^(.*?)([.,;:!?*]*)$/.exec(part)!) : null;
+    const to = leadsTo(named?.[2] ?? bare?.[1]);
+    if (named) return to ? <a key={i} href={to} target="_blank" rel="noreferrer">{named[1]}</a> : <Fragment key={i}>{named[1]}</Fragment>;
+    if (bare) return to ? <Fragment key={i}><a href={to} target="_blank" rel="noreferrer">{bare[1]!.replace(/^https?:\/\//, "")}</a>{bare[2]}</Fragment> : <Fragment key={i}>{part}</Fragment>;
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return <b key={i}>{part.slice(2, -2)}</b>;
     const id = /^\s?\[(f\d+)\]$/.exec(part)?.[1];
     if (!id) return <Fragment key={i}>{part}</Fragment>;
