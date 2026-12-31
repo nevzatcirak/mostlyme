@@ -262,7 +262,7 @@ export class Knowledge {
       this.db.query<OntologyProposal>("SELECT kind, name FROM ontology WHERE status = 'proposed' ORDER BY kind, name"),
       this.db.query<KnowledgeEntity>("SELECT id::text, type, name, is_owner AS owner, status, visibility FROM entities ORDER BY is_owner DESC, type, lower(name)"),
       this.db.query(
-        `SELECT f.id::text, s.name AS subject, f.relation, o.name AS object, f.value, f.started, f.ended, f.confidence, f.status, f.visibility, a.rank
+        `SELECT f.id::text, f.subject_id::text AS "subjectId", s.name AS subject, f.relation, f.object_id::text AS "objectId", o.name AS object, f.value, f.started, f.ended, f.confidence, f.status, f.visibility, a.rank
          FROM facts f JOIN fact_access a ON a.id = f.id JOIN entities s ON s.id = f.subject_id LEFT JOIN entities o ON o.id = f.object_id
          ORDER BY s.is_owner DESC, lower(s.name), f.relation, f.started DESC NULLS LAST, f.id`),
       this.db.query("SELECT e.fact_id::text, s.title, s.url, e.quote FROM evidence e JOIN sources s ON s.id = e.source_id ORDER BY s.kind DESC, s.id"),

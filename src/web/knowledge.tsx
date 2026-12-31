@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  CORE_ENTITY_TYPES, CORE_RELATIONS, MAX_DOCUMENT_BYTES, VISIBILITIES,
+  MAX_DOCUMENT_BYTES, VISIBILITIES,
   type FactStatus, type Knowledge, type KnowledgeFact, type Status, type Visibility,
 } from "../shared/schema.js";
 import { mediumAccount, readLink } from "../shared/links.js";
@@ -8,20 +8,13 @@ import { api, ApiError } from "./api.js";
 import { period } from "./dates.js";
 import { useLocale, useT } from "./i18n.js";
 import { Icon } from "./icons.js";
+import { KnowledgeMap } from "./map.js";
+import { useNames } from "./names.js";
 import { Field, Loaded, Notice, Sheet, useAction, useLoad, Views } from "./ui.js";
 
-function useNames() {
-  const t = useT();
-  const words = (s: string) => s.replaceAll("_", " ");
-  return {
-    relation: (n: string) => ((CORE_RELATIONS as readonly string[]).includes(n) ? t(`relation.${n as (typeof CORE_RELATIONS)[number]}`) : words(n)),
-    type: (n: string) => ((CORE_ENTITY_TYPES as readonly string[]).includes(n) ? t(`type.${n as (typeof CORE_ENTITY_TYPES)[number]}`) : words(n)),
-  };
-}
+const VIEWS = ["review", "approved", "rejected", "sources", "links", "names", "map"] as const;
 
-const VIEWS = ["review", "approved", "rejected", "sources", "links", "names"] as const;
-
-export function KnowledgePage({ status, view }: { status: Status; view?: string }) {
+export function KnowledgePage({ status, view, focus }: { status: Status; view?: string; focus?: string }) {
   const t = useT();
   const loaded = useLoad<Knowledge>("/knowledge");
   const reading = loaded.data?.sources.some((s) => s.status === "reading");
@@ -54,6 +47,7 @@ export function KnowledgePage({ status, view }: { status: Status; view?: string 
           return (
             <Views label={t("nav.knowledge")} at={at} items={[
               { id: "review", label: t("knowledge.proposed"), href: "#knowledge/review", count: count("proposed") },
+              { id: "map", label: t("map.title"), href: "#knowledge/map" },
               { id: "approved", label: t("knowledge.approved"), href: "#knowledge/approved", count: count("approved") },
               { id: "rejected", label: t("knowledge.rejected"), href: "#knowledge/rejected", count: count("rejected") },
               { id: "sources", label: t("knowledge.sources"), href: "#knowledge/sources", count: k.sources.length },
@@ -62,7 +56,7 @@ export function KnowledgePage({ status, view }: { status: Status; view?: string 
             ]}>
               {reading && at !== "sources" && <p role="status" className="mark wait">{t("knowledge.reading")}</p>}
               {at === "sources" ? <Sources {...props} /> : at === "links" ? <LinkList {...props} />
-                : at === "names" ? <Entities {...props} />
+                : at === "names" ? <Entities {...props} /> : at === "map" ? <KnowledgeMap k={k} focus={focus} />
                 : <>{at === "review" && <Proposals {...props} />}<Facts key={at} status={at === "review" ? "proposed" : at} facts={k.facts} refresh={refresh} /></>}
             </Views>
           );

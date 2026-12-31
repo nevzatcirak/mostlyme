@@ -160,7 +160,7 @@ export type KnowledgeSource = {
 };
 export type KnowledgeEntity = { id: string; type: string; name: string; owner: boolean; status: FactStatus; visibility: Visibility };
 export type KnowledgeFact = {
-  id: string; subject: string; relation: string; object: string | null; value: string | null;
+  id: string; subjectId: string; subject: string; relation: string; objectId: string | null; object: string | null; value: string | null;
   started: string | null; ended: string | null; confidence: number; status: FactStatus;
   visibility: Visibility;
   /** Who really sees it, once the repositories and entries it depends on are taken into account. */
