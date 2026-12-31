@@ -111,7 +111,7 @@ You have one card with a short profile. If it does not fully answer the question
     const drafts: RequestDraft[] = [];
     const { requests } = await this.store.get("sharing");
     const agent = createAgent({
-      model, tools: [...tools(reader, cited), ...(requests ? [requestForm(drafts)] : [])], systemPrompt: system,
+      model, tools: [...await tools(reader, cited), ...(requests ? [requestForm(drafts)] : [])], systemPrompt: system,
       middleware: [modelCallLimitMiddleware({ runLimit: modelCallsPerTurn, exitBehavior: "end" }), meter],
     });
     const stream = await agent.stream({ messages }, { streamMode: ["messages", "updates"], signal, recursionLimit: modelCallsPerTurn * 6 + 10 });
@@ -199,9 +199,12 @@ async function give(value: unknown, reader: Reader, cited: Citations) {
   return json;
 }
 
-function tools(reader: Reader, cited: Citations) {
+async function tools(reader: Reader, cited: Citations) {
   const show = (value: unknown) => give(value, reader, cited);
+  const accounts = await reader.accounts();
   return [
+    ...(accounts.some((a) => a.postsInListPosts || a.numbers) ? [tool(async ({ sort }) => show({ accounts: await reader.accounts(), posts: await reader.posts({ sort, limit: 15 }) }),
+      { name: "list_posts", description: "What they shared on their social media accounts, with the address of each post, and the accounts' numbers where this visitor may see them. Nothing here has an id to cite. If a number is not there, you do not share it.", schema: z.object({ sort: z.enum(["newest", "views"]).default("newest") }) })] : []),
     tool(async () => show(await reader.profile()),
       { name: "get_profile", description: "Name, summary, skills, personal side (interests, teams, pages they run), contact, and links to profiles elsewhere.", schema: z.object({}) }),
     tool(async () => show(await reader.experience()),

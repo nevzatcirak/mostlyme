@@ -17,7 +17,7 @@ Visitors see the links they may see on the assistant's page. In an answer, an ad
 ### Only Medium is read, through its feed
 The server builds the address from the account name (`medium.com/feed/@name`) and does not follow redirects, so nothing the owner or an article writes can send it elsewhere. The feed holds the full text of the latest public articles. General websites would need rendering and protection against internal addresses, so they stay links for now.
 
-LinkedIn, X and Instagram do not offer their content this way. They are links only.
+LinkedIn, X and Instagram do not offer their content this way. LinkedIn and X are links only, for Instagram see ADR 0011.
 
 ### Each article is its own source
 Title, date and address come from the feed without a model. The model adds one description, the topics, and what the author says about their own work. Code drops everything else: an article about a technology says nothing about its author.

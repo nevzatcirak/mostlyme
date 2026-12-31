@@ -22,16 +22,24 @@ export class Links {
     });
   }
 
-  async show(id: string, visibility: Visibility, actor: string) {
-    const [row] = await this.store.db.query("UPDATE links SET visibility = $2 WHERE id = $1 RETURNING url", [id, visibility]);
-    if (!row) throw new Problem(404, "not_found");
-    await this.store.audit(actor, "link.saved", { link: row.url, visibility });
+  /** Who sees the link, and for a connected account what was shared there and its numbers. */
+  async show(id: string, change: { visibility?: Visibility; posts?: Visibility; stats?: Visibility }, actor: string) {
+    await this.store.db.tx(async (q) => {
+      const [row] = await q.query("UPDATE links SET visibility = coalesce($2, visibility), posts_visibility = coalesce($3, posts_visibility), stats_visibility = coalesce($4, stats_visibility) WHERE id = $1 RETURNING url",
+        [id, change.visibility ?? null, change.posts ?? null, change.stats ?? null]);
+      if (!row) throw new Problem(404, "not_found");
+      for (const [part, action] of [["visibility", "link.saved"], ["posts", "link.posts"], ["stats", "link.stats"]] as const) if (change[part]) await this.store.audit(actor, action, { link: row.url, visibility: change[part] }, q);
+    });
   }
 
   async remove(id: string, actor: string) {
-    const [row] = await this.store.db.query("DELETE FROM links WHERE id = $1 RETURNING url", [id]);
-    if (!row) throw new Problem(404, "not_found");
-    await this.store.audit(actor, "link.removed", { link: row.url });
+    await this.store.db.tx(async (q) => {
+      await this.store.setSecret(`instagram.${id}`, null, q);
+      const [row] = await q.query("DELETE FROM links WHERE id = $1 RETURNING url", [id]);
+      if (!row) throw new Problem(404, "not_found");
+      await q.query("DELETE FROM refreshes WHERE id = $1", [`link:${id}`]);
+      await this.store.audit(actor, "link.removed", { link: row.url }, q);
+    });
   }
 
   async address(id: string) {

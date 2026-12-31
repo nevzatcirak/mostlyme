@@ -152,7 +152,7 @@ export type Status = {
   githubApp: { slug: string } | null;
   onboardingDone: boolean;
   /** What somebody who is not the owner can do here. */
-  visitor: { /** Where else to find the owner, as far as this visitor may see it. */ links: Link[]; chat: boolean; access: "public" | "known" | "invited"; label: string | null; logins: LoginProvider[]; /** Whether this visitor may see how to reach the owner. */ contact: boolean; /** Signing in is needed to ask at all, or would show more. */ signIn: "none" | "more" | "required"; /** Days conversations are kept, or null for no end. */ retentionDays: number | null };
+  visitor: { /** Where else to find the owner, as far as this visitor may see it. */ links: Link[]; /** Posts the assistant may point to, so that their addresses can be opened. */ posts: Link[]; chat: boolean; access: "public" | "known" | "invited"; label: string | null; logins: LoginProvider[]; /** Whether this visitor may see how to reach the owner. */ contact: boolean; /** Signing in is needed to ask at all, or would show more. */ signIn: "none" | "more" | "required"; /** Days conversations are kept, or null for no end. */ retentionDays: number | null };
 };
 
 // ---- Knowledge ----
@@ -174,10 +174,12 @@ export type KnowledgeFact = {
 };
 export type OntologyProposal = { kind: "entity" | "relation"; name: string };
 /** A source that lives elsewhere and can be read again. */
-export type Feed = { id: string; kind: "medium" | "github"; title: string; lastAt: string | null; /** What was new or different then. */ changed: number | null; error: string | null };
+export type Feed = { id: string; kind: "medium" | "github" | "instagram"; title: string; lastAt: string | null; /** What was new or different then. */ changed: number | null; error: string | null };
 /** An entry that seems to belong under another type. */
 export type TypeChange = { id: string; name: string; from: string; to: string };
-export type ProfileLink = Link & { id: string; visibility: Visibility };
+export type ProfileLink = Link & { id: string; visibility: Visibility; posts: Visibility; stats: Visibility; account: ConnectedAccount | null };
+/** An account that is read with the owner's token. The numbers are null until they were read, or when Instagram does not give them. */
+export type ConnectedAccount = { username?: string; name?: string; followers?: number | null; posts?: number | null; monthViews?: number | null; monthReach?: number | null; /** Whether the token may read views and reach. */ insights: boolean; readAt: string | null; error: string | null };
 export type Knowledge = { links: ProfileLink[]; sources: KnowledgeSource[]; proposals: OntologyProposal[]; entities: KnowledgeEntity[]; facts: KnowledgeFact[] };
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 

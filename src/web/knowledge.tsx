@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   MAX_DOCUMENT_BYTES, VISIBILITIES,
-  type FactStatus, type Feed, type Knowledge, type KnowledgeFact, type RefreshPlan, type Status, type Visibility,
+  type FactStatus, type Feed, type Knowledge, type KnowledgeFact, type ProfileLink, type RefreshPlan, type Status, type Visibility,
 } from "../shared/schema.js";
-import { mediumAccount, readLink } from "../shared/links.js";
+import { instagramAccount, mediumAccount, readLink } from "../shared/links.js";
 import { api, ApiError } from "./api.js";
 import { period } from "./dates.js";
 import { useLocale, useT } from "./i18n.js";
 import { Icon } from "./icons.js";
 import { EntityTools, KnowledgeMap } from "./map.js";
 import { useNames } from "./names.js";
-import { Field, Loaded, Notice, Sheet, useAction, useLoad, Views } from "./ui.js";
+import { Field, Form, Loaded, Notice, Sheet, useAction, useLoad, Views } from "./ui.js";
 
 const VIEWS = ["review", "approved", "rejected", "sources", "links", "names", "map"] as const;
 
@@ -137,7 +137,8 @@ function AddLink({ onAdded }: { onAdded(view?: string): Promise<void> }) {
 function LinkList({ k, refresh }: Props) {
   const t = useT();
   const action = useAction();
-  const [nothing, setNothing] = useState(false);
+  const [nothing, setNothing] = useState(false), [open, setOpen] = useState<string | null>(null);
+  const shown = k.links.find((l) => l.id === open);
   if (!k.links.length) return <p className="empty">{t("links.empty")}</p>;
   const act = (work: () => Promise<unknown>) => { setNothing(false); return action.run(async () => { await work(); await refresh(); }); };
   return (
@@ -153,6 +154,7 @@ function LinkList({ k, refresh }: Props) {
                 const { reading } = await api<{ reading: number }>(`/knowledge/links/${l.id}/articles`, "POST");
                 if (reading) location.hash = "#knowledge/sources"; else setNothing(true);
               })}>{t("links.read")}</button>}
+              {instagramAccount(l.url) && <button type="button" onClick={() => setOpen(l.id)}>{t(l.account ? "account.details" : "account.connect")}</button>}
               <select aria-label={t("knowledge.whoSees", { name: l.site })} value={l.visibility} disabled={action.busy} onChange={(e) => act(() => api(`/knowledge/links/${l.id}`, "PUT", { visibility: e.target.value }))}>
                 {VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}
               </select>
@@ -161,6 +163,56 @@ function LinkList({ k, refresh }: Props) {
           </li>
         ))}
       </ul>
+      {shown && <Sheet title={shown.url.replace(/^https:\/\/(www\.)?/, "")} onClose={() => setOpen(null)}>{shown.account ? <Account link={shown} refresh={refresh} /> : <Connect link={shown} refresh={refresh} />}</Sheet>}
+    </>
+  );
+}
+
+const GUIDE = "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/get-started";
+function Connect({ link, refresh }: { link: ProfileLink; refresh(): Promise<void> }) {
+  const t = useT();
+  const action = useAction();
+  const [token, setToken] = useState("");
+  return (
+    <Form action={action} submit={t(action.busy ? "account.reading" : "account.connect")} onSave={async () => {
+      // Connected even when the first reading fails, and then the details say why.
+      try { await api(`/knowledge/links/${link.id}/account`, "PUT", { token }); } finally { await refresh(); }
+    }}>
+      <p>{t("account.text")}</p>
+      <ol className="how">{(["one", "two", "three"] as const).map((n) => <li key={n}>{t(`account.step.${n}`)}</li>)}</ol>
+      <p><a href={GUIDE} target="_blank" rel="noreferrer">{t("account.guide")}</a></p>
+      <Field label={t("account.token")} hint={t("account.tokenHint")}>
+        {(p) => <input {...p} type="password" required minLength={20} maxLength={1000} autoComplete="off" disabled={action.busy} value={token} onChange={(e) => setToken(e.target.value)} />}
+      </Field>
+    </Form>
+  );
+}
+
+/** One account, three decisions: that it exists, what was shared there, and its numbers. */
+function Account({ link, refresh }: { link: ProfileLink; refresh(): Promise<void> }) {
+  const t = useT();
+  const { locale } = useLocale();
+  const action = useAction();
+  const a = link.account!;
+  const act = (work: () => Promise<unknown>) => action.run(async () => { try { await work(); } finally { await refresh(); } });
+  const numbers = ([["followers", a.followers], ["posts", a.posts], ["monthViews", a.monthViews], ["monthReach", a.monthReach]] as const).filter(([, n]) => typeof n === "number");
+  return (
+    <>
+      <Notice code={action.error ?? a.error} />
+      {numbers.length > 0 && <dl className="numbers">{numbers.map(([name, n]) => <div key={name}><dt>{t(`account.${name}`)}</dt><dd>{n!.toLocaleString(locale)}</dd></div>)}</dl>}
+      {!a.insights && <p className="notice">{t("account.noInsights")}</p>}
+      <h3>{t("account.who")}</h3>
+      {(["visibility", "posts", "stats"] as const).map((part) => (
+        <Field key={part} label={t(`account.part.${part}`)} hint={t(`account.part.${part}Hint`)}>
+          {(p) => <select {...p} disabled={action.busy} value={link[part]} onChange={(e) => act(() => api(`/knowledge/links/${link.id}`, "PUT", { [part]: e.target.value }))}>{VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}</select>}
+        </Field>
+      ))}
+      <p>{t("account.whoHint")}</p>
+      <div className="row">
+        <button type="button" disabled={action.busy} onClick={() => act(() => api("/knowledge/refresh", "POST", { id: `link:${link.id}` }))}>{t(action.busy ? "account.reading" : "feeds.read")}</button>
+        <button type="button" className="quiet" disabled={action.busy} onClick={() => confirm(t("account.disconnectConfirm")) && void act(() => api(`/knowledge/links/${link.id}/account`, "DELETE"))}>{t("account.disconnect")}</button>
+      </div>
+      {a.readAt && <small>{t("feeds.last", { when: new Date(a.readAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) })}</small>}
     </>
   );
 }
@@ -184,7 +236,7 @@ function Feeds({ refresh }: { refresh(): Promise<void> }) {
         {feeds.data.map((f) => { const now = result.find((r) => r.id === f.id); return (
           <li key={f.id}>
             <div><strong>{name(f)}</strong>
-              {f.error ? <small className="mark bad">{t(`error.${f.error}`)}</small> : <small role="status">{now ? t(now.changed ? "feeds.changed" : "feeds.same", { count: now.changed }) : f.lastAt ? t("feeds.last", { when: new Date(f.lastAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) }) : t("feeds.never")}</small>}
+              {f.error ? <small className="mark bad">{t(`error.${f.error}`)}</small> : <small role="status">{now ? t(f.kind === "instagram" ? "feeds.posts" : now.changed ? "feeds.changed" : "feeds.same", { count: now.changed }) : f.lastAt ? t("feeds.last", { when: new Date(f.lastAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) }) : t("feeds.never")}</small>}
             </div>
             <button type="button" disabled={action.busy} aria-label={t("feeds.readNamed", { name: name(f) })} onClick={() => read(f.id)}>{t("feeds.read")}</button>
           </li>

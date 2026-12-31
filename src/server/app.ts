@@ -21,6 +21,7 @@ import type { Db } from "./db.js";
 import type { Env } from "./env.js";
 import { GitHub } from "./github.js";
 import { Google } from "./google.js";
+import { Instagram } from "./instagram.js";
 import { Knowledge } from "./knowledge.js";
 import { Links, visibleLinks } from "./links.js";
 import { Llm } from "./llm.js";
@@ -40,6 +41,12 @@ import { VISITOR_DAYS, Visitors, type Visitor } from "./visitors.js";
 type Vars = { Variables: { session: SessionKind | null; visitor: Visitor | null } };
 type Ctx = Context<Vars>;
 
+/** The posts an answer may link to: the newest, and the most viewed that the assistant can be asked for. */
+async function postLinks(reader: Reader) {
+  const posts = [...await reader.posts({ limit: 50 }), ...await reader.posts({ sort: "views", limit: 15 })];
+  return [...new Map(posts.map((p) => [p.address, { site: p.site, url: p.address }])).values()];
+}
+
 export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, db: Db, http: typeof fetch = fetch, clientIp: (c: Context) => string = () => "local", models?: OpenModel, notifications?: Partial<NotifierDeps>) {
   const store = new Store(db, new Vault(env.secret));
   const auth = new Auth(db);
@@ -48,7 +55,8 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   const providers = new Providers(store, http);
   const llm = new Llm(store, providers, http);
   const knowledge = new Knowledge(store, github, llm, http);
-  const refresh = new Refresh(store, knowledge);
+  const instagram = new Instagram(store, http);
+  const refresh = new Refresh(store, knowledge, instagram);
   const links = new Links(store);
   const visitors = new Visitors(db);
   const conversations = new Conversations(store, llm);
@@ -152,6 +160,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
         access: ACCESS[rank], label: c.get("visitor")?.label ?? null,
         logins: visitorLogins,
         links: who && sharing.chat ? await visibleLinks(store, rank) : [],
+        posts: who && sharing.chat ? await postLinks(new Reader(store, rank)) : [],
         contact: !!sharing.contact && rank >= { public: 1, known: 2, invited: 3, hidden: 9 }[sharing.contactVisibility],
         signIn: rank > 1 ? "none" : sharing.chatFor === "known" ? "required" : visitorLogins.length && (await new Reader(store, rank).hasMore()) ? "more" : "none",
         retentionDays: retention.days,
@@ -287,7 +296,8 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   notifyRoutes(app, notifier, owner, actor);
 
   // ---- Repositories ----
-  const rowId = (c: Ctx) => z.string().regex(/^\d{1,18}$/).parse(c.req.param("id"));
+  // Without zeros in front, because secrets and refreshes are named after it.
+  const rowId = (c: Ctx) => String(BigInt(z.string().regex(/^\d{1,18}$/).parse(c.req.param("id"))));
   app.get("/api/repos", owner, async (c) => c.json(await github.list()));
   app.post("/api/repos/sync", owner, async (c) => {
     await github.sync();
@@ -342,7 +352,16 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     return c.json(await refresh.run(id, (await actor(c)).label));
   });
   app.put("/api/knowledge/links/:id", owner, async (c) => {
-    await links.show(rowId(c), (await read(c, z.strictObject({ visibility }))).visibility, (await actor(c)).label);
+    await links.show(rowId(c), await read(c, z.strictObject({ visibility: visibility.optional(), posts: visibility.optional(), stats: visibility.optional() })), (await actor(c)).label);
+    return c.json({ ok: true });
+  });
+  app.put("/api/knowledge/links/:id/account", owner, async (c) => {
+    const id = rowId(c), by = (await actor(c)).label;
+    await instagram.connect(id, (await read(c, z.strictObject({ token: z.string().trim().min(20).max(1000) }))).token, by);
+    return c.json((await refresh.run(`link:${id}`, by))[0]);
+  });
+  app.delete("/api/knowledge/links/:id/account", owner, async (c) => {
+    await instagram.disconnect(rowId(c), (await actor(c)).label);
     return c.json({ ok: true });
   });
   app.delete("/api/knowledge/links/:id", owner, async (c) => {
@@ -508,7 +527,7 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.15.0";
+const VERSION = "0.16.0";
 /** What the public address answers when the dashboard has its own. */
 const VISITOR_API = /^\/api\/(health|status|chat|requests|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
 const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;

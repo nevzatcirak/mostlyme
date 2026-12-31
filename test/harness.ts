@@ -22,6 +22,8 @@ type World = {
   say: (model: string, messages: BaseMessage[], options: any) => string | AIMessage;
   /** What Medium answers for a feed. */
   feed: (url: string) => Response;
+  /** What Instagram answers, by path after the version. */
+  insta: (path: string, query: URLSearchParams) => Response;
   /** Repository details by full name. */
   details: Record<string, { info?: object; languages?: object; readme?: string }>;
 };
@@ -45,6 +47,7 @@ export const http: typeof fetch = async (input, init = {}) => {
     return json({ content: [{ type: "text", text: typeof answer === "string" ? answer : JSON.stringify(answer) }], usage: { input_tokens: 700, output_tokens: 300 } });
   }
   if (url.startsWith("https://medium.com/feed/")) return w.feed(url);
+  if (url.startsWith("https://graph.instagram.com/")) { const u = new URL(url); return w.insta(u.pathname.replace("/v26.0", ""), u.searchParams); }
   const repo = /^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)(\/\w+)?$/.exec(url);
   if (repo) {
     const found = w.details[repo[1]!] ?? {};
@@ -89,7 +92,7 @@ export class Browser {
 export function useWorld() {
   beforeEach(async () => {
     Object.assign(w, {
-      calls: [], claims: {}, during: () => {}, answer: () => [], say: () => "Hello.", details: {}, feed: () => new Response("", { status: 404 }),
+      calls: [], claims: {}, during: () => {}, answer: () => [], say: () => "Hello.", details: {}, feed: () => new Response("", { status: 404 }), insta: () => Response.json({ error: { code: 190 } }, { status: 400 }),
       gh: { user: { id: 7, login: "ada" }, installations: [], repos: [] },
     });
     w.db = await openDb("");
