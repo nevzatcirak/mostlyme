@@ -235,12 +235,12 @@ test("signing in is offered only when it would show more, without saying what", 
   w.say = (_, m) => { prompt = m[0]!.text; return "Hello."; };
   expect((await new Browser().json("/api/status")).visitor.signIn).toBe("more");
   await ask(new Browser());
-  expect(prompt).toContain("signing in from the menu");
+  expect(prompt).toContain("sign in from the menu");
   expect(prompt).not.toContain("Rust");
 
   const k = await owner.json("/api/knowledge");
   await owner.post("/api/knowledge/review", { decision: "approve", visibility: "hidden", ids: k.facts.filter((f: any) => f.object === "Rust").map((f: any) => f.id) });
   expect((await new Browser().json("/api/status")).visitor.signIn).toBe("none");
   await ask(new Browser());
-  expect(prompt).not.toContain("signing in from the menu");
+  expect(prompt).not.toContain("sign in from the menu");
 });

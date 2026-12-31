@@ -101,6 +101,9 @@ export function Views({ label, items, at, children, className = "" }: { label: s
   );
 }
 
+/** Stands for a person. Without a name it is an anonymous visitor. */
+export const Avatar = ({ name }: { name: string | null }) => <span className="avatar" aria-hidden="true">{name?.trim() ? [...name.trim()][0]!.toLocaleUpperCase() : <Icon name="person" />}</span>;
+
 export function Copy({ text }: { text: string }) {
   const t = useT();
   const code = useRef<HTMLElement>(null);

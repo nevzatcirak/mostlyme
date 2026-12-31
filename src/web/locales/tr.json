@@ -439,14 +439,13 @@
   "requests.change": "Yanıtı değiştir",
   "requests.again": "Yeniden gönder",
   "requests.conversation": "Konuşma",
-  "requests.answer": "Yanıtın",
   "requests.state.accepted": "Kabul ettin",
   "requests.state.declined": "Reddettin",
   "requests.state.done": "Tamamlandı",
   "requests.mail.none": "E-posta gönderiliyor…",
   "requests.mail.sent": "Ziyaretçiye e-postayla gönderildi.",
-  "requests.mail.failed": "E-posta gönderilemedi. Ayarlar, Bildirimler altından posta sunucusunu kontrol et.",
-  "requests.mail.off": "Posta sunucusu tanımlı olmadığı için e-posta gitmedi. Ziyaretçiye kendin yaz ya da Ayarlar, Bildirimler altından bir sunucu tanımla.",
+  "requests.mail.failed": "E-posta gönderilemedi. Ayarlar, Bildirimler bölümünü kontrol et.",
+  "requests.mail.off": "Posta sunucusu tanımlı olmadığı için e-posta gitmedi.",
   "requests.at": "Tarih ve saat",
   "requests.atHint": "Senin saat diliminde, {zone}. E-postayla kararlaştıracaksan boş bırak.",
   "requests.minutes": "Dakika",
@@ -477,5 +476,7 @@
   "error.key_invalid": "Bu anahtar geçerli değil.",
   "audit.request.answered": "Bir isteği yanıtladı",
   "audit.key.created": "Anahtar oluşturdu: {label}",
-  "audit.key.removed": "Anahtar kaldırdı: {label}"
+  "audit.key.removed": "Anahtar kaldırdı: {label}",
+  "requests.waiting": "{count} istek seni bekliyor",
+  "requests.waitingText": "Sen yanıtlamadan hiçbir şey kesinleşmez."
 }

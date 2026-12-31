@@ -46,7 +46,7 @@ export default function Admin({ status, refresh, error, clearError }: Props) {
     <div className="admin">
       <header className="top">
         <a className="brand" href="/admin"><Nev />OpenWhoami</a>
-        {dashboard && <nav className="menu" aria-label={t("nav.label")}>{MENU.map(([x, icon]) => <a key={x} href={x === "inbox" ? "#requests" : `#${x}`} aria-current={x === page ? "page" : undefined}><span className="pill"><Icon name={icon} />{x === "inbox" && waiting > 0 && <span className="badge">{waiting}<span className="unseen"> {t("nav.waiting")}</span></span>}</span><span>{t(`nav.${x}`)}</span></a>)}</nav>}
+        {dashboard && <nav className="menu" aria-label={t("nav.label")}>{MENU.map(([x, icon]) => <a key={x} href={x === "inbox" ? "#requests" : `#${x}`} aria-current={x === page ? "page" : undefined}><span className="pill"><Icon name={icon} />{x === "inbox" && waiting > 0 && <span className="badge">{waiting}<span className="unseen"> {t("nav.waiting")}</span></span>}</span><span className="name">{t(`nav.${x}`)}</span></a>)}</nav>}
         <div className="top-end">
           {dashboard ? status.visitor.chat && <a className="button" href={status.publicUrl} target="_blank" rel="noreferrer"><span>{t("nav.open")}</span><Icon name="open" /></a>
             : <><LanguagePicker />{status.session === "owner" && <SignOut refresh={refresh} />}</>}

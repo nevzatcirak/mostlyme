@@ -25,6 +25,8 @@
   --on-action: light-dark(#fff, #122024);
   --bad: light-dark(#b3261e, #f08a8a);
   --attention: #f2b824;
+  --on-attention: #17262b;
+  --float: light-dark(#fff, #1f3036);
   --veil: rgb(8 20 23 / .45);
   --lift: 0 8px 32px rgb(8 20 23 / .16);
   --face: light-dark(#b4d2cf, #2f5a5c);

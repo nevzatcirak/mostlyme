@@ -439,14 +439,13 @@
   "requests.change": "Change answer",
   "requests.again": "Send again",
   "requests.conversation": "Conversation",
-  "requests.answer": "Your answer",
   "requests.state.accepted": "Accepted",
   "requests.state.declined": "Declined",
   "requests.state.done": "Done",
   "requests.mail.none": "Sending the email…",
   "requests.mail.sent": "Emailed to the visitor.",
-  "requests.mail.failed": "The email could not be sent. Check the mail server under Settings, Notifications.",
-  "requests.mail.off": "No email was sent, because no mail server is set up. Write to the visitor yourself, or set one up under Settings, Notifications.",
+  "requests.mail.failed": "The email could not be sent. Check Settings, Notifications.",
+  "requests.mail.off": "No email was sent, because no mail server is set up.",
   "requests.at": "Date and time",
   "requests.atHint": "In your time zone, {zone}. Leave empty to settle it by email.",
   "requests.minutes": "Minutes",
@@ -477,5 +476,7 @@
   "error.key_invalid": "This key is not valid.",
   "audit.request.answered": "Answered a request",
   "audit.key.created": "Created a key: {label}",
-  "audit.key.removed": "Removed a key: {label}"
+  "audit.key.removed": "Removed a key: {label}",
+  "requests.waiting": "{count} waiting for you",
+  "requests.waitingText": "Nothing is agreed until you answer."
 }

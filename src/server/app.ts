@@ -437,18 +437,18 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   const mcpCalls = new RateLimit(60, 60_000);
   app.use("/mcp", cors({ origin: "*", exposeHeaders: ["retry-after"] }), small);
   app.all("/mcp", async (c) => {
+    const auth = c.req.header("authorization");
+    if (auth === undefined && !(await store.get("sharing")).mcp) throw new Problem(404, "not_found");
     if (!mcpCalls.take(clientIp(c))) {
       c.header("retry-after", "60");
       throw new Problem(429, "too_many_requests");
     }
-    const auth = c.req.header("authorization");
     if (auth !== undefined) {
       // A wrong key is refused rather than treated as a stranger, so a typing error never looks like missing data.
       const label = await keys.find(/^Bearer (owm_[\w-]{43})$/i.exec(auth.trim())?.[1] ?? "");
       if (label === null) throw new Problem(401, "key_invalid");
       return mcpHandler(store, VERSION, { by: `MCP: ${label}`, requests, conversations }).fetch(c.req.raw);
     }
-    if (!(await store.get("sharing")).mcp) throw new Problem(404, "not_found");
     return mcp.fetch(c.req.raw);
   });
 

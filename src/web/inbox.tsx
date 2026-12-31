@@ -2,9 +2,9 @@ import { useState } from "react";
 import type { RequestAnswer, Status, VisitorRequest } from "../shared/schema.js";
 import { api } from "./api.js";
 import { ConversationsPanel } from "./conversations.js";
+import { brief } from "./dates.js";
 import { useLocale, useT } from "./i18n.js";
-import { Icon } from "./icons.js";
-import { Field, Form, Loaded, Notice, Sheet, useAction, useLoad, useMedia, WIDE } from "./ui.js";
+import { Avatar, Field, Form, Loaded, Notice, Sheet, useAction, useLoad, useMedia, WIDE } from "./ui.js";
 
 /** Everything visitors left: what waits for an answer, and what they talked about. */
 export function InboxPage({ status, waiting, tab, id, refresh }: { status: Status; waiting: number; tab: "requests" | "conversations"; id: string | null; refresh(): Promise<void> }) {
@@ -13,7 +13,7 @@ export function InboxPage({ status, waiting, tab, id, refresh }: { status: Statu
   if (!wide && id && tab === "conversations") return <ConversationsPanel status={status} id={id} />;
   return (
     <>
-      <h1>{t("nav.inbox")}</h1>
+      {waiting > 0 ? <div className="waiting-for"><h1>{t("requests.waiting", { count: waiting })}</h1><p>{t("requests.waitingText")}</p></div> : <h1>{t("nav.inbox")}</h1>}
       <nav className="segments" aria-label={t("nav.inbox")}>
         <a href="#requests" aria-current={tab === "requests" ? "page" : undefined}>{t("nav.requests")}{waiting > 0 && <span className="badge">{waiting}</span>}</a>
         <a href="#conversations" aria-current={tab === "conversations" ? "page" : undefined}>{t("nav.conversations")}</a>
@@ -39,19 +39,20 @@ function Requests({ refresh }: { refresh(): Promise<void> }) {
           <ul className="requests">
             {all.map((r) => (
               <li key={r.id} className={r.status}>
-                <div className="request-head"><Icon name={r.kind === "meeting" ? "calendar" : "mail"} /><strong>{r.name}</strong><time dateTime={r.at}>{when(r.at)}</time></div>
+                <Avatar name={r.name} />
+                <div>
+                <div className="request-head"><strong>{r.name}</strong><time dateTime={r.at}>{brief(r.at, locale)}</time></div>
                 <p>{r.message}</p>
-                <dl>
-                  {r.time && <><dt>{t("request.time")}</dt><dd>{r.time}</dd></>}
-                  <dt>{t("request.email")}</dt><dd><a href={`mailto:${r.email}`}>{r.email}</a></dd>
-                  {r.status !== "new" && <><dt>{t("requests.answer")}</dt><dd>{t(`requests.state.${r.status}`)}{r.meeting && `, ${when(r.meeting.start)}`}{r.reply && <small>{r.reply}</small>}<small className={r.mail === "failed" ? "bad" : undefined}>{t(`requests.mail.${r.mail}`)}</small></dd></>}
-                </dl>
+                <small>{t(r.kind === "meeting" ? "request.meeting" : "request.message")}{r.time && `: ${r.time}`}</small>
+                <small><a href={`mailto:${r.email}`}>{r.email}</a></small>
+                {r.status !== "new" && <><small className="ink">{t(`requests.state.${r.status}`)}{r.meeting && `, ${when(r.meeting.start)}`}{r.reply && `. ${r.reply}`}</small><small className={r.mail === "failed" ? "bad" : undefined}>{t(`requests.mail.${r.mail}`)}</small></>}
                 <div className="row">
                   {r.status === "new" ? <>
                     <button type="button" className="primary" aria-label={`${t("requests.accept")}: ${r.name}`} onClick={() => setOpen({ r, status: "accepted" })}>{t("requests.accept")}</button>
                     <button type="button" aria-label={`${t("requests.decline")}: ${r.name}`} onClick={() => setOpen({ r, status: "declined" })}>{t("requests.decline")}</button>
                   </> : <button type="button" onClick={() => setOpen({ r, status: r.status === "new" ? "accepted" : r.status as RequestAnswer["status"] })}>{t(r.mail === "failed" ? "requests.again" : "requests.change")}</button>}
                   <a className="button quiet" href={`#conversations/${r.conversation}`}>{t("requests.conversation")}</a>
+                </div>
                 </div>
               </li>
             ))}
