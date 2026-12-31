@@ -8,7 +8,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { extractText } from "unpdf";
 import { z } from "zod";
 import {
-  Assistant, Limits, LOGIN_PROVIDERS, Models, Onboarding, MAX_DOCUMENT_BYTES, MAX_MESSAGE, PROVIDER_IDS, RequestAnswer, RequestInput, Retention, Rules, Sharing, VISIBILITIES,
+  Assistant, Limits, LOGIN_PROVIDERS, Models, Onboarding, MAX_DOCUMENT_BYTES, MAX_MESSAGE, PROVIDER_IDS, RequestAnswer, RequestInput, RefreshPlan, Retention, Rules, Sharing, VISIBILITIES,
   type LoginProvider, type SettingKey, type Settings, type Status,
 } from "../shared/schema.js";
 import { mediumAccount } from "../shared/links.js";
@@ -32,6 +32,7 @@ import { Problem } from "./problem.js";
 import { Providers } from "./providers.js";
 import { AccessKeys } from "./keys.js";
 import { Reader } from "./reader.js";
+import { Refresh } from "./refresh.js";
 import { Requests } from "./requests.js";
 import { Store, type Actor } from "./store.js";
 import { VISITOR_DAYS, Visitors, type Visitor } from "./visitors.js";
@@ -47,6 +48,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   const providers = new Providers(store, http);
   const llm = new Llm(store, providers, http);
   const knowledge = new Knowledge(store, github, llm, http);
+  const refresh = new Refresh(store, knowledge);
   const links = new Links(store);
   const visitors = new Visitors(db);
   const conversations = new Conversations(store, llm);
@@ -267,6 +269,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   // A model without a saved connection would only fail later, in front of a visitor.
   setting("models", Models, owner, async (m) => { for (const ref of Object.values(m)) if (ref) await providers.connection(ref.provider); });
   setting("limits", Limits);
+  setting("refresh", RefreshPlan);
   setting("sharing", Sharing);
   setting("onboarding", Onboarding);
 
@@ -321,13 +324,23 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   app.post("/api/knowledge/links", owner, async (c) => {
     const input = await read(c, z.strictObject({ address: z.string().max(500), visibility, /** Read what was published there too. */ articles: z.boolean().default(false) }));
     const by = (await actor(c)).label;
-    const save = () => links.save(input.address, input.visibility, by);
+    const save = () => links.save(input.address, input.visibility, by, input.articles);
     // The feed is fetched first, so a mistyped address is not saved.
     if (input.articles) return c.json({ reading: await knowledge.addArticles(medium(input.address), by, save) });
     await save();
     return c.json({ reading: 0 });
   });
-  app.post("/api/knowledge/links/:id/articles", owner, async (c) => c.json({ reading: await knowledge.addArticles(medium(await links.address(rowId(c))), (await actor(c)).label) }));
+  app.post("/api/knowledge/links/:id/articles", owner, async (c) => {
+    const id = rowId(c);
+    medium(await links.address(id));
+    await db.query("UPDATE links SET articles = true WHERE id = $1", [id]);
+    return c.json({ reading: (await refresh.run(`link:${id}`, (await actor(c)).label))[0]!.changed });
+  });
+  app.get("/api/knowledge/feeds", owner, async (c) => c.json(await refresh.list()));
+  app.post("/api/knowledge/refresh", owner, async (c) => {
+    const { id } = await read(c, z.strictObject({ id: z.string().regex(/^(repos|link:\d{1,18})$/).nullable().default(null) }));
+    return c.json(await refresh.run(id, (await actor(c)).label));
+  });
   app.put("/api/knowledge/links/:id", owner, async (c) => {
     await links.show(rowId(c), (await read(c, z.strictObject({ visibility }))).visibility, (await actor(c)).label);
     return c.json({ ok: true });
@@ -480,13 +493,13 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
       // A wrong key is refused rather than treated as a stranger, so a typing error never looks like missing data.
       const label = await keys.find(/^Bearer ((?:mme|owm)_[\w-]{43})$/i.exec(auth.trim())?.[1] ?? "");
       if (label === null) throw new Problem(401, "key_invalid");
-      return mcpHandler(store, VERSION, { by: `MCP: ${label}`, requests, conversations }).fetch(c.req.raw);
+      return mcpHandler(store, VERSION, { by: `MCP: ${label}`, requests, conversations, refresh, knowledge }).fetch(c.req.raw);
     }
     return mcp.fetch(c.req.raw);
   });
 
   app.all("/api/*", () => { throw new Problem(404, "not_found"); });
-  return { app, auth, store, knowledge, conversations, notifier };
+  return { app, auth, store, knowledge, conversations, notifier, refresh };
 }
 
 const failure = (e: unknown) => {
@@ -495,7 +508,7 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.11.0";
+const VERSION = "0.12.0";
 /** What the public address answers when the dashboard has its own. */
 const VISITOR_API = /^\/api\/(health|status|chat|requests|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
 const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;

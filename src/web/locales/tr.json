@@ -563,5 +563,22 @@
   "error.entity_exists": "Bu türde aynı adla kaldırdığın bir kayıt var. Önce onu geri getir.",
   "audit.knowledge.entity_removed": "Kaldırıldı: {name}",
   "audit.knowledge.entity_restored": "Geri getirildi: {name}",
-  "audit.knowledge.entities_sorted": "Türü değişen kayıt: {count}"
+  "audit.knowledge.entities_sorted": "Türü değişen kayıt: {count}",
+  "feeds.title": "Yeniden okunabilenler",
+  "feeds.text": "Bunlar başka yerde duruyor ve değişebilir. Yalnızca değişenler okunur, yeni bilgiler onayını bekler.",
+  "feeds.repos": "Paylaşılan GitHub repoları",
+  "feeds.all": "Hepsini yenile",
+  "feeds.read": "Yenile",
+  "feeds.readNamed": "Yenile: {name}",
+  "feeds.last": "Son bakış: {when}",
+  "feeds.never": "Henüz yeniden bakılmadı",
+  "feeds.changed": "Yeni veya değişen: {count}. Şimdi okunuyor.",
+  "feeds.same": "Değişen bir şey yok.",
+  "feeds.every": "Kendiliğinden yenile",
+  "feeds.everyHint": "Yeni ve değişenler ana modelini kullanır.",
+  "feeds.off": "Hiçbir zaman",
+  "feeds.day": "Her gün",
+  "feeds.week": "Her hafta",
+  "feeds.month": "Her ay",
+  "feeds.everything": "Tüm kaynaklar"
 }

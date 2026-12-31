@@ -173,11 +173,13 @@ test("a key opens everything over MCP, no key only what is public, and a wrong k
   expect((await mine.call("read_conversation", { id })).thread[0].content).toBe("I want to meet Ada");
   expect(await mine.call("answer_request", { id: "1", status: "declined", reply: "Sorry" })).toEqual({ ok: true, mail: "sent" });
   expect((await owner.json("/api/audit"))[0]).toMatchObject({ actor: "MCP: Laptop", action: "request.answered" });
+  expect(await mine.call("list_sources")).toMatchObject({ sources: [{ kind: "document" }], refreshable: [], waiting: expect.any(Number) });
+  expect(await mine.call("refresh_sources")).toEqual([]);
   await expect(connect()).rejects.toThrow();
 
   await owner.put("/api/settings/sharing", { chat: true, mcp: true, contact: "", contactVisibility: "hidden" });
   const open = await connect();
-  expect(await open.names()).not.toContain("list_requests");
+  expect(await open.names()).not.toEqual(expect.arrayContaining([expect.stringMatching(/list_requests|refresh_sources|list_sources/)]));
   expect((await open.call("get_profile")).skills.map((f: any) => f.object)).toEqual(["Go"]);
   const raw = (authorization: string) => w.api.app.request(`${URL_}/mcp`, { method: "POST", headers: { authorization, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
   for (const bad of ["Bearer mme_" + "x".repeat(43), "Bearer", "Basic abc", ""]) expect((await raw(bad)).status, bad).toBe(401);

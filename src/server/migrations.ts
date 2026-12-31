@@ -280,4 +280,10 @@ export const migrations: string[][] = [
     // How things were before the owner removed an entry, so that it can be undone.
     `ALTER TABLE entities ADD COLUMN removed jsonb`,
   ],
+  [
+    // Sources that live elsewhere are looked at again from time to time.
+    `CREATE TABLE refreshes (id text PRIMARY KEY, at timestamptz NOT NULL, found int, error text)`,
+    `ALTER TABLE links ADD COLUMN articles boolean NOT NULL DEFAULT false`,
+    `UPDATE links SET articles = true WHERE url LIKE 'https://medium.com/@%' AND EXISTS (SELECT 1 FROM sources WHERE kind = 'article')`,
+  ],
 ];

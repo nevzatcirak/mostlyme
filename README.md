@@ -74,7 +74,7 @@ Everything can be changed later in the dashboard.
 <img src="docs/images/knowledge.png" alt="Dashboard listing facts found in a CV and repositories, grouped, with some selected for approval" width="820">
 
 1. **Add sources.** A CV or LinkedIn PDF, your own notes, your Medium articles, and the repositories you have made visible.
-2. **Review the facts.** They come in groups, and each one shows the quote it came from. Quotes and names that are not in the source are thrown away before you see them. Whether the quote really supports the fact is for you to judge. The **Map** shows how everything found connects.
+2. **Review the facts.** They come in groups, and each one shows the quote it came from. Quotes and names that are not in the source are thrown away before you see them. Whether the quote really supports the fact is for you to judge. The **Map** shows how everything found connects. There you can also remove an entry or move it to another type. Medium accounts and repositories can be read again by hand or on a schedule.
 3. **Choose who sees them.** Everyone, signed-in visitors, invited people or nobody.
 
 Add your **links** as well: LinkedIn, GitHub, X, Medium or your own site, each with its own visibility. Visitors see them on the assistant's page, and it gives them when asked. For a Medium profile, one tick also reads your latest articles: title, date and address come from Medium, and your model adds what each one is about ([ADR 0008](docs/adr/0008-links-and-articles.md)).
