@@ -16,3 +16,5 @@ export function brief(iso: string, locale: string, now = new Date()) {
 /** A period. An end that is not known stays open, and one without a start, or that ends as it starts, is a single date. */
 export const period = (from: string | null | undefined, to: string | null | undefined, locale: string) =>
   [from && from !== to ? `${month(from, locale)} –` : "", to ? month(to, locale) : ""].filter(Boolean).join(" ");
+/** Whether something with this end lies behind us. "2016" is over when 2016 is, "2016-07" when that month is. No end means it goes on. */
+export const isOver = (ended: string | null | undefined, now = new Date()) => !!ended && ended < now.toISOString().slice(0, ended.length);

@@ -117,7 +117,7 @@ function Thread({ status, id, back, onDeleted }: { status: Status; id: string; b
               {c.thread.map((m, i) => (
                 <li key={i} className={m.role}>
                   <span className="unseen">{m.role === "visitor" ? who(c) : status.assistant.name}</span>
-                  {m.role === "visitor" ? <p>{m.content}</p> : <Answer message={m} />}
+                  {m.role === "visitor" ? <p>{m.content}</p> : <Answer message={m} proof />}
                 </li>
               ))}
             </ol>

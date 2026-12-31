@@ -3,20 +3,19 @@ import { readable, splitAnswer } from "../shared/answer.js";
 import { readLink, type Link } from "../shared/links.js";
 import type { ChatMessage } from "../shared/schema.js";
 import { useT } from "./i18n.js";
-import { Cite, Note, NotesContext } from "./notes.js";
-
-export { Note } from "./notes.js";
+import { Cite, Note, NotesContext, safeUrl } from "./notes.js";
 
 // The component runtime is large, so it is fetched only for an answer that has a component.
 const Blocks = lazy(() => import("./components.js"));
 
-/** An answer: text, numbered notes, and, when the model used one, components. Shows the same after a reload. */
-export function Answer({ message, links = [], send, busy, onNotes }: { message: ChatMessage; links?: Link[]; send?: (question: string) => void; busy?: boolean; onNotes?: (message: ChatMessage, note: number | null) => void }) {
+/** An answer: text and, when the model used one, components. A visitor gets the addresses that belong to it, the owner numbered notes. Shows the same after a reload. */
+export function Answer({ message, links = [], send, busy, proof = false }: { message: ChatMessage; links?: Link[]; send?: (question: string) => void; busy?: boolean; /** For the owner, who sees what each claim rests on. */ proof?: boolean }) {
   const t = useT();
   const base = useId();
   const number = new Map(message.facts.map((f, i) => [f.id, i + 1]));
   // Only addresses the owner gave can be opened. A model can be talked into writing any other.
   const known = new Map([...links.map((l) => l.url), ...message.facts.flatMap((f) => [...(f.relation === "link" && f.detail ? [f.detail] : []), ...(f.evidence.basis === "private_source" ? [] : (f.evidence.sources ?? []).map((s) => s.url))])].map((url) => [same(url), url]));
+  const more = proof ? [] : addresses(message);
   const leadsTo = (url: string | undefined) => url && known.get(same(url));
   const inline = (text: string): ReactNode => text.split(/(\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/(?:[^\s()]|\([^\s()]*\))+\)|https?:\/\/(?:[^\s<>"()[\]]|\([^\s()]*\))+|\s?\[f\d+\])/g).map((part, i) => {
     const named = /^\[([^\]]+)\]\((.+)\)$/.exec(part), bare = /^https?:/.test(part) ? (leadsTo(part) ? [part, part, ""] : /^(.*?)([.,;:!?*]*)$/.exec(part)!) : null;
@@ -29,7 +28,7 @@ export function Answer({ message, links = [], send, busy, onNotes }: { message: 
     return number.has(id) ? <Cite key={i} ids={[id]} /> : null;
   });
   return (
-    <NotesContext value={{ facts: message.facts, base, send, busy, open: onNotes && ((n) => onNotes(message, n)) }}>
+    <NotesContext value={{ facts: message.facts, base, send, busy, proof }}>
       {splitAnswer(message.content).map((part, k) => part.kind === "ui"
         ? <Safely key={k} code={part.code}><Suspense fallback={<Words code={part.code} />}><Blocks code={part.code} /></Suspense></Safely>
         : part.text.split(/\n{2,}/).map((block, i) => {
@@ -37,14 +36,27 @@ export function Answer({ message, links = [], send, busy, onNotes }: { message: 
           return lines.every((l) => /^\s*[-*] /.test(l)) ? <ul key={`${k}.${i}`}>{lines.map((l, j) => <li key={j}>{inline(l.replace(/^\s*[-*] /, ""))}</li>)}</ul>
             : <p key={`${k}.${i}`}>{inline(block.replace(/^#+ /gm, ""))}</p>;
         }))}
-      {message.facts.length > 0 && (onNotes ? <button type="button" className="rests" onClick={() => onNotes(message, null)}>{t("chat.evidence", { count: message.facts.length })}</button> : (
+      {proof ? message.facts.length > 0 && (
         <details className="notes">
           <summary>{t("chat.evidence", { count: message.facts.length })}</summary>
           <ol>{message.facts.map((f, i) => <li key={f.id} id={`${base}${i + 1}`} tabIndex={-1}><Note fact={f} /></li>)}</ol>
         </details>
-      ))}
+      ) : more.length > 0 && <ul className="elsewhere" aria-label={t("answer.links")}>{more.map((l) => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer">{l.title}</a></li>)}</ul>}
     </NotesContext>
   );
+}
+
+const MAX_LINKS = 4;
+/** Public pages behind what was said, unless the answer gives them already. */
+function addresses({ facts, content }: ChatMessage) {
+  const found = new Map<string, { url: string; title: string }>(), given = new Set<string>();
+  for (const f of facts) {
+    const own = f.relation === "link" ? f.object ?? f.detail : undefined, url = own && safeUrl(own);
+    // A card shows the address of the fact it names.
+    if (url) { if (content.includes(`"${f.id}"`)) given.add(same(url)); else found.set(same(url), { url, title: f.subject }); }
+    if (f.evidence.basis !== "private_source") for (const s of f.evidence.sources ?? []) { const to = safeUrl(s.url); if (to && !found.has(same(to))) found.set(same(to), { url: to, title: s.title }); }
+  }
+  return [...found].filter(([key, l]) => !given.has(key) && !content.includes(l.url)).map(([, l]) => l).slice(0, MAX_LINKS);
 }
 
 /** One spelling for an address, whether or not it ends in a slash. */

@@ -49,8 +49,10 @@ test("text around a block still has its citations checked, and a cut-off block i
 beforeAll(async () => { renderToStaticMarkup(createElement(Answer, { message: { role: "assistant", content: "```openui-lang\nroot = Answer([])\n```\n", facts: [] } })); await new Promise((r) => setTimeout(r, 1500)); });
 
 const message = (content: string, facts: Statement[] = []): ChatMessage => ({ role: "assistant", content, facts });
-const draw = (m: ChatMessage) => renderToStaticMarkup(createElement(Answer, { message: m }));
-const drawBlocks = (code: string, facts: Statement[] = [], send?: () => void) => renderToStaticMarkup(createElement(Answer, { send, message: message("```openui-lang\n" + code + "\n```\n", facts) }));
+const draw = (m: ChatMessage) => renderToStaticMarkup(createElement(Answer, { message: m, proof: true }));
+/** As the owner sees it, with what each claim rests on. */
+const drawBlocks = (code: string, facts: Statement[] = [], send?: () => void) => show(code, facts, { send, proof: true });
+const show = (code: string, facts: Statement[], props: { send?: () => void; proof?: boolean } = {}) => renderToStaticMarkup(createElement(Answer, { ...props, message: message("```openui-lang\n" + code + "\n```\n", facts) }));
 
 test("the split between text and blocks, and the words of a broken block", () => {
   expect(splitAnswer("a\n```openui-lang\nroot = X()\n```\nb").map((p) => p.kind)).toEqual(["text", "ui", "text"]);
@@ -165,7 +167,7 @@ test("only an address the owner gave can be opened, and it leads exactly there",
 test("a card with many facts and a long address stays readable", () => {
   const url = "https://medium.com/@ada/a-very-long-title-that-says-everything-again-26edb53df78c";
   const facts = [...Array(8)].map((_, i) => fact(`f${i + 1}`, i ? {} : { relation: "link", object: undefined, detail: url }));
-  const card = (n: number) => renderToStaticMarkup(createElement(NotesContext.Provider, { value: { facts, base: "n" } }, createElement(Blocks, { code: `root = Answer([p])\np = Projects("Articles", [a])\na = Project("One", "About it", [${facts.slice(0, n).map((f) => `"${f.id}"`).join(", ")}], ["Go"], "f1")` })));
+  const card = (n: number) => renderToStaticMarkup(createElement(NotesContext.Provider, { value: { proof: true, facts, base: "n" } }, createElement(Blocks, { code: `root = Answer([p])\np = Projects("Articles", [a])\na = Project("One", "About it", [${facts.slice(0, n).map((f) => `"${f.id}"`).join(", ")}], ["Go"], "f1")` })));
   const numbers = (html: string) => [...html.matchAll(/<sup><a href="#n(\d+)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]);
   expect(numbers(card(8))).toEqual([["1", "1"], ["2", "2"]]);
   expect(card(8)).toMatch(/<button[^>]*aria-label="6 more notes"[^>]*>\+/);
@@ -178,24 +180,32 @@ test("a requirement is met only when a fact backs it, whatever the model says", 
   const code = `root = Answer([m])
 m = Match("The role", [a, b, c, d])
 a = Requirement("Go", "yes", "Built services in it.", ["f1"])
-b = Requirement("Rust", "yes", "Surely.", ["f99"])
+b = Requirement("Rust", "yes", "Wrote a kernel in it.", ["f99"])
 c = Requirement("SQL", "partly", "Something close.", ["f2"])
 d = Requirement("AWS", "expert", "x", ["f2"])`;
-  const html = drawBlocks(code, [fact("f1"), fact("f2")]);
-  expect([...html.matchAll(/class="level (\w+)"/g)].map((m) => m[1])).toEqual(["yes", "unknown", "partly"]);
+  const html = show(code, [fact("f1"), fact("f2")], { send: () => {} });
   // A level that does not exist is dropped by the parser.
-  expect(html).toContain("2 of 3 have something behind them");
+  expect([...html.matchAll(/<li class="(\w+)"/g)].map((m) => m[1])).toEqual(["yes", "unknown", "partly"]);
+  expect(html).toContain("Built services in it.");
+  expect(html).not.toContain("kernel");
+  expect(html).toContain("Ask about the open points");
 });
 
-test("a map of connections holds facts and nothing else", () => {
-  const facts = [fact("f1", { relation: "built", object: "Loom", objectType: "project", subjectType: "person" }), fact("f2", { subject: "Loom", relation: "uses", object: "Go", subjectType: "project", objectType: "programming_language" }), fact("f3", { relation: "knows", object: "Go", objectType: "programming_language" })];
-  const map = (center: string, ids: string) => drawBlocks(`root = Answer([m])\nm = ConnectionMap("Go", "${center}", ${ids})`, facts, () => {});
-  const html = map("go", '["f1", "f2", "f3"]');
-  expect(html).toContain("<h2>Go</h2>");
-  expect([...html.matchAll(/class="name">([^<]+)</g)].map((m) => m[1])).toEqual(["Loom", "Ada"]);
-  expect([...html.matchAll(/class="line"[^>]*>([^<]+)</g)].map((m) => m[1])).toEqual(["uses", "knows"]);
-  expect(html.match(/class="arc"/g)).toHaveLength(1);
-  // A name that is in no fact is not drawn. The best connected one takes the middle.
-  expect(map("Invented Corp", '["f2", "f3"]')).not.toContain("Invented");
-  expect(map("Go", '["f77"]')).not.toContain("class=\"map\"");
+test("a visitor gets the answer and its addresses, never what it rests on", () => {
+  const facts = [
+    fact("f1", { evidence: { basis: "linked", sources: [{ title: "Stop Polling", url: "https://medium.com/@ada/stop-1", quote: "q" }] } }),
+    fact("f2", { subject: "Loom", relation: "link", object: undefined, detail: "https://github.com/ada/loom" }),
+    fact("f3", { evidence: { basis: "private_source" } }),
+  ];
+  const plain = renderToStaticMarkup(createElement(Answer, { message: message("She wrote it [f1] and built Loom [f2][f3].", facts) }));
+  expect(plain).toContain("<p>She wrote it and built Loom.</p>");
+  expect([...plain.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)</g)].map((m) => [m[1], m[2]])).toEqual([["https://medium.com/@ada/stop-1", "Stop Polling"], ["https://github.com/ada/loom", "Loom"]]);
+  expect(plain).not.toMatch(/<sup|<details|rests/);
+  // An address the answer gives itself is not repeated.
+  expect(renderToStaticMarkup(createElement(Answer, { message: message("Read https://medium.com/@ada/stop-1 [f1].", facts.slice(0, 1)) })).match(/<a /g)).toHaveLength(1);
+  // An entry nothing backs is marked for the owner and left out for a visitor.
+  const block = `root = Answer([t])\nt = Timeline("Work", [a, b])\na = TimelineItem("Engineer", ["f1"], "Acme")\nb = TimelineItem("Astronaut", ["f99"], "Nasa")`;
+  expect(show(block, facts)).not.toContain("Astronaut");
+  expect(show(block, facts)).toContain("Engineer");
+  expect(drawBlocks(block, facts)).toContain("Astronaut");
 });

@@ -83,7 +83,7 @@ Hide a repository later and everything that rests only on it disappears with it.
 
 ## Let people ask
 
-<img src="docs/images/chat.png" alt="An answer with numbered notes, and the evidence behind each claim beside it" width="820">
+<img src="docs/images/chat.png" alt="A visitor asks what she is known for and gets a plain answer" width="820">
 
 Turn on the assistant page under **Sharing**. The assistant answers only from facts that the visitor may see:
 
@@ -93,7 +93,7 @@ Turn on the assistant page under **Sharing**. The assistant answers only from fa
 
 Only you can open the dashboard. Everyone else gets the assistant, also after signing in. Visitors are offered a sign-in when it would show them more, and you can require one before the first question.
 
-Claims carry numbered notes that show what they rest on. The model picks the notes, and code removes any that point to a fact it was not given. For GitHub sign-in by visitors, tick "Let other people's accounts use this app" when you create the GitHub App.
+Visitors get a plain answer and the public links that belong to it. What each claim rests on is for you: open the conversation in the dashboard and every claim carries a numbered note. The model picks the notes, and code removes any that point to a fact it was not given. For GitHub sign-in by visitors, tick "Let other people's accounts use this app" when you create the GitHub App.
 
 ## Only the assistant in public
 
@@ -134,7 +134,7 @@ Keep a key like a password. You can remove it at any time.
 - **Repository permissions.** Read-only access to the repositories you pick, with a visibility for each: hidden, everyone, signed-in visitors or invited only.
 - **Knowledge with evidence.** Facts from your documents and repositories, approved by you.
 - **Links and Medium articles.** Where else to find you, and what you wrote there.
-- **Chat with evidence.** Streamed answers with notes, a small model for simple questions, and a backup when the main one fails.
+- **Chat with evidence.** Streamed answers, checked against your facts, a small model for simple questions, and a backup when the main one fails.
 - **Conversations you can read.** Every conversation with a short summary, who it was with, and a retention period you choose (90 days by default, or forever). You can delete any of them.
 - **Limits in force.** Messages per visitor, tokens per day and model calls per answer.
 - **Public MCP server.** Six read-only tools for any MCP client, old or new.
@@ -148,7 +148,7 @@ Keep a key like a password. You can remove it at any time.
 - [x] **Foundation:** setup wizard, sign-in, models, limits, repository permissions
 - [x] **Knowledge:** import from CV, LinkedIn, GitHub and Medium into an evidence-backed graph you approve, and a public MCP server
 - [x] **Chat:** answers with evidence, tiered access, invitations, limits in force
-- [x] **Generative UI:** answers can carry a timeline, project cards, a comparison, grouped skills, a job description next to what is known, a map of connections and follow-up buttons, each claim with its evidence ([ADR 0004](docs/adr/0004-generative-ui.md))
+- [x] **Generative UI:** answers can carry a timeline, project cards, a comparison, grouped skills, a job description next to what is known and follow-up buttons, each claim with its evidence ([ADR 0004](docs/adr/0004-generative-ui.md))
 - [x] **Assistant:** conversation summaries in the dashboard, email and Telegram notifications
 - [ ] **Agent to agent:** other people's agents can talk to yours, and sensitive questions wait for your approval
 - [ ] **Reach:** an embeddable widget, a showcase of agents built with MostlyMe
