@@ -161,7 +161,7 @@ The reasoning behind these choices is in the [decision records](docs/adr).
 | `ADMIN_URL` | same as `PUBLIC_URL` | Gives the dashboard its own address and port. The public one then serves only the assistant. |
 | `ADMIN_PORT` | `3001` | The dashboard's port, used when `ADMIN_URL` is set. |
 | `DATABASE_URL` | built-in database | A Postgres address. |
-| `MOSTLYME_SECRET` | created in `DATA_DIR` | Encrypts stored keys. Back it up. |
+| `MOSTLYME_SECRET` | created in `DATA_DIR` | Encrypts stored keys. Back it up. `OPENWHOAMI_SECRET`, its old name, still works. |
 | `DATA_DIR` | `./data` | Built-in database and generated secret. |
 | `TRUSTED_PROXIES` | `0` | How many reverse proxies stand in front. Needed to limit visitors and MCP callers one by one. Set it only when this server can be reached through the proxy alone, because callers can forge the address otherwise. |
 
