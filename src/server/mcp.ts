@@ -26,7 +26,7 @@ export function mcpHandler(store: Store, version: string, owner?: OwnerTools) {
 
     server.registerTool("get_profile", { description: "Who this person is: name, summary, skills, how to get in touch and where else to find them.", annotations: readOnly },
       async () => reply(await reader.profile()));
-    server.registerTool("get_experience", { description: "Work, education, memberships, certifications and publications, newest first.", annotations: readOnly },
+    server.registerTool("get_experience", { description: "Work, volunteering, education, memberships, certifications, awards, talks and publications, newest first.", annotations: readOnly },
       async () => reply(await reader.experience()));
     server.registerTool("list_projects", { description: "Projects with a short description and the technologies they use.", annotations: readOnly },
       async () => reply(await reader.projects()));

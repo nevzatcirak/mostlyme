@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { KnowledgeEntity, KnowledgeFact } from "../src/shared/schema.js";
 import { makeGraph, MAX_NODES } from "../src/web/graph.js";
 
-const entity = (id: string, type: string, name: string, extra: Partial<KnowledgeEntity> = {}): KnowledgeEntity => ({ id, type, name, owner: false, status: "approved", visibility: "public", ...extra });
+const entity = (id: string, type: string, name: string, extra: Partial<KnowledgeEntity> = {}): KnowledgeEntity => ({ id, type, name, owner: false, status: "approved", visibility: "public", removed: false, ...extra });
 const fact = (id: string, subjectId: string, relation: string, objectId: string | null, extra: Partial<KnowledgeFact> = {}): KnowledgeFact =>
   ({ id, subjectId, subject: subjectId, relation, objectId, object: objectId, value: objectId ? null : "words", started: null, ended: null, confidence: 1, status: "approved", visibility: "public", effective: "public", evidence: [], ...extra });
 const k = {
@@ -13,9 +13,10 @@ const k = {
 test("the whole map shows types, how they connect and how much is approved", () => {
   const g = makeGraph(k)!;
   expect(g.nodes.map((n) => [n.id, n.count])).toEqual([["skill", 2], ["project", 1]]);
-  expect(g.arcs).toEqual([{ from: 0, to: 1, count: 1 }]);
+  expect(g.arcs).toEqual([{ from: 0, to: 1, count: 1, relation: "uses" }]);
   expect(g.patterns).toContainEqual({ from: "project", relation: "uses", to: "skill", count: 1 });
   expect(g.patterns).toContainEqual({ from: "project", relation: "description", to: null, count: 1 });
+  expect(g.nodes.map((n) => n.relation)).toEqual(["knows", "built"]);
   expect(g.approved).toBe(.75);
 });
 

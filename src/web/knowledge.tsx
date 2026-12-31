@@ -8,7 +8,7 @@ import { api, ApiError } from "./api.js";
 import { period } from "./dates.js";
 import { useLocale, useT } from "./i18n.js";
 import { Icon } from "./icons.js";
-import { KnowledgeMap } from "./map.js";
+import { EntityTools, KnowledgeMap } from "./map.js";
 import { useNames } from "./names.js";
 import { Field, Loaded, Notice, Sheet, useAction, useLoad, Views } from "./ui.js";
 
@@ -56,7 +56,7 @@ export function KnowledgePage({ status, view, focus }: { status: Status; view?: 
             ]}>
               {reading && at !== "sources" && <p role="status" className="mark wait">{t("knowledge.reading")}</p>}
               {at === "sources" ? <Sources {...props} /> : at === "links" ? <LinkList {...props} />
-                : at === "names" ? <Entities {...props} /> : at === "map" ? <KnowledgeMap k={k} focus={focus} />
+                : at === "names" ? <Entities {...props} /> : at === "map" ? <KnowledgeMap k={k} focus={focus} refresh={refresh} />
                 : <>{at === "review" && <Proposals {...props} />}<Facts key={at} status={at === "review" ? "proposed" : at} facts={k.facts} refresh={refresh} /></>}
             </Views>
           );
@@ -194,6 +194,7 @@ function Proposals({ k, refresh }: Props) {
   const names = useNames();
   const action = useAction();
   if (!k.proposals.length) return null;
+  const types = new Map(k.entities.map((e) => [e.id, e.type]));
   const decide = (p: Knowledge["proposals"][number], approved: boolean) => action.run(async () => { await api("/knowledge/types", "PUT", { ...p, approved }); await refresh(); });
   return (
     <div className="card">
@@ -205,7 +206,8 @@ function Proposals({ k, refresh }: Props) {
           const name = p.kind === "entity" ? names.type(p.name) : names.relation(p.name);
           return (
             <li key={p.kind + p.name}>
-              <div><strong>{name}</strong><small>{t(p.kind === "entity" ? "knowledge.kindEntity" : "knowledge.kindRelation")}</small></div>
+              <div><strong>{name}</strong><small>{t(p.kind === "entity" ? "knowledge.kindEntity" : "knowledge.kindRelation")}</small>
+                <Examples facts={k.facts.filter((f) => (p.kind === "relation" ? f.relation === p.name : types.get(f.subjectId) === p.name || types.get(f.objectId ?? "") === p.name))} /></div>
               <span className="row tight">
                 <button type="button" disabled={action.busy} aria-label={`${t("knowledge.allow")}: ${name}`} onClick={() => decide(p, true)}>{t("knowledge.allow")}</button>
                 <button type="button" className="quiet" disabled={action.busy} aria-label={`${t("knowledge.reject")}: ${name}`} onClick={() => decide(p, false)}>{t("knowledge.reject")}</button>
@@ -215,6 +217,19 @@ function Proposals({ k, refresh }: Props) {
         })}
       </ul>
     </div>
+  );
+}
+
+/** The facts a new category came from, so that the owner knows what they decide about. */
+function Examples({ facts }: { facts: KnowledgeFact[] }) {
+  const t = useT();
+  const names = useNames();
+  const [all, setAll] = useState(false);
+  return (
+    <ul className="examples">
+      {(all ? facts : facts.slice(0, 3)).map((f) => <li key={f.id}><b>{f.subject}</b> {names.relation(f.relation)} {[f.object, f.value].filter(Boolean).join(", ")}{f.evidence[0] && <small>“{f.evidence[0].quote}” · {f.evidence[0].title}</small>}</li>)}
+      {!all && facts.length > 3 && <li><button type="button" className="quiet" onClick={() => setAll(true)}>{t("knowledge.moreFacts", { count: facts.length - 3 })}</button></li>}
+    </ul>
   );
 }
 
@@ -279,8 +294,8 @@ function Facts({ facts, status, refresh }: { facts: KnowledgeFact[]; status: Fac
 }
 /** Relations that belong together for somebody who reads them. Whatever is new goes under "other". */
 const GROUPS = [
-  ["about", ["full_name", "headline", "description", "located_in", "link"]], ["work", ["works_at", "member_of"]], ["projects", ["built", "contributed_to", "uses"]], ["writing", ["wrote", "covers"]],
-  ["education", ["studied_at", "holds"]], ["skills", ["knows", "speaks"]],
+  ["about", ["full_name", "headline", "description", "located_in", "link"]], ["work", ["works_at", "member_of", "volunteered_at", "part_of"]], ["projects", ["built", "contributed_to", "uses"]], ["writing", ["wrote", "covers", "spoke_at"]],
+  ["education", ["studied_at", "holds", "received"]], ["skills", ["knows", "speaks"]],
 ] as const satisfies readonly (readonly [string, readonly string[]])[] as readonly (readonly [Group, readonly string[]])[];
 type Group = "about" | "work" | "projects" | "writing" | "education" | "skills" | "other";
 const ORDER: Group[] = ["about", "work", "projects", "writing", "education", "skills", "other"];
@@ -304,11 +319,7 @@ function Entities({ k, refresh }: Props) {
                 onBlur={(x) => { const name = x.target.value.trim(); if (name && name !== e.name) void update(e.id, { name }); }} />
               <small>{e.owner ? t("knowledge.you") : names.type(e.type)}</small>
             </div>
-            {e.status === "approved" && (
-              <select aria-label={t("knowledge.whoSees", { name: e.name })} value={e.visibility} disabled={action.busy} onChange={(x) => update(e.id, { visibility: x.target.value })}>
-                {VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}
-              </select>
-            )}
+            {e.owner ? e.status === "approved" && <select aria-label={t("knowledge.whoSees", { name: e.name })} value={e.visibility} disabled={action.busy} onChange={(x) => update(e.id, { visibility: x.target.value })}>{VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}</select> : <EntityTools entity={e} refresh={refresh} />}
           </li>
         ))}
       </ul>

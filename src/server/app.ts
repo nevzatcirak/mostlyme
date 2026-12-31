@@ -1,3 +1,4 @@
+import { CORE_ENTITY_TYPES } from "../shared/ontology.js";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { stream } from "hono/streaming";
 import { bodyLimit } from "hono/body-limit";
@@ -352,6 +353,14 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     await knowledge.updateEntity(rowId(c), input, (await actor(c)).label);
     return c.json({ ok: true });
   });
+  app.delete("/api/knowledge/entities/:id", owner, async (c) => { await knowledge.removeEntity(rowId(c), (await actor(c)).label); return c.json({ ok: true }); });
+  app.post("/api/knowledge/entities/:id/restore", owner, async (c) => { await knowledge.restoreEntity(rowId(c), (await actor(c)).label); return c.json({ ok: true }); });
+  app.post("/api/knowledge/sort", owner, async (c) => c.json({ changes: await knowledge.suggestTypes() }));
+  app.put("/api/knowledge/sort", owner, async (c) => {
+    const { changes } = await read(c, z.strictObject({ changes: z.array(z.strictObject({ id: z.string().regex(/^\d{1,18}$/), to: z.enum(CORE_ENTITY_TYPES) })).min(1).max(500) }));
+    await knowledge.retype(changes, (await actor(c)).label);
+    return c.json({ ok: true });
+  });
   app.put("/api/knowledge/types", owner, async (c) => {
     const { approved, ...type } = await read(c, z.strictObject({ kind: z.enum(["entity", "relation"]), name: z.string().max(40), approved: z.boolean() }));
     await knowledge.decideType(type, approved, (await actor(c)).label);
@@ -486,7 +495,7 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.10.0";
+const VERSION = "0.11.0";
 /** What the public address answers when the dashboard has its own. */
 const VISITOR_API = /^\/api\/(health|status|chat|requests|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
 const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;

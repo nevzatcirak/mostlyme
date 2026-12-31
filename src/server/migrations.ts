@@ -261,4 +261,23 @@ export const migrations: string[][] = [
     `CREATE UNIQUE INDEX one_source_per_article ON sources (url) WHERE kind = 'article'`,
     `INSERT INTO ontology (kind, name, status) VALUES ('relation', 'covers', 'core') ON CONFLICT (kind, name) DO UPDATE SET status = 'core'`,
   ],
+  [
+    // A richer core, see ADR 0009.
+    `INSERT INTO ontology (kind, name, status) VALUES
+      ('entity', 'group', 'core'), ('entity', 'school', 'core'), ('entity', 'event', 'core'), ('entity', 'award', 'core'),
+      ('entity', 'programming_language', 'core'), ('entity', 'technology', 'core'), ('entity', 'standard', 'core'),
+      ('relation', 'part_of', 'core'), ('relation', 'volunteered_at', 'core'), ('relation', 'received', 'core'), ('relation', 'spoke_at', 'core')
+      ON CONFLICT (kind, name) DO UPDATE SET status = 'core'`,
+    // What the relations already tell. The rest the owner sorts with "Tidy up".
+    `UPDATE entities e SET type = 'programming_language' WHERE type = 'language'
+      AND EXISTS (SELECT 1 FROM facts f WHERE f.object_id = e.id AND f.relation <> 'speaks') AND NOT EXISTS (SELECT 1 FROM facts f WHERE f.object_id = e.id AND f.relation = 'speaks')
+      AND NOT EXISTS (SELECT 1 FROM entities x WHERE x.type = 'programming_language' AND x.key = e.key)`,
+    `UPDATE entities e SET type = 'group' WHERE type = 'organization' AND name ~* '(working|community|interest|study|user) group|committee|task force|çalışma grubu|komite'
+      AND NOT EXISTS (SELECT 1 FROM entities x WHERE x.type = 'group' AND x.key = e.key)`,
+    `UPDATE entities e SET type = 'school' WHERE type = 'organization'
+      AND EXISTS (SELECT 1 FROM facts f WHERE f.object_id = e.id AND f.relation = 'studied_at') AND NOT EXISTS (SELECT 1 FROM facts f WHERE f.object_id = e.id AND f.relation = 'works_at')
+      AND NOT EXISTS (SELECT 1 FROM entities x WHERE x.type = 'school' AND x.key = e.key)`,
+    // How things were before the owner removed an entry, so that it can be undone.
+    `ALTER TABLE entities ADD COLUMN removed jsonb`,
+  ],
 ];

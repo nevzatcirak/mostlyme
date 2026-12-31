@@ -317,3 +317,60 @@ test("signing in is offered when it would reveal the repository behind a public 
   expect(await offered()).toBe(true);
   expect(await new Reader(w.api.store, 2).hasMore()).toBe(false);
 });
+
+test("types follow what the words mean, whatever the model called them", async () => {
+  const { upload, see } = await setup();
+  const text = "Skills: Go. Speaks English. Member of the Weaving Working Group of the Loom Foundation. Studied at Example University.";
+  w.answer = () => [
+    fact({ relation: "knows", object: "Go", object_type: "language", value: null, started: null, quote: "Skills: Go" }), fact({ relation: "speaks", object: "English", object_type: "skill", value: null, started: null, quote: "Speaks English" }),
+    fact({ relation: "member_of", object: "Weaving Working Group", object_type: "organization", value: null, started: null, quote: "Member of the Weaving Working Group" }),
+    fact({ subject: "Weaving Working Group", subject_type: "group", relation: "part_of", object: "Loom Foundation", object_type: "organization", value: null, started: null, quote: "Weaving Working Group of the Loom Foundation" }),
+    fact({ relation: "studied_at", object: "Example University", object_type: "organization", value: null, started: null, quote: "Studied at Example University" }),
+  ];
+  await upload(text);
+  const k = await see();
+  expect(Object.fromEntries(k.entities.filter((e) => !e.owner).map((e) => [e.name, e.type]))).toEqual({ Go: "programming_language", English: "language", "Weaving Working Group": "group", "Loom Foundation": "organization", "Example University": "school" });
+  expect(k.facts).toHaveLength(5);
+});
+
+test("a removed entry is gone for everybody, stays gone after another reading, and can come back", async () => {
+  const { b, upload, see, approve, share } = await setup();
+  w.answer = () => [fact({}), skill("Go")];
+  await upload(CV);
+  await approve("public");
+  await share();
+  const call = await mcp();
+  const id = (await see()).entities.find((e) => e.name === "Babbage & Co")!.id;
+  expect((await b.go(`/api/knowledge/entities/${id}`, { method: "DELETE" })).status).toBe(200);
+  expect(await call("search_facts", { query: "babbage" })).toEqual([]);
+  w.answer = () => [fact({ value: "Lead", started: "2021-01", quote: "Analyst at Babbage & Co since 2019-03" })];
+  await upload(CV, "again.txt");
+  expect((await see()).facts.filter((f) => f.object === "Babbage & Co").map((f) => f.status)).toEqual(["rejected", "rejected"]);
+  expect((await b.post(`/api/knowledge/entities/${id}/restore`)).status).toBe(200);
+  expect(await call("search_facts", { query: "babbage" })).toMatchObject([{ detail: "Analyst" }]);
+  const owner = (await see()).entities.find((e) => e.owner)!;
+  expect(await (await b.go(`/api/knowledge/entities/${owner.id}`, { method: "DELETE" })).json()).toEqual({ error: "entity_owner" });
+});
+
+test("tidying up only suggests, keeps to related types, and joins what is the same", async () => {
+  const { b, upload, see, approve } = await setup();
+  w.answer = () => [skill("Go"), skill("C++", "cooking, C++"), fact({})];
+  await upload(CV);
+  await approve("public");
+  // Older data can hold one language twice, once as each type.
+  await w.db.query("UPDATE entities SET type = 'skill' WHERE name = 'Go'");
+  await w.db.query("INSERT INTO entities (type, key, name, status, visibility) VALUES ('programming_language', 'go', 'Go', 'approved', 'invited')");
+  await w.db.query("INSERT INTO facts (key, subject_id, relation, object_id, confidence, status, visibility) SELECT 'k', o.id, 'uses', g.id, 1, 'approved', 'public' FROM entities o, entities g WHERE o.is_owner AND g.name = 'Go' AND g.type = 'programming_language'");
+  await w.db.query("INSERT INTO evidence SELECT f.id, s.id, 'q' FROM facts f, sources s WHERE f.key = 'k'");
+  w.answer = () => [{ n: 1, type: "project" }, { n: 2, type: "school" }, { n: 3, type: "standard" }, "junk", { n: 99, type: "skill" }];
+  const before = await see();
+  const { changes } = await (await b.post("/api/knowledge/sort")).json();
+  expect(await see()).toEqual(before);
+  const go = changes.find((c: { name: string }) => c.name === "Go");
+  expect(go).toMatchObject({ from: "skill", to: "programming_language" });
+  expect(changes.some((c: { to: string }) => c.to === "project")).toBe(false);
+  expect((await b.put("/api/knowledge/sort", { changes: [{ id: go.id, to: go.to }] })).status).toBe(200);
+  const after = await see();
+  expect(after.entities.filter((e) => e.name === "Go")).toMatchObject([{ type: "programming_language", visibility: "invited" }]);
+  expect(after.facts.filter((f) => f.object === "Go").map((f) => f.relation).sort()).toEqual(["knows", "uses"]);
+});
