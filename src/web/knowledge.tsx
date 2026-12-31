@@ -70,11 +70,17 @@ export function KnowledgePage({ status, view, focus }: { status: Status; view?: 
 
 type Props = { k: Knowledge; refresh(): Promise<void> };
 
+/** One box for everything: a file, an address, or a few words. What it is shows from what was put in. */
 function Import({ status, onAdded }: { status: Status; onAdded(view?: string): Promise<void> }) {
   const t = useT();
   const action = useAction();
   const [text, setText] = useState("");
   const [over, setOver] = useState(false);
+  const [visibility, setVisibility] = useState<Visibility | "">("");
+  const [articles, setArticles] = useState(true);
+  const said = text.trim(), link = readLink(said), medium = !!mediumAccount(said);
+  // One word with a dot in it is meant as an address, also when it is not a complete one.
+  const address = !!link || /^\S+\.[^\s.]\S*$/.test(said);
   const send = async (form: FormData) => {
     const res = await fetch("/api/knowledge/documents", { method: "POST", body: form }).catch(() => { throw new ApiError("network"); });
     if (!res.ok) throw new ApiError((await res.json().catch(() => null))?.error ?? "internal");
@@ -86,59 +92,46 @@ function Import({ status, onAdded }: { status: Status; onAdded(view?: string): P
     form.set("file", file);
     await send(form);
   });
-  return (
-    <div className="import">
-      <Notice code={action.error} />
-      <label className={over ? "drop over" : "drop"} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files[0]); }}>
-        <strong>{t("knowledge.file")}</strong><small>{t("knowledge.fileHint")}</small>
-        <input type="file" accept=".pdf,.txt,.md,.csv" disabled={action.busy} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; upload(file); }} />
-      </label>
-      <AddLink onAdded={onAdded} />
-      {status.githubApp && <div className="option"><div><strong>{t("knowledge.repos")}</strong><small>{t("knowledge.reposHint")}</small></div><button type="button" disabled={action.busy} aria-label={t("knowledge.repos")} onClick={() => action.run(async () => { await api("/knowledge/repos", "POST"); await onAdded(); })}>{t("knowledge.read")}</button></div>}
-      <form onSubmit={(e) => { e.preventDefault(); void action.run(async () => { const form = new FormData(); form.set("title", t("knowledge.note")); form.set("text", text); await send(form); }); }}>
-        <Field label={t("knowledge.write")} hint={t("knowledge.writeHint")}>
-          {(p) => <textarea {...p} required disabled={action.busy} rows={3} maxLength={20000} value={text} onChange={(e) => setText(e.target.value)} />}
-        </Field>
-        <button disabled={action.busy || !text.trim()}>{t("knowledge.add")}</button>
-      </form>
-    </div>
-  );
-}
-
-/** One box for any address. What it is shows from the address itself. */
-function AddLink({ onAdded }: { onAdded(view?: string): Promise<void> }) {
-  const t = useT();
-  const action = useAction();
-  const [address, setAddress] = useState("");
-  const [visibility, setVisibility] = useState<Visibility | "">("");
-  const [articles, setArticles] = useState(true);
-  const link = readLink(address), medium = !!mediumAccount(address);
-  return (
-    <form className="add-link" onChange={action.clear} onSubmit={(e) => { e.preventDefault(); void action.run(async () => {
+  const add = () => void action.run(async () => {
+    if (address) {
       if (!link) throw new ApiError("link_invalid");
-      const { reading } = await api<{ reading: number }>("/knowledge/links", "POST", { address, visibility, articles: medium && articles });
-      await onAdded(reading ? "sources" : "links");
-    }); }}>
-      <Field label={t("links.add")} hint={link ? t("links.is", { site: link.site }) : t("links.addHint")}>
-        {(p) => <input {...p} required inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={300} placeholder={t("links.example")} disabled={action.busy} value={address} onChange={(e) => setAddress(e.target.value)} />}
-      </Field>
-      {medium && <label className="check"><input type="checkbox" checked={articles} disabled={action.busy} onChange={(e) => setArticles(e.target.checked)} /><span>{t("links.articles")}<small>{t("links.articlesHint")}</small></span></label>}
-      <Notice code={action.error} />
-      <div className="row">
-        <select aria-label={t("links.who")} required disabled={action.busy} value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
-          <option value="" disabled>{t("links.who")}</option>
-          {VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}
-        </select>
-        <button disabled={action.busy || !address.trim()}>{t("knowledge.add")}</button>
+      const { reading } = await api<{ reading: number }>("/knowledge/links", "POST", { address: said, visibility, articles: medium && articles });
+      return onAdded(reading ? "sources" : "links");
+    }
+    const form = new FormData();
+    form.set("title", t("knowledge.note"));
+    form.set("text", said);
+    await send(form);
+  });
+  return (
+    <form className="import" onSubmit={(e) => { e.preventDefault(); add(); }}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }} onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files[0]); }}>
+      <div className={over ? "composer over" : "composer"}>
+        <textarea aria-label={t("add.box")} aria-describedby={link ? undefined : "add-hint"} placeholder={t("add.placeholder")} rows={address ? 2 : 5} maxLength={20000} autoCapitalize={address ? "none" : undefined} disabled={action.busy} value={text}
+          onChange={(e) => { setText(e.target.value); action.clear(); }} onKeyDown={(e) => { if (address && e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form!.requestSubmit(); } }} />
+        <div className="composer-bar">
+          <label className="button file"><Icon name="clip" />{t("add.file")}<input type="file" className="unseen" accept=".pdf,.txt,.md,.csv" disabled={action.busy} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; upload(file); }} /></label>
+          <button className="primary" disabled={action.busy || !said}>{t(action.busy ? "add.busy" : "knowledge.add")}</button>
+        </div>
       </div>
+      <Notice code={action.error} />
+      {link ? <div className="found">
+        <p><b>{link.site}</b> {t("links.is")}</p>
+        <Field label={t("links.who")}>{(p) => <select {...p} required disabled={action.busy} value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
+          <option value="" disabled>{t("add.choose")}</option>
+          {VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}
+        </select>}</Field>
+        {medium && <label className="check"><input type="checkbox" checked={articles} disabled={action.busy} onChange={(e) => setArticles(e.target.checked)} /><span>{t("links.articles")}<small>{t("links.articlesHint")}</small></span></label>}
+      </div> : <small id="add-hint">{t("add.hint")}</small>}
+      {status.githubApp && !said && <ul className="items more"><Row mark={<Icon name="code" />} title={t("knowledge.repos")} note={t("knowledge.reposHint")} disabled={action.busy} onOpen={() => action.run(async () => { await api("/knowledge/repos", "POST"); await onAdded(); })} /></ul>}
     </form>
   );
 }
 
 /** A short line for one thing. Everything that can be done with it opens beside it. */
-function Row({ mark, title, note, side, onOpen }: { mark?: ReactNode; title: string; note?: string; side?: string; onOpen(): void }) {
+function Row({ mark, title, note, side, disabled, onOpen }: { mark?: ReactNode; title: string; note?: string; side?: string; /** Given for a row that does something at once instead of opening a panel. */ disabled?: boolean; onOpen(): void }) {
   return (
-    <li><button type="button" className="item" aria-haspopup="dialog" onClick={onOpen}>
+    <li><button type="button" className="item" aria-haspopup={disabled === undefined ? "dialog" : undefined} disabled={disabled} onClick={onOpen}>
       {mark}<span className="item-name"><b>{title}</b>{note && <small>{note}</small>}</span>{side && <span className="item-side">{side}</span>}<Icon name="chevron" />
     </button></li>
   );
