@@ -245,6 +245,7 @@
   "chat.known": "{label} olarak giriş yapıldı",
   "chat.invited": "Davetli: {label}",
   "chat.leave": "Çıkış yap",
+  "chat.moreNotes": "{n} dayanak daha",
   "chat.note": "Dayanak {n}",
   "chat.evidence": "Dayanaklar ({count})",
   "chat.privateSource": "Herkese açık olmayan bir kaynağa dayanıyor.",

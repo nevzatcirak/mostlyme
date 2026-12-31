@@ -12,16 +12,18 @@ export const useNotes = () => useContext(NotesContext);
 export function Cite({ ids, required = false }: { ids: readonly unknown[]; /** Say so when nothing backs the claim. */ required?: boolean }) {
   const t = useT();
   const { facts, base, open } = useNotes();
-  const numbers = ids.flatMap((id) => { const i = facts.findIndex((f) => f.id === id); return i < 0 ? [] : [i + 1]; });
+  const numbers = [...new Set(ids.flatMap((id) => { const i = facts.findIndex((f) => f.id === id); return i < 0 ? [] : [i + 1]; }))];
   if (required && !numbers.length) return <span className="tag bare">{t("answer.unbacked")}</span>;
-  return <>{[...new Set(numbers)].map((n) => <sup key={n}><a href={`#${base}${n}`} aria-label={t("chat.note", { n })} onClick={(e) => {
+  // A long row of numbers hides the claim it belongs to. The last one stands for the rest, and leads to where they start.
+  const more = numbers.length > 3 ? numbers.length - 2 : 0;
+  return <>{(more ? numbers.slice(0, 3) : numbers).map((n, i) => <sup key={n}><a href={`#${base}${n}`} aria-label={more && i === 2 ? t("chat.moreNotes", { n: more }) : t("chat.note", { n })} onClick={(e) => {
     // The address after # belongs to the app, so move there without changing it.
     e.preventDefault();
     if (open) return open(n);
     const note = document.getElementById(`${base}${n}`);
     note?.closest("details")?.setAttribute("open", "");
     note?.focus();
-  }}>{n}</a></sup>)}</>;
+  }}>{more && i === 2 ? `+${more}` : n}</a></sup>)}</>;
 }
 
 /** One note: the fact in words, and where it comes from. */
