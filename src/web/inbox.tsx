@@ -27,9 +27,13 @@ function Requests({ waiting, refresh }: { waiting: number; refresh(): Promise<vo
   const t = useT();
   const { locale } = useLocale();
   const loaded = useLoad<VisitorRequest[]>("/requests");
-  // A new request, or an answer given over MCP, changes the number before it changes this list.
+  // Requests arrive, are answered over MCP and get their mail delivered while this list is open.
   const { load } = loaded;
-  useEffect(load, [load, waiting]);
+  useEffect(() => {
+    load();
+    const timer = setInterval(() => { if (!document.hidden) load(); }, 15_000);
+    return () => clearInterval(timer);
+  }, [load, waiting]);
   const [open, setOpen] = useState<{ r: VisitorRequest; status: RequestAnswer["status"] } | null>(null);
   const action = useAction();
   const answer = async (id: string, body: RequestAnswer) => { loaded.setData(await api<VisitorRequest[]>(`/requests/${id}`, "PUT", body)); await refresh(); };

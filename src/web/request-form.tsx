@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { ChatState, RequestDraft, SentRequest } from "../shared/schema.js";
 import { api } from "./api.js";
 import { useLocale, useT } from "./i18n.js";
@@ -6,11 +5,10 @@ import { Icon } from "./icons.js";
 import { Field, Notice, useAction } from "./ui.js";
 
 /** The one way a request leaves the chat: the visitor reads it, corrects it and sends it. */
-export function RequestForm({ draft, conversation, person, onSent, onCancel }: { draft: RequestDraft; conversation: string; person: string; onSent(all: ChatState["requests"]): void; onCancel(): void }) {
+export function RequestForm({ draft: v, set, conversation, person, onSent, onCancel }: { draft: RequestDraft; /** Kept by the conversation, so asking something else does not empty the form. */ set(v: RequestDraft): void; conversation: string; person: string; onSent(all: ChatState["requests"]): void; onCancel(): void }) {
   const t = useT();
   const { locale } = useLocale();
   const action = useAction();
-  const [v, set] = useState(draft);
   const meeting = v.kind === "meeting";
   return (
     <form className="request" aria-label={t(meeting ? "request.meeting" : "request.message")} onSubmit={(e) => { e.preventDefault(); void action.run(async () => onSent(await api<SentRequest[]>("/requests", "POST", { ...v, conversation, locale }))); }}>

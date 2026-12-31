@@ -56,7 +56,8 @@ export function useLoad<T>(path: string) {
 
 export function Loaded<T>({ of, children }: { of: ReturnType<typeof useLoad<T>>; children: (data: T) => ReactNode }) {
   const t = useT();
-  if (of.error) return <><Notice code={of.error} /><button type="button" onClick={of.load}>{t("retry")}</button></>;
+  // A failed look in the background keeps what is on the page, and what is being typed there.
+  if (of.error && of.data === null) return <><Notice code={of.error} /><button type="button" onClick={of.load}>{t("retry")}</button></>;
   return of.data === null ? <p role="status">{t("loading")}</p> : children(of.data);
 }
 
