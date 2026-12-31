@@ -2,11 +2,13 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, ty
 import { MAX_MESSAGE, type ChatEvent, type ChatMessage, type ChatState, type RequestDraft, type Status } from "../shared/schema.js";
 import { api, ApiError } from "./api.js";
 import { Answer, Note } from "./answer.js";
-import { useT, type Key } from "./i18n.js";
+import { useLocale, useT, type Key } from "./i18n.js";
 import { Icon, StopIcon, type IconName } from "./icons.js";
+import { Mark } from "./logo.js";
 import { RequestForm, Sent } from "./request-form.js";
 import { SignInButton } from "./signin.js";
 import { LanguagePicker, Notice, REPO_URL, useAction, useMedia } from "./ui.js";
+import { whose } from "./whose.js";
 import "./assistant.css";
 
 /** Reads the answer line by line while it is being written. */
@@ -47,8 +49,9 @@ const Face = ({ name }: { name: string }) => <span className="face" aria-hidden=
 
 function Greeting({ status, children, extra }: { status: Status; children: string; extra?: ReactNode }) {
   const t = useT();
+  const { locale } = useLocale();
   const { name, person } = status.assistant;
-  return <div className="greeting"><h1>{t("public.greeting", { name })}</h1>{person && <p className="whose">{t("public.whose", { person })}</p>}<p>{children}</p>{extra}<Elsewhere status={status} /></div>;
+  return <div className="greeting"><h1>{t("public.greeting", { name })}</h1>{person && <p className="whose">{t("public.whose", { person: whose(person, locale) })}</p>}<p>{children}</p>{extra}<Elsewhere status={status} /></div>;
 }
 
 /** Where else to find the owner. */
@@ -64,9 +67,11 @@ function Bar({ status, refresh, onNew }: { status: Status; refresh(): Promise<vo
   const id = useId();
   const action = useAction();
   const { access, label, logins } = status.visitor;
+  const { locale } = useLocale();
+  const { name, person } = status.assistant;
   return (
     <header className="bar-top">
-      <div className="who"><Face name={status.assistant.name} /><strong>{status.assistant.name}</strong></div>
+      <div className="who"><Face name={name} /><div><strong>{name}</strong>{person && <small>{t("public.whose", { person: whose(person, locale) })}</small>}</div></div>
       {onNew && <button type="button" className="quiet" onClick={onNew}><Icon name="compose" /><span className="wide-only">{t("chat.new")}</span><span className="unseen phone-only">{t("chat.new")}</span></button>}
       <button type="button" className="quiet" popoverTarget={id} aria-label={t("chat.menu")}>{access !== "public" && <span className="guest">{label}</span>}<Icon name="more" /></button>
       <div id={id} popover="auto" className="menu-pop">
@@ -207,6 +212,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
             : <button className="go primary" aria-label={t("chat.send")} disabled={!draft.trim()}><Icon name="send" /></button>}
         </form>
         <small>{status.visitor.retentionDays === null ? t("chat.privacyForever") : t("chat.privacy", { days: status.visitor.retentionDays })}</small>
+        {messages.length === 0 && <a className="made" href={REPO_URL} target="_blank" rel="noreferrer"><Mark size={14} />{t("builtWith")}</a>}
       </div>
       {notes && <Notes key={messages.indexOf(notes.message)} {...notes} onClose={() => setNotes(null)} />}
     </div>

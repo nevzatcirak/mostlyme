@@ -6,7 +6,7 @@ useWorld();
 
 test("setup with GitHub: unlock, create the App, sign in, own the instance", async () => {
   const b = new Browser();
-  expect((await b.json("/api/status"))).toMatchObject({ claimed: false, session: "none", assistant: { name: "Cirak" } });
+  expect((await b.json("/api/status"))).toMatchObject({ claimed: false, session: "none", assistant: { name: "Mostly Me" } });
   expect((await b.unlock()).status).toBe(200);
   expect((await b.put("/api/settings/assistant", { name: "Jeeves", locale: "tr", tone: "playful" })).status).toBe(200);
   expect((await b.createApp()).headers.get("location")).toBe("/admin");

@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/banner.png" alt="MostlyMe by NEV: a terminal where whoami is answered with mostly me, the rest is AI" width="100%"></p>
+<p align="center"><img src="docs/images/banner.png" alt="MostlyMe: a terminal where whoami is answered with mostly me, the rest is AI" width="100%"></p>
 
 <h1 align="center">MostlyMe</h1>
 
@@ -62,7 +62,7 @@ Give me the setup code when it starts. Never ask me to paste an API key into thi
 
 | | |
 |---|---|
-| **1. Name it.** The default is Cirak, from *çırak*, Turkish for apprentice. Yours can be anything. | **2. Sign in with GitHub or Google.** The first account in owns the instance. |
+| **1. Name it.** Yours is “Mostly” and your first name, unless you have a better idea. | **2. Sign in with GitHub or Google.** The first account in owns the instance. |
 | <img src="docs/images/setup-name.png" alt="Setup step asking for the assistant's name, language and tone"> | <img src="docs/images/setup-signin.png" alt="Setup step offering GitHub or Google sign-in"> |
 | **3. Connect models.** A main model, plus an optional small model and backup. | **4. Choose repositories.** Each one stays hidden until you say who may see it. |
 | <img src="docs/images/setup-models.png" alt="Models step with a tested Anthropic connection"> | <img src="docs/images/dashboard-repos.png" alt="Dashboard listing repositories with a visibility for each"> |
@@ -114,7 +114,7 @@ When a visitor wants to meet you or leave a message, your assistant shows a shor
 Turn on open access under **Sharing**, then anyone can connect:
 
 ```bash
-claude mcp add --transport http cirak https://your.domain/mcp
+claude mcp add --transport http mostlyme https://your.domain/mcp
 ```
 
 It is read-only, shows only what everyone may see, and runs no model, so it costs you nothing. Every answer says whether a claim has a public source, a private one, or is your own word.
@@ -122,7 +122,7 @@ It is read-only, shows only what everyone may see, and runs no model, so it cost
 For your own tools, create a key on the same page. With it they see everything you approved, your requests and conversations, and can record your answer to a request:
 
 ```bash
-claude mcp add --transport http cirak-owner https://your.domain/mcp --header "Authorization: Bearer mme_…"
+claude mcp add --transport http mostlyme-owner https://your.domain/mcp --header "Authorization: Bearer mme_…"
 ```
 
 Keep a key like a password. You can remove it at any time.

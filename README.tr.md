@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/banner.png" alt="NEV imzalı MostlyMe: whoami komutuna “çoğu benim, gerisi yapay zekâ” diye cevap veren terminal" width="100%"></p>
+<p align="center"><img src="docs/images/banner.png" alt="MostlyMe: whoami komutuna “çoğu benim, gerisi yapay zekâ” diye cevap veren terminal" width="100%"></p>
 
 <h1 align="center">MostlyMe</h1>
 
@@ -38,7 +38,7 @@ Sunucuda `.env` dosyasına `PUBLIC_URL=https://alan.adin` ekle ve 3000 portunun 
 
 ## Kurulum
 
-1. **İsim ver.** Varsayılan isim Cirak, yani "çırak". İstediğin ismi verebilirsin.
+1. **İsim ver.** Önerilen isim “Mostly” ve kendi adın. İstediğin ismi verebilirsin.
 2. **GitHub veya Google ile giriş yap.** İlk giren hesap kurulumun sahibi olur.
 3. **Modelleri bağla.** Ana modelin yanına isteğe bağlı küçük ve yedek model ekleyebilirsin.
 4. **Repoları seç.** Her repo, kimin görebileceğini belirleyene kadar gizli kalır.
@@ -86,7 +86,7 @@ Bir ziyaretçi seninle görüşmek ya da mesaj bırakmak istediğinde asistanın
 **Paylaşım** bölümünden herkese açık erişimi aç, sonra isteyen bağlansın:
 
 ```bash
-claude mcp add --transport http cirak https://alan.adin/mcp
+claude mcp add --transport http mostlyme https://alan.adin/mcp
 ```
 
 Salt okunurdur, yalnızca herkese açık bilgileri gösterir ve model çalıştırmadığı için sana maliyeti olmaz. Her cevap, bilginin açık bir kaynağa mı, gizli bir kaynağa mı yoksa senin beyanına mı dayandığını söyler.
@@ -94,7 +94,7 @@ Salt okunurdur, yalnızca herkese açık bilgileri gösterir ve model çalışt�
 Kendi araçların için aynı sayfadan bir anahtar oluştur. Anahtarla onayladığın her şeyi, istekleri ve konuşmaları görürler, bir isteğe verdiğin yanıtı da kaydedebilirler:
 
 ```bash
-claude mcp add --transport http cirak-owner https://alan.adin/mcp --header "Authorization: Bearer mme_…"
+claude mcp add --transport http mostlyme-owner https://alan.adin/mcp --header "Authorization: Bearer mme_…"
 ```
 
 Anahtarı parola gibi sakla. İstediğin an kaldırabilirsin.

@@ -1,7 +1,6 @@
 /* The owner's side. One job per screen; what is only needed now and then opens in a sheet. */
 .top { display: flex; align-items: center; gap: 12px 48px; min-height: 64px; padding: 8px max(var(--side), calc((100% - 1240px) / 2 + var(--side))); border-bottom: 1px solid var(--hair); }
-.brand { display: flex; align-items: center; gap: 12px; font-size: 19px; font-weight: 700; letter-spacing: -.02em; color: inherit; text-decoration: none; }
-.brand svg { display: block; }
+.brand { font-size: 21px; color: inherit; text-decoration: none; }
 .top-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .top .notice { margin: 0; }
 .menu { display: flex; gap: 24px; }

@@ -279,7 +279,7 @@ test("a new conversation is announced with who, when, the first question and a l
   expect(mail.envelope).toMatchObject({ from: "bot@me.example", to: ["owner@me.example"] });
   expect(mail.head).toMatch(/Content-Type: text\/plain/);
   expect(mail.head).not.toMatch(/multipart|text\/html/);
-  expect(mail.body).toContain("Cirak has a new conversation.");
+  expect(mail.body).toContain("Mostly Me has a new conversation.");
   expect(mail.body).toContain("Who: Anonymous visitor");
   expect(mail.body).toContain("When: Mar 1, 2026, 10:00 AM (UTC)");
   expect(mail.body).toContain("First question: “What do you build?”");
@@ -514,7 +514,7 @@ test("a flood of new conversations becomes one message after a handful", async (
   expect(burst.body).toContain(`${30 - BURST_AFTER} since`);
   expect(burst.body.split("\n").filter((l) => l.startsWith("• "))).toHaveLength(20);
   expect(burst.body).toContain("…and 5 more.");
-  expect(burst.head).toMatch(/Subject: Cirak: 25 more conversations/);
+  expect(burst.head).toMatch(/Subject: Mostly Me: 25 more conversations/);
   await tick(new Date(+t0 + 10 * 3_600_000).toISOString());
   expect(mails).toHaveLength(BURST_AFTER + 1);
   expect((await b.json("/api/notifications")).recent.filter((d: any) => d.state === "failed")).toEqual([]);
