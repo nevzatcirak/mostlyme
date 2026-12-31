@@ -10,7 +10,7 @@ The owner has accounts of different kinds. That a travel page exists may be know
 ## Decisions
 
 ### Three decisions per account
-A connected account has three visibilities: that it exists (the link), what was shared there, and its numbers. Each is one of hidden, everyone, signed in or invited. All start hidden, also for an account that everybody knows. A part is never more open than the account itself: the view `account_access` takes the stricter of the two, so every reader gets the same answer.
+A connected account has three visibilities: that it exists (the link), what was shared there, and its numbers. Each is one of hidden, everyone, signed in or invited. All start hidden, also for an account that everybody knows, and again when it is disconnected and connected anew. A part is never more open than the account itself: the view `account_access` takes the stricter of the two, so every reader gets the same answer.
 
 Order can tell a secret too. Posts are sorted by views only for those who may see the numbers.
 
@@ -27,7 +27,7 @@ The owner makes a token for their own professional account and pastes it. For an
 - It is renewed every 30 days, whether or not a refresh schedule is set. It ends after 60 days without that.
 - We only read. Nothing is posted, liked or answered.
 
-Up to 300 posts are known, and the newest 50 get their numbers looked up at each refresh. Posts are not turned into facts and no model reads them on import.
+Each refresh reads the newest 300 posts and looks up the numbers of the newest 50. Older ones that are known already stay as they were. Posts are not turned into facts and no model reads them on import.
 
 ## Consequences
 

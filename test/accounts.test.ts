@@ -102,6 +102,42 @@ test("reading again takes what changed, drops what was deleted and keeps numbers
   expect(((await b.json("/api/knowledge")) as Knowledge).links).toHaveLength(1);
 });
 
+test("a new connection starts private again, a new token for the same one does not", async () => {
+  const { b, connect, show, link, as } = await site();
+  w.insta = travel();
+  await connect(); await show({ visibility: "public", posts: "public", stats: "public" });
+  await connect(TOKEN + "b");
+  expect(await link()).toMatchObject({ visibility: "public", posts: "public", stats: "public" });
+  // The id may be typed with a zero in front, and is still the same link.
+  await b.go("/api/knowledge/links/01/account", { method: "DELETE" });
+  expect(await w.api.store.secret("instagram.1")).toBeNull();
+  await connect();
+  expect(await link()).toMatchObject({ visibility: "public", posts: "hidden", stats: "hidden" });
+  expect(await as(1).posts()).toEqual([]);
+
+  // A reading that began before it was disconnected leaves the new connection alone.
+  let again = false;
+  w.during = async (url) => { if (!again && url.includes("/17/media")) { again = true; await b.go("/api/knowledge/links/1/account", { method: "DELETE" }); await connect(); w.insta = travel([post(1)]); } };
+  await b.post("/api/knowledge/refresh", { id: "link:1" });
+  expect(await as(9).posts()).toHaveLength(3);
+});
+
+test("texts stay when Instagram does not give them, and one broken token does not stop the others", async () => {
+  const { b, connect, as } = await site();
+  w.insta = travel();
+  await connect();
+  w.insta = (path, q) => (q.get("fields")?.includes("caption") ? refuse(100) : travel([post(3, { caption: undefined })])(path, q));
+  await b.post("/api/knowledge/refresh", { id: "link:1" });
+  expect((await as(9).posts()).map((p) => p.text)).toEqual(["Trip 3"]);
+  await b.post("/api/knowledge/links", { address: "instagram.com/other", visibility: "hidden" });
+  w.insta = (path, q) => (path === "/me" ? Response.json({ user_id: "17", username: "other" }) : travel()(path, q));
+  await b.put("/api/knowledge/links/2/account", { token: TOKEN });
+  await w.db.query("UPDATE accounts SET renew_at = now() - interval '1 minute'");
+  await w.db.query("UPDATE secrets SET sealed = 'broken' WHERE name = 'instagram.1'");
+  await w.api.refresh.tick();
+  expect(await w.api.store.secret("instagram.2")).toBe(TOKEN + "-new");
+});
+
 test("the token is renewed before it ends, without a schedule, and goes with the link", async () => {
   const { b, connect } = await site();
   w.insta = travel();

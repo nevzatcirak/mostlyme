@@ -41,6 +41,12 @@ import { VISITOR_DAYS, Visitors, type Visitor } from "./visitors.js";
 type Vars = { Variables: { session: SessionKind | null; visitor: Visitor | null } };
 type Ctx = Context<Vars>;
 
+/** The posts an answer may link to: the newest, and the most viewed that the assistant can be asked for. */
+async function postLinks(reader: Reader) {
+  const posts = [...await reader.posts({ limit: 50 }), ...await reader.posts({ sort: "views", limit: 15 })];
+  return [...new Map(posts.map((p) => [p.address, { site: p.site, url: p.address }])).values()];
+}
+
 export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, db: Db, http: typeof fetch = fetch, clientIp: (c: Context) => string = () => "local", models?: OpenModel, notifications?: Partial<NotifierDeps>) {
   const store = new Store(db, new Vault(env.secret));
   const auth = new Auth(db);
@@ -154,7 +160,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
         access: ACCESS[rank], label: c.get("visitor")?.label ?? null,
         logins: visitorLogins,
         links: who && sharing.chat ? await visibleLinks(store, rank) : [],
-        posts: who && sharing.chat ? (await new Reader(store, rank).posts({ limit: 50 })).map((p) => ({ site: p.site, url: p.address })) : [],
+        posts: who && sharing.chat ? await postLinks(new Reader(store, rank)) : [],
         contact: !!sharing.contact && rank >= { public: 1, known: 2, invited: 3, hidden: 9 }[sharing.contactVisibility],
         signIn: rank > 1 ? "none" : sharing.chatFor === "known" ? "required" : visitorLogins.length && (await new Reader(store, rank).hasMore()) ? "more" : "none",
         retentionDays: retention.days,
@@ -290,7 +296,8 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   notifyRoutes(app, notifier, owner, actor);
 
   // ---- Repositories ----
-  const rowId = (c: Ctx) => z.string().regex(/^\d{1,18}$/).parse(c.req.param("id"));
+  // Without zeros in front, because secrets and refreshes are named after it.
+  const rowId = (c: Ctx) => String(BigInt(z.string().regex(/^\d{1,18}$/).parse(c.req.param("id"))));
   app.get("/api/repos", owner, async (c) => c.json(await github.list()));
   app.post("/api/repos/sync", owner, async (c) => {
     await github.sync();

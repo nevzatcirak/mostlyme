@@ -27,7 +27,12 @@ export class Instagram {
     await this.store.db.tx(async (q) => {
       await this.store.setSecret(secretOf(link), token, q);
       // It may be close to its 60 days already. A token can be renewed once it is a day old.
-      await q.query("INSERT INTO accounts (link_id, renew_at) VALUES ($1, now() + interval '2 days') ON CONFLICT (link_id) DO UPDATE SET renew_at = excluded.renew_at", [link]);
+      const [known] = await q.query("UPDATE accounts SET renew_at = now() + interval '2 days' WHERE link_id = $1 RETURNING link_id", [link]);
+      if (!known) {
+        await q.query("INSERT INTO accounts (link_id, renew_at) VALUES ($1, now() + interval '2 days')", [link]);
+        // A new connection starts private, whatever was chosen for an earlier one.
+        await q.query("UPDATE links SET posts_visibility = 'hidden', stats_visibility = 'hidden' WHERE id = $1", [link]);
+      }
       await this.store.audit(actor, "account.connected", { link: row.url }, q);
     });
   }
@@ -35,9 +40,10 @@ export class Instagram {
   /** Forgets the token and everything read with it. The link stays. */
   async disconnect(link: string, actor: string) {
     await this.store.db.tx(async (q) => {
+      // The secret first, as everywhere, so that two changes at once wait for each other.
+      await this.store.setSecret(secretOf(link), null, q);
       const [row] = await q.query("DELETE FROM accounts a USING links l WHERE a.link_id = $1 AND l.id = a.link_id RETURNING l.url", [link]);
       if (!row) throw new Problem(404, "not_found");
-      await this.store.setSecret(secretOf(link), null, q);
       await q.query("DELETE FROM refreshes WHERE id = $1", [`link:${link}`]);
       await this.store.audit(actor, "account.disconnected", { link: row.url }, q);
     });
@@ -45,25 +51,25 @@ export class Instagram {
 
   /** Brings posts and numbers up to date. Says how many posts are new. */
   async read(link: string) {
-    const token = await this.store.secret(secretOf(link));
-    if (!token) throw new Problem(400, "instagram_token");
+    const [[account], token] = await Promise.all([this.store.db.query("SELECT connection FROM accounts WHERE link_id = $1", [link]), this.store.secret(secretOf(link))]);
+    if (!account || !token) throw new Problem(400, "instagram_token");
     const me = await this.me(token);
-    const { media, complete } = await this.media(token, String(me.user_id ?? me.id));
+    const { media, complete, captions } = await this.media(token, String(me.user_id ?? me.id));
     const month = await this.month(token, String(me.user_id ?? me.id));
     const numbers = month ? await this.numbers(token, media.slice(0, MEASURED)) : new Map<string, object>();
     return this.store.db.tx(async (q) => {
-      const [known] = await q.query("UPDATE accounts SET profile = $2::jsonb, insights = $3, read_at = now() WHERE link_id = $1 RETURNING link_id", [link,
-        JSON.stringify({ username: me.username, name: me.name ?? "", followers: me.followers_count ?? null, following: me.follows_count ?? null, posts: me.media_count ?? null, ...(month ?? {}) }), !!month]);
-      // Disconnected in the meantime.
+      const [known] = await q.query("UPDATE accounts SET profile = $2::jsonb, insights = $3, read_at = now() WHERE link_id = $1 AND connection = $4 RETURNING link_id", [link,
+        JSON.stringify({ username: me.username, name: me.name ?? "", followers: me.followers_count ?? null, following: me.follows_count ?? null, posts: me.media_count ?? null, ...(month ?? {}) }), !!month, account.connection]);
+      // Disconnected in the meantime, perhaps connected anew.
       if (!known) return 0;
       let fresh = 0;
       for (const m of media) {
         const stats = { ...(m.like_count !== undefined && { likes: m.like_count }), ...(m.comments_count !== undefined && { comments: m.comments_count }), ...numbers.get(m.id) };
         const kind = m.media_product_type === "REELS" ? "reel" : m.media_type === "CAROUSEL_ALBUM" ? "album" : m.media_type === "VIDEO" ? "video" : "photo";
         const [row] = await q.query(
-          `INSERT INTO posts (link_id, post_id, url, kind, caption, at, stats) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
-           ON CONFLICT (link_id, post_id) DO UPDATE SET url = excluded.url, kind = excluded.kind, caption = excluded.caption, stats = posts.stats || excluded.stats RETURNING xmax = 0 AS fresh`,
-          [link, m.id, m.permalink, kind, (m.caption ?? "").slice(0, 2200), m.timestamp, JSON.stringify(stats)]);
+          `INSERT INTO posts (link_id, post_id, url, kind, caption, at, stats) VALUES ($1, $2, $3, $4, coalesce($5, ''), $6, $7::jsonb)
+           ON CONFLICT (link_id, post_id) DO UPDATE SET url = excluded.url, kind = excluded.kind, caption = coalesce($5, posts.caption), stats = posts.stats || excluded.stats RETURNING xmax = 0 AS fresh`,
+          [link, m.id, m.permalink, kind, captions ? (m.caption ?? "").slice(0, 2200) : null, m.timestamp, JSON.stringify(stats)]);
         if (row!.fresh) fresh++;
       }
       // Deleted there means gone here. What is older than the pages read stays.
@@ -76,9 +82,9 @@ export class Instagram {
   async keep() {
     const due = await this.store.db.query("UPDATE accounts SET renew_at = now() + interval '1 day' WHERE renew_at < now() RETURNING link_id::text AS id");
     for (const { id } of due) {
-      const token = await this.store.secret(secretOf(id));
-      if (!token) continue;
       try {
+        const token = await this.store.secret(secretOf(id));
+        if (!token) continue;
         const { access_token } = await this.get<{ access_token?: string }>(RENEW, { grant_type: "ig_refresh_token", access_token: token });
         if (!access_token) throw new Problem(502, "instagram_failed");
         await this.store.db.tx(async (q) => {
@@ -110,9 +116,9 @@ export class Instagram {
       const found = await load().catch((e) => { if (page || !(e instanceof Problem) || e.code !== "instagram_failed") throw e; fields = basic; return load(); });
       media.push(...(found.data ?? []).filter((m) => m.id && m.timestamp && /^https:\/\/www\.instagram\.com\//.test(m.permalink ?? "")));
       after = found.paging?.cursors?.after ?? "";
-      if (!found.paging?.next || !after) return { media, complete: true };
+      if (!found.paging?.next || !after) return { media, complete: true, captions: fields !== basic };
     }
-    return { media, complete: false };
+    return { media, complete: false, captions: fields !== basic };
   }
 
   /** Views and reach of the last 30 days, or null when the token may not read numbers. */

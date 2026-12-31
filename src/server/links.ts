@@ -34,9 +34,9 @@ export class Links {
 
   async remove(id: string, actor: string) {
     await this.store.db.tx(async (q) => {
+      await this.store.setSecret(`instagram.${id}`, null, q);
       const [row] = await q.query("DELETE FROM links WHERE id = $1 RETURNING url", [id]);
       if (!row) throw new Problem(404, "not_found");
-      await this.store.setSecret(`instagram.${id}`, null, q);
       await q.query("DELETE FROM refreshes WHERE id = $1", [`link:${id}`]);
       await this.store.audit(actor, "link.removed", { link: row.url }, q);
     });

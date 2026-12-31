@@ -300,6 +300,7 @@ export const migrations: string[][] = [
     `CREATE TABLE accounts (
       link_id bigint PRIMARY KEY REFERENCES links(id) ON DELETE CASCADE,
       profile jsonb NOT NULL DEFAULT '{}',
+      connection uuid NOT NULL DEFAULT gen_random_uuid(),
       insights boolean NOT NULL DEFAULT true,
       read_at timestamptz,
       renew_at timestamptz NOT NULL
