@@ -167,7 +167,9 @@ test("a card with many facts and a long address stays readable", () => {
   const facts = [...Array(8)].map((_, i) => fact(`f${i + 1}`, i ? {} : { relation: "link", object: undefined, detail: url }));
   const card = (n: number) => renderToStaticMarkup(createElement(NotesContext.Provider, { value: { facts, base: "n" } }, createElement(Blocks, { code: `root = Answer([p])\np = Projects("Articles", [a])\na = Project("One", "About it", [${facts.slice(0, n).map((f) => `"${f.id}"`).join(", ")}], ["Go"], "f1")` })));
   const numbers = (html: string) => [...html.matchAll(/<sup><a href="#n(\d+)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]);
-  expect(numbers(card(8))).toEqual([["1", "1"], ["2", "2"], ["3", "+6"]]);
+  expect(numbers(card(8))).toEqual([["1", "1"], ["2", "2"]]);
+  expect(card(8)).toMatch(/<button[^>]*aria-label="6 more notes"[^>]*>\+/);
+  expect(card(3)).not.toContain("more notes");
   expect(numbers(card(3)).map((m) => m[1])).toEqual(["1", "2", "3"]);
   expect(card(8)).toMatch(new RegExp(`<a href="${url}"[^>]*>medium.com</a>`));
 });
