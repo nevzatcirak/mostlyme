@@ -10,6 +10,7 @@ import {
   Assistant, Limits, LOGIN_PROVIDERS, Models, Onboarding, MAX_DOCUMENT_BYTES, MAX_MESSAGE, PROVIDER_IDS, RequestAnswer, RequestInput, Retention, Rules, Sharing, VISIBILITIES,
   type LoginProvider, type SettingKey, type Settings, type Status,
 } from "../shared/schema.js";
+import { mediumAccount } from "../shared/links.js";
 import { Agent } from "./agent.js";
 import { Auth, type Identity, type SessionKind } from "./auth.js";
 import { Chat } from "./chat.js";
@@ -20,6 +21,7 @@ import type { Env } from "./env.js";
 import { GitHub } from "./github.js";
 import { Google } from "./google.js";
 import { Knowledge } from "./knowledge.js";
+import { Links, visibleLinks } from "./links.js";
 import { Llm } from "./llm.js";
 import { mcpHandler } from "./mcp.js";
 import { Notifier, type NotifierDeps } from "./notify.js";
@@ -43,7 +45,8 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   const google = new Google(store, http);
   const providers = new Providers(store, http);
   const llm = new Llm(store, providers, http);
-  const knowledge = new Knowledge(store, github, llm);
+  const knowledge = new Knowledge(store, github, llm, http);
+  const links = new Links(store);
   const visitors = new Visitors(db);
   const conversations = new Conversations(store, llm);
   const notifier = new Notifier(store, `${env.adminUrl ?? env.publicUrl}/admin`, http, notifications);
@@ -145,6 +148,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
         chat: !!who && sharing.chat && !!models.main,
         access: ACCESS[rank], label: c.get("visitor")?.label ?? null,
         logins: visitorLogins,
+        links: who && sharing.chat ? await visibleLinks(store, rank) : [],
         contact: !!sharing.contact && rank >= { public: 1, known: 2, invited: 3, hidden: 9 }[sharing.contactVisibility],
         signIn: rank > 1 ? "none" : sharing.chatFor === "known" ? "required" : visitorLogins.length && (await new Reader(store, rank).hasMore()) ? "more" : "none",
         retentionDays: retention.days,
@@ -311,6 +315,26 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     await knowledge.addRepos((await actor(c)).label);
     return c.json({ ok: true }, 202);
   });
+  const visibility = z.enum(VISIBILITIES);
+  const medium = (address: string) => { const account = mediumAccount(address); if (!account) throw new Problem(400, "medium_profile_only"); return account; };
+  app.post("/api/knowledge/links", owner, async (c) => {
+    const input = await read(c, z.strictObject({ address: z.string().max(500), visibility, /** Read what was published there too. */ articles: z.boolean().default(false) }));
+    const by = (await actor(c)).label;
+    const save = () => links.save(input.address, input.visibility, by);
+    // The feed is fetched first, so a mistyped address is not saved.
+    if (input.articles) return c.json({ reading: await knowledge.addArticles(medium(input.address), by, save) });
+    await save();
+    return c.json({ reading: 0 });
+  });
+  app.post("/api/knowledge/links/:id/articles", owner, async (c) => c.json({ reading: await knowledge.addArticles(medium(await links.address(rowId(c))), (await actor(c)).label) }));
+  app.put("/api/knowledge/links/:id", owner, async (c) => {
+    await links.show(rowId(c), (await read(c, z.strictObject({ visibility }))).visibility, (await actor(c)).label);
+    return c.json({ ok: true });
+  });
+  app.delete("/api/knowledge/links/:id", owner, async (c) => {
+    await links.remove(rowId(c), (await actor(c)).label);
+    return c.json({ ok: true });
+  });
   app.delete("/api/knowledge/sources/:id", owner, async (c) => {
     await knowledge.removeSource(rowId(c), (await actor(c)).label);
     return c.json({ ok: true });
@@ -462,7 +486,7 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.7.0";
+const VERSION = "0.8.0";
 /** What the public address answers when the dashboard has its own. */
 const VISITOR_API = /^\/api\/(health|status|chat|requests|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
 const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;

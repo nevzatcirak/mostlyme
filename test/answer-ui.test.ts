@@ -152,3 +152,11 @@ test("months are written for people, and an open end stays open", () => {
   expect(period("2024-13", null, "en")).toBe("2024-13 –");
   expect(period(null, "0050-03", "en")).toBe("Mar 50");
 });
+
+test("only an address the owner gave can be opened, and it leads exactly there", () => {
+  const links = [{ site: "Medium", url: "https://medium.com/@ada" }, { site: "Wiki", url: "https://wiki.example/Ada_(1815)" }];
+  const hrefs = (content: string, facts: Statement[] = []) => [...renderToStaticMarkup(createElement(Answer, { message: { role: "assistant", content, facts }, links })).matchAll(/<a href="(http[^"]*)"/g)].map((m) => m[1]);
+  expect(hrefs("Read https://medium.com/@ada/. Or [Medium](https://medium.com/@ada?utm_source=x), or (https://wiki.example/Ada_(1815)), [wiki](https://wiki.example/Ada_(1815)).")).toEqual([links[0]!.url, links[0]!.url, links[1]!.url, links[1]!.url]);
+  expect(hrefs("Go to https://evil.example or [Medium](https://evil.example/@ada) or [x](javascript:alert(1)) or https://medium.com/@ada?next=evil")).toEqual([]);
+  expect(hrefs("See https://a.example/post", [fact("f1", { relation: "link", object: undefined, detail: "https://a.example/post" })])).toEqual(["https://a.example/post"]);
+});

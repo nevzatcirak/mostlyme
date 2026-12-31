@@ -1,5 +1,6 @@
 import { Component, Fragment, Suspense, lazy, useId, type ReactNode } from "react";
 import { readable, splitAnswer } from "../shared/answer.js";
+import { readLink, type Link } from "../shared/links.js";
 import type { ChatMessage } from "../shared/schema.js";
 import { useT } from "./i18n.js";
 import { Cite, Note, NotesContext } from "./notes.js";
@@ -10,11 +11,18 @@ export { Note } from "./notes.js";
 const Blocks = lazy(() => import("./components.js"));
 
 /** An answer: text, numbered notes, and, when the model used one, components. Shows the same after a reload. */
-export function Answer({ message, send, busy, onNotes }: { message: ChatMessage; send?: (question: string) => void; busy?: boolean; onNotes?: (message: ChatMessage, note: number | null) => void }) {
+export function Answer({ message, links = [], send, busy, onNotes }: { message: ChatMessage; links?: Link[]; send?: (question: string) => void; busy?: boolean; onNotes?: (message: ChatMessage, note: number | null) => void }) {
   const t = useT();
   const base = useId();
   const number = new Map(message.facts.map((f, i) => [f.id, i + 1]));
-  const inline = (text: string): ReactNode => text.split(/(\*\*[^*\n]+\*\*|\s?\[f\d+\])/g).map((part, i) => {
+  // Only addresses the owner gave can be opened. A model can be talked into writing any other.
+  const known = new Map([...links.map((l) => l.url), ...message.facts.flatMap((f) => [...(f.relation === "link" && f.detail ? [f.detail] : []), ...(f.evidence.basis === "private_source" ? [] : (f.evidence.sources ?? []).map((s) => s.url))])].map((url) => [same(url), url]));
+  const leadsTo = (url: string | undefined) => url && known.get(same(url));
+  const inline = (text: string): ReactNode => text.split(/(\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/(?:[^\s()]|\([^\s()]*\))+\)|https?:\/\/(?:[^\s<>"()[\]]|\([^\s()]*\))+|\s?\[f\d+\])/g).map((part, i) => {
+    const named = /^\[([^\]]+)\]\((.+)\)$/.exec(part), bare = /^https?:/.test(part) ? (leadsTo(part) ? [part, part, ""] : /^(.*?)([.,;:!?*]*)$/.exec(part)!) : null;
+    const to = leadsTo(named?.[2] ?? bare?.[1]);
+    if (named) return to ? <a key={i} href={to} target="_blank" rel="noreferrer">{named[1]}</a> : <Fragment key={i}>{named[1]}</Fragment>;
+    if (bare) return to ? <Fragment key={i}><a href={to} target="_blank" rel="noreferrer">{bare[1]!.replace(/^https?:\/\//, "")}</a>{bare[2]}</Fragment> : <Fragment key={i}>{part}</Fragment>;
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return <b key={i}>{part.slice(2, -2)}</b>;
     const id = /^\s?\[(f\d+)\]$/.exec(part)?.[1];
     if (!id) return <Fragment key={i}>{part}</Fragment>;
@@ -38,6 +46,9 @@ export function Answer({ message, send, busy, onNotes }: { message: ChatMessage;
     </NotesContext>
   );
 }
+
+/** One spelling for an address, whether or not it ends in a slash. */
+const same = (url: string) => readLink(url)?.url ?? url;
 
 /** What can be read of a block that cannot be drawn: its words, as a list. */
 export function Words({ code }: { code: string }) {

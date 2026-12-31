@@ -1,4 +1,6 @@
-import type { FactStatus, Knowledge as Overview, KnowledgeEntity, KnowledgeFact, KnowledgeSource, OntologyProposal, Visibility } from "../shared/schema.js";
+import type { FactStatus, Knowledge as Overview, KnowledgeEntity, KnowledgeFact, KnowledgeSource, OntologyProposal, ProfileLink, Visibility } from "../shared/schema.js";
+import { mediumArticles, type Article } from "./articles.js";
+import { sha256 } from "./crypto.js";
 import type { Queryable } from "./db.js";
 import { extract, isPrivate, type Found } from "./extract.js";
 import type { GitHub } from "./github.js";
@@ -12,7 +14,7 @@ const nameKey = (name: string) => name.normalize("NFKC").toLowerCase().replace(/
 /** Fills the graph and takes the owner's decisions. Nothing here is served to visitors; see reader.ts. */
 export class Knowledge {
   private queue: Promise<void> = Promise.resolve();
-  constructor(private store: Store, private github: GitHub, private llm: Llm) {}
+  constructor(private store: Store, private github: GitHub, private llm: Llm, private http: typeof fetch) {}
   private get db() { return this.store.db; }
 
   /** An import cannot survive a restart, so say so instead of showing it as running forever. */
@@ -29,7 +31,7 @@ export class Knowledge {
     const [row] = await this.db.query("INSERT INTO sources (kind, title) VALUES ('document', $1) RETURNING id::text", [title]);
     await this.store.audit(actor, "knowledge.imported", { title });
     this.run(row!.id, async () => {
-      const result = await extract(this.llm, text, await this.context(false));
+      const result = await extract(this.llm, text, { ...(await this.context()), kind: "document" });
       await this.save(row!.id, result.found, result.dropped);
     });
   }
@@ -47,6 +49,46 @@ export class Knowledge {
       this.run(row!.id, () => this.readRepo(row!.id, repo.id));
     }
     await this.store.audit(actor, "knowledge.repos_imported", { count: repos.length });
+  }
+
+  /** Reads the latest articles of a Medium account. Ones that did not change since last time are left alone. */
+  async addArticles(account: string, actor: string, first: () => Promise<void> = async () => {}) {
+    const articles = (await mediumArticles(this.http, account)).filter((a) => !isPrivate(a.title));
+    await first();
+    let reading = 0;
+    for (const article of articles) {
+      const digest = sha256(JSON.stringify(article));
+      const [row] = await this.db.query(
+        `INSERT INTO sources (kind, title, url) VALUES ('article', $1, $2)
+         ON CONFLICT (url) WHERE kind = 'article' DO UPDATE SET title = excluded.title, status = 'reading', error = NULL
+           WHERE sources.status <> 'reading' AND NOT (sources.status = 'ready' AND sources.digest IS NOT DISTINCT FROM $3)
+         RETURNING id::text`, [article.title, article.url, digest]);
+      if (!row) continue;
+      reading++;
+      this.run(row.id, () => this.readArticle(row.id, article, digest));
+    }
+    if (reading) await this.store.audit(actor, "knowledge.articles_imported", { count: reading });
+    return reading;
+  }
+
+  private async readArticle(sourceId: string, { title, url, published, text }: Article, digest: string) {
+    const article = { ref: "article" } as const;
+    const plain = { value: null, object: null, started: null, ended: null, confidence: 1 };
+    // Medium states these itself, so no model is involved.
+    const found: Found[] = [
+      { ...plain, subject: { ref: "owner" }, relation: "wrote", object: article, started: published, ended: published, quote: title },
+      { ...plain, subject: article, relation: "link", value: url, quote: url },
+    ];
+    let dropped = 0;
+    const model = !!text && !!(await this.store.get("models")).main;
+    if (model) {
+      const result = await extract(this.llm, `${title}\n${text}`.slice(0, 20_000), { ...(await this.context()), kind: "article" });
+      found.push(...result.found);
+      dropped = result.dropped;
+    }
+    await this.save(sourceId, found, dropped, { type: "publication", key: `article:${url}`, name: title });
+    // Without a model the text is still unread, so it stays due.
+    if (model) await this.db.query("UPDATE sources SET digest = $2 WHERE id = $1", [sourceId, digest]);
   }
 
   private async readRepo(sourceId: string, repoId: string) {
@@ -67,18 +109,18 @@ export class Knowledge {
 
     if (repo.readme.trim() && (await this.store.get("models")).main) {
       const text = `${repo.topics.length ? `Topics: ${repo.topics.join(", ")}\n` : ""}${repo.readme.slice(0, 60_000)}`;
-      const result = await extract(this.llm, text, await this.context(true));
+      const result = await extract(this.llm, text, { ...(await this.context()), kind: "repository" });
       found.push(...result.found);
       dropped += result.dropped;
     }
-    await this.save(sourceId, found, dropped, { id: repoId, name: repo.name });
+    await this.save(sourceId, found, dropped, { type: "project", key: `repo:${repoId}`, name: repo.name, repoId });
   }
 
-  private async context(repository: boolean) {
+  private async context() {
     const rows = await this.db.query("SELECT kind, name FROM ontology WHERE status IN ('core', 'approved') ORDER BY name");
     const names = await this.db.query("SELECT name FROM entities WHERE status <> 'rejected' AND NOT is_owner ORDER BY id LIMIT 200");
     const of = (kind: string) => rows.filter((r) => r.kind === kind).map((r) => r.name as string);
-    return { types: of("entity"), relations: of("relation"), names: names.map((r) => r.name as string), repository };
+    return { types: of("entity"), relations: of("relation"), names: names.map((r) => r.name as string) };
   }
 
   private run(sourceId: string, work: () => Promise<void>) {
@@ -89,28 +131,28 @@ export class Knowledge {
   }
 
   /** Everything new starts as a proposal that nobody but the owner sees. Earlier decisions are kept. */
-  private async save(sourceId: string, found: Found[], dropped: number, repo?: { id: string; name: string }) {
+  private async save(sourceId: string, found: Found[], dropped: number, self?: { type: string; key: string; name: string; repoId?: string }) {
     await this.db.tx(async (q) => {
       const [source] = await q.query("SELECT 1 FROM sources WHERE id = $1 FOR UPDATE", [sourceId]);
       if (!source) return; // Deleted while it was being read.
       const entity = async (e: Exclude<Found["object"], null>) => {
         if ("ref" in e && e.ref === "owner") return this.ownerId(q);
-        const [type, name, repoId] = "ref" in e ? ["project", repo!.name, repo!.id] : [e.type, e.name, null];
+        const own = "ref" in e ? self! : null, { type, name } = own ?? (e as { type: string; name: string });
         await this.propose(q, "entity", type);
-        // A repository keeps its own entry, so two repositories with one name stay apart.
-        // A project named elsewhere is that repository when exactly one carries the name.
-        if (type === "project" && !repoId) {
-          const same = await q.query("SELECT id::text FROM entities WHERE type = 'project' AND repo_id IS NOT NULL AND lower(name) = $1", [nameKey(name)]);
-          if (same.length === 1) return same[0]!.id as string;
-        } else if (repoId) {
+        // A repository or article keeps its own entry, so two with one name stay apart.
+        // A name mentioned elsewhere means that one when exactly one carries it.
+        if (own) {
           await q.query(
-            `UPDATE entities SET key = $1, repo_id = $2 WHERE type = 'project' AND key = $3 AND status = 'proposed'
-             AND NOT EXISTS (SELECT 1 FROM entities WHERE type = 'project' AND key = $1)`, [`repo:${repoId}`, repoId, nameKey(name)]);
+            `UPDATE entities SET key = $1, repo_id = $2 WHERE type = $4 AND key = $3 AND status = 'proposed'
+             AND NOT EXISTS (SELECT 1 FROM entities WHERE type = $4 AND key = $1)`, [own.key, own.repoId ?? null, nameKey(name), type]);
+        } else if (type === "project" || type === "publication") {
+          const same = await q.query("SELECT id::text FROM entities WHERE type = $1 AND key LIKE $2 AND lower(name) = $3", [type, type === "project" ? "repo:%" : "article:%", nameKey(name)]);
+          if (same.length === 1) return same[0]!.id as string;
         }
         const [row] = await q.query(
           `INSERT INTO entities (type, key, name, repo_id) VALUES ($1, $2, $3, $4)
            ON CONFLICT (type, key) DO UPDATE SET type = excluded.type RETURNING id::text`,
-          [type, repoId ? `repo:${repoId}` : nameKey(name), name, repoId]);
+          [type, own?.key ?? nameKey(name), name, own?.repoId ?? null]);
         return row!.id as string;
       };
       const kept: string[] = [];
@@ -214,7 +256,8 @@ export class Knowledge {
   }
 
   async overview(): Promise<Overview> {
-    const [sources, proposals, entities, facts, evidence] = await Promise.all([
+    const [links, sources, proposals, entities, facts, evidence] = await Promise.all([
+      this.db.query<ProfileLink>("SELECT id::text, url, site, visibility FROM links ORDER BY links.id"),
       this.db.query<KnowledgeSource>("SELECT id::text, kind, title, url, status, error, found, dropped FROM sources ORDER BY kind, title, id"),
       this.db.query<OntologyProposal>("SELECT kind, name FROM ontology WHERE status = 'proposed' ORDER BY kind, name"),
       this.db.query<KnowledgeEntity>("SELECT id::text, type, name, is_owner AS owner, status, visibility FROM entities ORDER BY is_owner DESC, type, lower(name)"),
@@ -226,7 +269,7 @@ export class Knowledge {
     ]);
     const quotes = Map.groupBy(evidence, (e) => e.fact_id as string);
     return {
-      sources, proposals, entities,
+      links, sources, proposals, entities,
       facts: facts.map(({ rank, ...f }) => ({
         ...f, status: f.status as FactStatus, effective: RANKS[rank] ?? "hidden",
         evidence: (quotes.get(f.id) ?? []).map(({ title, url, quote }) => ({ title, url, quote })),

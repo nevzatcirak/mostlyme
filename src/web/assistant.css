@@ -20,6 +20,10 @@
 .greeting h1 { font-size: clamp(34px, 6vw, 56px); letter-spacing: -.035em; line-height: 1.05; margin-bottom: 14px; }
 .greeting p { margin: 0; font-size: 18px; color: var(--soft); text-wrap: pretty; }
 .greeting .whose { margin-bottom: 4px; color: var(--ink); font-weight: 600; }
+.elsewhere { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0; padding: 0; list-style: none; }
+.elsewhere a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; }
+.elsewhere a:hover { text-decoration: underline; }
+.greeting .elsewhere { margin-top: 10px; }
 .start .asks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .start .asks button { width: 100%; min-height: 72px; gap: 16px; padding: 12px 18px; border-color: var(--hair); border-radius: 14px; color: var(--ink); }
 .start .asks .icon { color: var(--action); }

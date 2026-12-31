@@ -13,6 +13,6 @@ export function brief(iso: string, locale: string, now = new Date()) {
   return d.toDateString() === now.toDateString() ? d.toLocaleTimeString(locale, { timeStyle: "short" })
     : d.toLocaleDateString(locale, { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() && { year: "numeric" }) });
 }
-/** A period. An end that is not known stays open, and one without a start is a single date. */
+/** A period. An end that is not known stays open, and one without a start, or that ends as it starts, is a single date. */
 export const period = (from: string | null | undefined, to: string | null | undefined, locale: string) =>
-  [from ? `${month(from, locale)} –` : "", to ? month(to, locale) : ""].filter(Boolean).join(" ");
+  [from && from !== to ? `${month(from, locale)} –` : "", to ? month(to, locale) : ""].filter(Boolean).join(" ");

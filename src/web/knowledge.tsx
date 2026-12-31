@@ -3,6 +3,7 @@ import {
   CORE_ENTITY_TYPES, CORE_RELATIONS, MAX_DOCUMENT_BYTES, VISIBILITIES,
   type FactStatus, type Knowledge, type KnowledgeFact, type Status, type Visibility,
 } from "../shared/schema.js";
+import { mediumAccount, readLink } from "../shared/links.js";
 import { api, ApiError } from "./api.js";
 import { period } from "./dates.js";
 import { useLocale, useT } from "./i18n.js";
@@ -18,7 +19,7 @@ function useNames() {
   };
 }
 
-const VIEWS = ["review", "approved", "rejected", "sources", "names"] as const;
+const VIEWS = ["review", "approved", "rejected", "sources", "links", "names"] as const;
 
 export function KnowledgePage({ status, view }: { status: Status; view?: string }) {
   const t = useT();
@@ -40,13 +41,13 @@ export function KnowledgePage({ status, view }: { status: Status; view?: string 
     return () => clearInterval(timer);
   }, [reading, refresh]);
   // The sources show how far the reading is.
-  const added = async () => { await refresh(); setAdding(false); location.hash = "#knowledge/sources"; };
+  const added = async (view = "sources") => { await refresh(); setAdding(false); location.hash = `#knowledge/${view}`; };
   return (
     <>
-      <div className="head"><h1>{t("nav.knowledge")}</h1>{!!loaded.data?.sources.length && <button type="button" className="primary" onClick={() => setAdding(true)}><Icon name="plus" />{t("knowledge.addTitle")}</button>}</div>
+      <div className="head"><h1>{t("nav.knowledge")}</h1>{!!(loaded.data?.sources.length || loaded.data?.links.length) && <button type="button" className="primary" onClick={() => setAdding(true)}><Icon name="plus" />{t("knowledge.addTitle")}</button>}</div>
       <Loaded of={loaded}>
         {(k) => {
-          if (!k.sources.length && !k.facts.length) return <><p className="lead">{t("knowledge.text")}</p><Import status={status} onAdded={added} /></>;
+          if (!k.sources.length && !k.facts.length && !k.links.length) return <><p className="lead">{t("knowledge.text")}</p><Import status={status} onAdded={added} /></>;
           const at = VIEWS.find((x) => x === view) ?? "review";
           const count = (s: FactStatus) => k.facts.filter((f) => f.status === s).length;
           const props = { k, refresh };
@@ -56,10 +57,11 @@ export function KnowledgePage({ status, view }: { status: Status; view?: string 
               { id: "approved", label: t("knowledge.approved"), href: "#knowledge/approved", count: count("approved") },
               { id: "rejected", label: t("knowledge.rejected"), href: "#knowledge/rejected", count: count("rejected") },
               { id: "sources", label: t("knowledge.sources"), href: "#knowledge/sources", count: k.sources.length },
+              { id: "links", label: t("links.title"), href: "#knowledge/links", count: k.links.length },
               { id: "names", label: t("knowledge.entities"), href: "#knowledge/names" },
             ]}>
               {reading && at !== "sources" && <p role="status" className="mark wait">{t("knowledge.reading")}</p>}
-              {at === "sources" ? <Sources {...props} />
+              {at === "sources" ? <Sources {...props} /> : at === "links" ? <LinkList {...props} />
                 : at === "names" ? <Entities {...props} />
                 : <>{at === "review" && <Proposals {...props} />}<Facts key={at} status={at === "review" ? "proposed" : at} facts={k.facts} refresh={refresh} /></>}
             </Views>
@@ -73,7 +75,7 @@ export function KnowledgePage({ status, view }: { status: Status; view?: string 
 
 type Props = { k: Knowledge; refresh(): Promise<void> };
 
-function Import({ status, onAdded }: { status: Status; onAdded(): Promise<void> }) {
+function Import({ status, onAdded }: { status: Status; onAdded(view?: string): Promise<void> }) {
   const t = useT();
   const action = useAction();
   const [text, setText] = useState("");
@@ -96,6 +98,7 @@ function Import({ status, onAdded }: { status: Status; onAdded(): Promise<void> 
         <strong>{t("knowledge.file")}</strong><small>{t("knowledge.fileHint")}</small>
         <input type="file" accept=".pdf,.txt,.md,.csv" disabled={action.busy} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; upload(file); }} />
       </label>
+      <AddLink onAdded={onAdded} />
       {status.githubApp && <div className="option"><div><strong>{t("knowledge.repos")}</strong><small>{t("knowledge.reposHint")}</small></div><button type="button" disabled={action.busy} aria-label={t("knowledge.repos")} onClick={() => action.run(async () => { await api("/knowledge/repos", "POST"); await onAdded(); })}>{t("knowledge.read")}</button></div>}
       <form onSubmit={(e) => { e.preventDefault(); void action.run(async () => { const form = new FormData(); form.set("title", t("knowledge.note")); form.set("text", text); await send(form); }); }}>
         <Field label={t("knowledge.write")} hint={t("knowledge.writeHint")}>
@@ -104,6 +107,67 @@ function Import({ status, onAdded }: { status: Status; onAdded(): Promise<void> 
         <button disabled={action.busy || !text.trim()}>{t("knowledge.add")}</button>
       </form>
     </div>
+  );
+}
+
+/** One box for any address. What it is shows from the address itself. */
+function AddLink({ onAdded }: { onAdded(view?: string): Promise<void> }) {
+  const t = useT();
+  const action = useAction();
+  const [address, setAddress] = useState("");
+  const [visibility, setVisibility] = useState<Visibility | "">("");
+  const [articles, setArticles] = useState(true);
+  const link = readLink(address), medium = !!mediumAccount(address);
+  return (
+    <form className="add-link" onChange={action.clear} onSubmit={(e) => { e.preventDefault(); void action.run(async () => {
+      if (!link) throw new ApiError("link_invalid");
+      const { reading } = await api<{ reading: number }>("/knowledge/links", "POST", { address, visibility, articles: medium && articles });
+      await onAdded(reading ? "sources" : "links");
+    }); }}>
+      <Field label={t("links.add")} hint={link ? t("links.is", { site: link.site }) : t("links.addHint")}>
+        {(p) => <input {...p} required inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={300} placeholder={t("links.example")} disabled={action.busy} value={address} onChange={(e) => setAddress(e.target.value)} />}
+      </Field>
+      {medium && <label className="check"><input type="checkbox" checked={articles} disabled={action.busy} onChange={(e) => setArticles(e.target.checked)} /><span>{t("links.articles")}<small>{t("links.articlesHint")}</small></span></label>}
+      <Notice code={action.error} />
+      <div className="row">
+        <select aria-label={t("links.who")} required disabled={action.busy} value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
+          <option value="" disabled>{t("links.who")}</option>
+          {VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}
+        </select>
+        <button disabled={action.busy || !address.trim()}>{t("knowledge.add")}</button>
+      </div>
+    </form>
+  );
+}
+
+function LinkList({ k, refresh }: Props) {
+  const t = useT();
+  const action = useAction();
+  const [nothing, setNothing] = useState(false);
+  if (!k.links.length) return <p className="empty">{t("links.empty")}</p>;
+  const act = (work: () => Promise<unknown>) => { setNothing(false); return action.run(async () => { await work(); await refresh(); }); };
+  return (
+    <>
+      <p className="lead">{t("links.text")}</p>
+      <Notice code={action.error}>{nothing ? t("links.noNew") : null}</Notice>
+      <ul className="list links">
+        {k.links.map((l) => (
+          <li key={l.id}>
+            <div><a href={l.url} target="_blank" rel="noreferrer">{l.site}</a><small>{l.url.replace("https://", "")}</small></div>
+            <span className="row tight">
+              {mediumAccount(l.url) && <button type="button" disabled={action.busy} onClick={() => act(async () => {
+                const { reading } = await api<{ reading: number }>(`/knowledge/links/${l.id}/articles`, "POST");
+                if (reading) location.hash = "#knowledge/sources"; else setNothing(true);
+              })}>{t("links.read")}</button>}
+              <select aria-label={t("knowledge.whoSees", { name: l.site })} value={l.visibility} disabled={action.busy} onChange={(e) => act(() => api(`/knowledge/links/${l.id}`, "PUT", { visibility: e.target.value }))}>
+                {VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}
+              </select>
+              <button type="button" className="quiet" disabled={action.busy} aria-label={t("knowledge.removeNamed", { title: l.site })} onClick={() => confirm(t("links.removeConfirm", { site: l.site })) && void act(() => api(`/knowledge/links/${l.id}`, "DELETE"))}>{t("knowledge.remove")}</button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -170,7 +234,9 @@ function Facts({ facts, status, refresh }: { facts: KnowledgeFact[]; status: Fac
   const [visibility, setVisibility] = useState<Visibility | "">("");
   const shown = facts.filter((f) => f.status === status);
   const chosen = shown.filter((f) => picked.has(f.id)).map((f) => f.id);
-  const groups = [...Map.groupBy(shown, (f) => GROUPS.find(([, relations]) => relations.includes(f.relation))?.[0] ?? "other")]
+  // What is known about an article belongs with the article.
+  const written = new Set(facts.filter((f) => f.relation === "wrote").map((f) => f.object));
+  const groups = [...Map.groupBy(shown, (f) => written.has(f.subject) ? "writing" : GROUPS.find(([, relations]) => relations.includes(f.relation))?.[0] ?? "other")]
     .sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b));
   const pick = (ids: string[], on: boolean) => { action.clear(); setPicked((now) => { const next = new Set(now); for (const id of ids) if (on) next.add(id); else next.delete(id); return next; }); };
   const send = (body: object) => action.run(async () => { await api("/knowledge/review", "POST", { ids: chosen, ...body }); setPicked(new Set()); await refresh(); });
@@ -219,11 +285,11 @@ function Facts({ facts, status, refresh }: { facts: KnowledgeFact[]; status: Fac
 }
 /** Relations that belong together for somebody who reads them. Whatever is new goes under "other". */
 const GROUPS = [
-  ["about", ["full_name", "headline", "description", "located_in", "link"]], ["work", ["works_at", "member_of"]], ["projects", ["built", "contributed_to", "wrote", "uses"]],
+  ["about", ["full_name", "headline", "description", "located_in", "link"]], ["work", ["works_at", "member_of"]], ["projects", ["built", "contributed_to", "uses"]], ["writing", ["wrote", "covers"]],
   ["education", ["studied_at", "holds"]], ["skills", ["knows", "speaks"]],
 ] as const satisfies readonly (readonly [string, readonly string[]])[] as readonly (readonly [Group, readonly string[]])[];
-type Group = "about" | "work" | "projects" | "education" | "skills" | "other";
-const ORDER: Group[] = ["about", "work", "projects", "education", "skills", "other"];
+type Group = "about" | "work" | "projects" | "writing" | "education" | "skills" | "other";
+const ORDER: Group[] = ["about", "work", "projects", "writing", "education", "skills", "other"];
 
 function Entities({ k, refresh }: Props) {
   const t = useT();

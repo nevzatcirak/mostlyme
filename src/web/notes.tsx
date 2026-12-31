@@ -33,9 +33,10 @@ export function Note({ fact }: { fact: Statement }): ReactNode {
   return (
     <>
       <b>{fact.subject}</b> {relation} <b>{[fact.object, fact.detail].filter(Boolean).join(", ")}</b>{dates}
-      {fact.evidence.basis === "linked"
-        ? fact.evidence.sources.map((s) => <small key={s.url}>{safeUrl(s.url) ? <a href={s.url} target="_blank" rel="noreferrer">{s.title}</a> : s.title}: “{s.quote}”</small>)
+      {fact.evidence.basis !== "private_source" && fact.evidence.sources?.length
+        ? fact.evidence.sources.map((s) => <small key={s.url}>{safeUrl(s.url) ? <a href={s.url} target="_blank" rel="noreferrer">{s.title}</a> : s.title}{s.quote !== s.title && s.quote !== s.url && <>: “{s.quote}”</>}</small>)
         : <small>{t(fact.evidence.basis === "private_source" ? "chat.privateSource" : "chat.selfDeclared")}</small>}
+      {fact.evidence.basis === "self_declared" && !!fact.evidence.sources?.length && <small>{t("chat.selfDeclared")}</small>}
     </>
   );
 }
