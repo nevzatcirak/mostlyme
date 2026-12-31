@@ -119,10 +119,10 @@ Anahtarı parola gibi sakla. İstediğin an kaldırabilirsin.
 - [x] **Temel:** kurulum sihirbazı, giriş, modeller, limitler, repo izinleri
 - [x] **Bilgi:** CV, LinkedIn, GitHub ve Medium'dan senin onayladığın, kanıtlı bir bilgi grafiği ve herkese açık MCP sunucusu
 - [x] **Sohbet:** kanıtlı cevaplar, kademeli erişim, davetler, uygulanan limitler
-- [x] **Üretken arayüz:** cevaplar zaman çizelgesi, proje kartları, karşılaştırma, gruplanmış beceriler ve takip sorusu düğmeleri taşıyabilir; her iddia kanıtıyla birlikte gelir ([ADR 0004](docs/adr/0004-generative-ui.md))
+- [x] **Üretken arayüz:** cevaplar zaman çizelgesi, proje kartları, karşılaştırma, gruplanmış beceriler, iş ilanı eşleştirmesi, bağlantı haritası ve takip sorusu düğmeleri taşıyabilir; her iddia kanıtıyla birlikte gelir ([ADR 0004](docs/adr/0004-generative-ui.md))
 - [x] **Asistan:** panelde konuşma özetleri, e-posta ve Telegram bildirimleri
 - [ ] **Ajanlar arası görüşme:** başkalarının ajanları seninkiyle konuşur, hassas sorular onayını bekler
-- [ ] **Yayılma:** ilan uyumu, siteye gömülebilen sohbet, MostlyMe ile yapılan ajanların vitrini
+- [ ] **Yayılma:** siteye gömülebilen sohbet, MostlyMe ile yapılan ajanların vitrini
 
 Kararların gerekçeleri [karar kayıtlarında](docs/adr) (İngilizce).
 
