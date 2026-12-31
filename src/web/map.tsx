@@ -48,15 +48,19 @@ export function KnowledgeMap({ k, focus, refresh }: { k: Knowledge; focus?: stri
   );
 }
 
+/** The types an entry may be moved to. A project does not turn into a person, but a type the owner allowed earlier may move anywhere. */
+export function typesFor({ type }: KnowledgeEntity): readonly string[] {
+  if (!(CORE_ENTITY_TYPES as readonly string[]).includes(type)) return [type, ...CORE_ENTITY_TYPES];
+  return type === "language" ? ["language", "programming_language"] : familyOf(type);
+}
+
 /** What the owner can do with one entry without leaving the map. */
-export function EntityTools({ entity, refresh, onRemoved }: { entity: KnowledgeEntity; refresh(): Promise<void>; onRemoved?(): void }) {
+function EntityTools({ entity, refresh, onRemoved }: { entity: KnowledgeEntity; refresh(): Promise<void>; onRemoved?(): void }) {
   const t = useT();
   const names = useNames();
   const action = useAction();
   const act = (work: () => Promise<unknown>) => action.run(async () => { await work(); await refresh(); });
-  // A project does not turn into a person, but a type the owner allowed earlier may move anywhere.
-  const family = familyOf(entity.type), known = (CORE_ENTITY_TYPES as readonly string[]).includes(entity.type);
-  const types = !known ? [entity.type, ...CORE_ENTITY_TYPES] : entity.type === "language" ? ["language", "programming_language"] : family;
+  const types = typesFor(entity);
   return (
     <div className="tools">
       <Notice code={action.error} />

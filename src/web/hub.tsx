@@ -4,7 +4,7 @@ import { Icon, type IconName } from "./icons.js";
 import { useNames } from "./names.js";
 
 const ICONS: Record<string, IconName> = { person: "person", organization: "organization", project: "project", skill: "skills", publication: "publication", certification: "certification", language: "language", group: "group", school: "school", technology: "technology", standard: "standard", programming_language: "code", event: "calendar", award: "star" };
-const icon = (type: string | undefined): IconName => (type && Object.hasOwn(ICONS, type) ? ICONS[type]! : "tag");
+export const icon = (type: string | undefined): IconName => (type && Object.hasOwn(ICONS, type) ? ICONS[type]! : "tag");
 
 export type Spoke = { id: string; label: string; type?: string; relation: string | null; over?: boolean; note?: string; /** For screen readers. */ said?: string; open?: boolean; href: string };
 

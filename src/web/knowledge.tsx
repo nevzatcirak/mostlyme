@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   MAX_DOCUMENT_BYTES, VISIBILITIES,
-  type FactStatus, type Feed, type Knowledge, type KnowledgeFact, type ProfileLink, type RefreshPlan, type Status, type Visibility,
+  type FactStatus, type Feed, type Knowledge, type KnowledgeEntity, type KnowledgeFact, type ProfileLink, type RefreshPlan, type Status, type Visibility,
 } from "../shared/schema.js";
 import { instagramAccount, mediumAccount, readLink } from "../shared/links.js";
 import { api, ApiError } from "./api.js";
 import { period } from "./dates.js";
 import { useLocale, useT } from "./i18n.js";
 import { Icon } from "./icons.js";
-import { EntityTools, KnowledgeMap } from "./map.js";
+import { icon } from "./hub.js";
+import { KnowledgeMap, typesFor } from "./map.js";
 import { useNames } from "./names.js";
 import { Field, Form, Loaded, Notice, Sheet, useAction, useLoad, Views } from "./ui.js";
 
@@ -134,36 +135,53 @@ function AddLink({ onAdded }: { onAdded(view?: string): Promise<void> }) {
   );
 }
 
+/** A short line for one thing. Everything that can be done with it opens beside it. */
+function Row({ mark, title, note, side, onOpen }: { mark?: ReactNode; title: string; note?: string; side?: string; onOpen(): void }) {
+  return (
+    <li><button type="button" className="item" aria-haspopup="dialog" onClick={onOpen}>
+      {mark}<span className="item-name"><b>{title}</b>{note && <small>{note}</small>}</span>{side && <span className="item-side">{side}</span>}<Icon name="chevron" />
+    </button></li>
+  );
+}
+
+const Who = ({ value, disabled, onChange }: { value: Visibility; disabled: boolean; onChange(v: Visibility): void }) => {
+  const t = useT();
+  return <Field label={t("links.who")}>{(p) => <select {...p} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as Visibility)}>{VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}</select>}</Field>;
+};
+
+const short = (url: string) => url.replace(/^https:\/\/(www\.)?/, "");
+
 function LinkList({ k, refresh }: Props) {
   const t = useT();
-  const action = useAction();
-  const [nothing, setNothing] = useState(false), [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const shown = k.links.find((l) => l.id === open);
   if (!k.links.length) return <p className="empty">{t("links.empty")}</p>;
-  const act = (work: () => Promise<unknown>) => { setNothing(false); return action.run(async () => { await work(); await refresh(); }); };
   return (
     <>
       <p className="lead">{t("links.text")}</p>
+      <ul className="items">{k.links.map((l) => <Row key={l.id} mark={<span className="avatar" aria-hidden="true">{[...l.site][0]!.toLocaleUpperCase()}</span>} title={l.site} note={short(l.url) === l.site ? undefined : short(l.url)} side={t(`visibility.${l.visibility}`)} onOpen={() => setOpen(l.id)} />)}</ul>
+      {shown && <Sheet title={shown.site} onClose={() => setOpen(null)}><LinkDetails link={shown} refresh={refresh} /></Sheet>}
+    </>
+  );
+}
+
+function LinkDetails({ link: l, refresh }: { link: ProfileLink; refresh(): Promise<void> }) {
+  const t = useT();
+  const action = useAction();
+  const [nothing, setNothing] = useState(false), [connecting, setConnecting] = useState(false);
+  const act = (work: () => Promise<unknown>) => { setNothing(false); return action.run(async () => { await work(); await refresh(); }); };
+  if (connecting && !l.account) return <><p><button type="button" className="quiet back" onClick={() => setConnecting(false)}>← {t("links.back")}</button></p><Connect link={l} refresh={refresh} /></>;
+  return (
+    <>
+      <p><a href={l.url} target="_blank" rel="noreferrer">{short(l.url)}</a></p>
       <Notice code={action.error}>{nothing ? t("links.noNew") : null}</Notice>
-      <ul className="list links">
-        {k.links.map((l) => (
-          <li key={l.id}>
-            <div><a href={l.url} target="_blank" rel="noreferrer">{l.site}</a><small>{l.url.replace("https://", "")}</small></div>
-            <span className="row tight">
-              {mediumAccount(l.url) && <button type="button" disabled={action.busy} onClick={() => act(async () => {
-                const { reading } = await api<{ reading: number }>(`/knowledge/links/${l.id}/articles`, "POST");
-                if (reading) location.hash = "#knowledge/sources"; else setNothing(true);
-              })}>{t("links.read")}</button>}
-              {instagramAccount(l.url) && <button type="button" onClick={() => setOpen(l.id)}>{t(l.account ? "account.details" : "account.connect")}</button>}
-              <select aria-label={t("knowledge.whoSees", { name: l.site })} value={l.visibility} disabled={action.busy} onChange={(e) => act(() => api(`/knowledge/links/${l.id}`, "PUT", { visibility: e.target.value }))}>
-                {VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}
-              </select>
-              <button type="button" className="quiet" disabled={action.busy} aria-label={t("knowledge.removeNamed", { title: l.site })} onClick={() => confirm(t("links.removeConfirm", { site: l.site })) && void act(() => api(`/knowledge/links/${l.id}`, "DELETE"))}>{t("knowledge.remove")}</button>
-            </span>
-          </li>
-        ))}
-      </ul>
-      {shown && <Sheet title={shown.url.replace(/^https:\/\/(www\.)?/, "")} onClose={() => setOpen(null)}>{shown.account ? <Account link={shown} refresh={refresh} /> : <Connect link={shown} refresh={refresh} />}</Sheet>}
+      {l.account ? <Account link={l} refresh={refresh} /> : <Who value={l.visibility} disabled={action.busy} onChange={(visibility) => act(() => api(`/knowledge/links/${l.id}`, "PUT", { visibility }))} />}
+      {mediumAccount(l.url) && <div className="option"><div><strong>{t("links.read")}</strong><small>{t("links.articlesHint")}</small></div><button type="button" aria-label={t("links.read")} disabled={action.busy} onClick={() => act(async () => {
+        const { reading } = await api<{ reading: number }>(`/knowledge/links/${l.id}/articles`, "POST");
+        if (reading) location.hash = "#knowledge/sources"; else setNothing(true);
+      })}>{t("knowledge.read")}</button></div>}
+      {instagramAccount(l.url) && !l.account && <div className="option"><div><strong>{t("account.offer")}</strong><small>{t("account.offerHint")}</small></div><button type="button" onClick={() => setConnecting(true)}>{t("account.connect")}</button></div>}
+      <p className="end"><button type="button" className="danger" disabled={action.busy} onClick={() => confirm(t("links.removeConfirm", { site: l.site })) && void act(() => api(`/knowledge/links/${l.id}`, "DELETE"))}><Icon name="trash" />{t("links.remove")}</button></p>
     </>
   );
 }
@@ -389,29 +407,55 @@ const GROUPS = [
 type Group = "about" | "work" | "projects" | "writing" | "education" | "skills" | "personal" | "other";
 const ORDER: Group[] = ["about", "work", "projects", "writing", "education", "skills", "personal", "other"];
 
+/** Every name, one line each. Only what is not open to everyone says so. */
 function Entities({ k, refresh }: Props) {
   const t = useT();
+  const { locale } = useLocale();
   const names = useNames();
   const action = useAction();
+  const [find, setFind] = useState(""), [who, setWho] = useState<Visibility | "">(""), [open, setOpen] = useState<string | null>(null);
+  const [gone, setGone] = useState<KnowledgeEntity | null>(null);
   const entities = k.entities.filter((e) => e.status === "approved" || e.owner);
-  if (!entities.length) return <p className="empty">{t("knowledge.nothing")}</p>;
-  const update = (id: string, body: object) => action.run(async () => { await api(`/knowledge/entities/${id}`, "PUT", body); await refresh(); });
+  if (!entities.length && !gone) return <p className="empty">{t("knowledge.nothing")}</p>;
+  const word = find.trim().toLocaleLowerCase(locale);
+  const found = entities.filter((e) => (!who || e.visibility === who) && e.name.toLocaleLowerCase(locale).includes(word));
+  const groups = [...new Set(found.filter((e) => !e.owner).map((e) => e.type))].map((type) => ({ type, title: names.type(type), all: found.filter((e) => !e.owner && e.type === type).sort((a, b) => a.name.localeCompare(b.name, locale)) })).sort((a, b) => a.title.localeCompare(b.title, locale));
+  const you = found.filter((e) => e.owner), shown = entities.find((e) => e.id === open);
+  const row = (e: KnowledgeEntity) => <Row key={e.id} title={e.name} side={e.visibility === "public" ? undefined : t(`visibility.${e.visibility}`)} onOpen={() => setOpen(e.id)} />;
   return (
     <>
       <p className="lead">{t("knowledge.entitiesText")}</p>
+      {gone && <p role="status" className="notice undo"><span>{t("map.removed", { name: gone.name })}</span><button type="button" disabled={action.busy} onClick={() => action.run(async () => { await api(`/knowledge/entities/${gone.id}/restore`, "POST"); await refresh(); setGone(null); })}>{t("map.undo")}</button></p>}
       <Notice code={action.error} />
-      <ul className="list">
-        {entities.map((e) => (
-          <li key={e.id}>
-            <div>
-              <input aria-label={t("knowledge.rename", { name: e.name })} key={e.name} defaultValue={e.name} maxLength={200} required
-                onBlur={(x) => { const name = x.target.value.trim(); if (name && name !== e.name) void update(e.id, { name }); }} />
-              <small>{e.owner ? t("knowledge.you") : names.type(e.type)}</small>
-            </div>
-            {e.owner ? e.status === "approved" && <select aria-label={t("knowledge.whoSees", { name: e.name })} value={e.visibility} disabled={action.busy} onChange={(x) => update(e.id, { visibility: x.target.value })}>{VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}</select> : <EntityTools entity={e} refresh={refresh} />}
-          </li>
-        ))}
-      </ul>
+      <div className="finder">
+        <input type="search" aria-label={t("names.find")} placeholder={t("names.find")} value={find} onChange={(e) => setFind(e.target.value)} />
+        <select aria-label={t("names.filter")} value={who} onChange={(e) => setWho(e.target.value as Visibility | "")}><option value="">{t("names.all")}</option>{VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}</select>
+      </div>
+      {!found.length && <p className="empty" role="status">{t("names.none")}</p>}
+      {you.length > 0 && <section className="group"><h2><Icon name="person" />{t("knowledge.you")}</h2><ul className="items">{you.map(row)}</ul></section>}
+      {groups.map((g) => <section key={g.type} className="group"><h2><Icon name={icon(g.type)} />{g.title}<span className="count">{g.all.length}</span></h2><ul className="items two">{g.all.map(row)}</ul></section>)}
+      {shown && <Sheet title={shown.name} onClose={() => setOpen(null)}><EntityDetails entity={shown} refresh={refresh} onRemoved={() => { setGone(shown); setOpen(null); }} /></Sheet>}
+    </>
+  );
+}
+
+function EntityDetails({ entity: e, refresh, onRemoved }: { entity: KnowledgeEntity; refresh(): Promise<void>; onRemoved(): void }) {
+  const t = useT();
+  const names = useNames();
+  const action = useAction();
+  const [name, setName] = useState(e.name);
+  const act = (work: () => Promise<unknown>) => action.run(async () => { await work(); await refresh(); });
+  const types = typesFor(e);
+  return (
+    <>
+      <Notice code={action.error} />
+      <form onSubmit={(x) => { x.preventDefault(); void act(() => api(`/knowledge/entities/${e.id}`, "PUT", { name: name.trim() })); }}>
+        <Field label={t("names.name")}>{(p) => <span className="with-button"><input {...p} required maxLength={200} value={name} onChange={(x) => setName(x.target.value)} />{!!name.trim() && name.trim() !== e.name && <button className="primary" disabled={action.busy}>{t("save")}</button>}</span>}</Field>
+      </form>
+      {!e.owner && types.length > 1 && <Field label={t("names.type")}>{(p) => <select {...p} value={e.type} disabled={action.busy} onChange={(x) => act(() => api("/knowledge/sort", "PUT", { changes: [{ id: e.id, to: x.target.value }] }))}>{types.map((x) => <option key={x} value={x}>{names.type(x)}</option>)}</select>}</Field>}
+      {e.status === "approved" && <Who value={e.visibility} disabled={action.busy} onChange={(visibility) => act(() => api(`/knowledge/entities/${e.id}`, "PUT", { visibility }))} />}
+      <p><a href={e.owner ? "#knowledge/map" : `#knowledge/map/${e.id}`}>{t("names.onMap")}</a></p>
+      {!e.owner && <p className="end"><button type="button" className="danger" disabled={action.busy} onClick={() => action.run(async () => { await api(`/knowledge/entities/${e.id}`, "DELETE"); onRemoved(); await refresh(); })}><Icon name="trash" />{t("map.remove")}</button></p>}
     </>
   );
 }
