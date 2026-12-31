@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AUDIT_PAGE, hasEditableUrl, LOCALES, MODEL_ROLES, PROVIDER_IDS, PROVIDERS, VISIBILITIES,
-  type Assistant, type AuditEntry, type Installation, type Limits, type ModelRef, type Models, type ProviderId, type ProviderState, type Repo, type Rules, type Status, type Visibility,
+  type Assistant, type AuditEntry, type Installation, type Limits, type ModelRef, type Models, type ProviderId, type ProviderState, type Repo, type Rules, type Status, type Visibility, MAX_ASSISTANT_NAME, suggestedName,
 } from "../shared/schema.js";
 import { api } from "./api.js";
 import { LocaleContext, messages, useT, type Key } from "./i18n.js";
@@ -18,13 +18,15 @@ function AssistantForm({ value, onDone, onSaved }: Next & { value: Assistant; on
   const { setLocale } = useContext(LocaleContext);
   const action = useAction();
   const [v, set] = useState(value);
+  // During setup the name follows the person, until one is typed.
+  const [suggest, setSuggest] = useState(!!onDone && value.name === suggestedName(value.person));
   return (
     <Form action={action} submit={onDone && t("continue")} onSave={async () => { onSaved?.(await api<Assistant>("/settings/assistant", "PUT", v)); onDone?.(); }}>
-      <Field label={t("assistant.name")} hint={t("assistant.nameHint")}>
-        {(p) => <input {...p} required maxLength={40} value={v.name} onChange={(e) => set({ ...v, name: e.target.value })} />}
-      </Field>
       <Field label={t("assistant.person")} hint={t("assistant.personHint")}>
-        {(p) => <input {...p} maxLength={80} autoComplete="name" value={v.person} onChange={(e) => set({ ...v, person: e.target.value })} />}
+        {(p) => <input {...p} maxLength={80} autoComplete="name" value={v.person} onChange={(e) => { const person = e.target.value; set({ ...v, person, ...(suggest && { name: suggestedName(person) }) }); }} />}
+      </Field>
+      <Field label={t("assistant.name")} hint={t("assistant.nameHint")}>
+        {(p) => <input {...p} required maxLength={MAX_ASSISTANT_NAME} value={v.name} onChange={(e) => { setSuggest(false); set({ ...v, name: e.target.value }); }} />}
       </Field>
       <Field label={t("assistant.locale")} hint={t("assistant.localeHint")}>
         {(p) => (

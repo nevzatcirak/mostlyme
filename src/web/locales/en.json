@@ -25,7 +25,7 @@
   "steps.repos": "Repositories",
   "assistant.title": "What should we call your assistant?",
   "assistant.name": "Name",
-  "assistant.nameHint": "Cirak comes from “çırak”, Turkish for apprentice. Pick any name you like.",
+  "assistant.nameHint": "“Mostly” and your first name, or anything you like.",
   "assistant.locale": "Default language",
   "assistant.localeHint": "It will still answer visitors in the language they write in.",
   "assistant.tone": "Tone",

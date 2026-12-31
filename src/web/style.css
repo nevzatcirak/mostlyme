@@ -61,6 +61,9 @@ code.block { display: block; margin-top: 8px; padding: 12px; background: var(--p
 input:not([type=checkbox]), select, textarea { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; min-height: 44px; }
 textarea { resize: vertical; }
 .list select, .menu-line select, .top select { width: auto; }
+.logo { display: inline-flex; align-items: center; gap: .4em; letter-spacing: -.02em; }
+.logo b { color: var(--action); font-weight: 700; }
+.logo-mark { flex: none; color: var(--action); }
 button, .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-weight: 500; min-height: 44px; padding: 8px 16px; border: 1px solid var(--edge); border-radius: 8px; background: transparent; color: var(--action); cursor: pointer; text-decoration: none; }
 .button, .primary { white-space: nowrap; }
 .primary, .primary:hover { background: var(--action); border-color: var(--action); color: var(--on-action); font-weight: 600; }

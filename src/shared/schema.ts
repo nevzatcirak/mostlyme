@@ -6,7 +6,10 @@ import { ADDRESS, defaultNotifications, Notifications, timeZone } from "./notifi
 export const LOCALES = ["en", "tr"] as const;
 export const LOGIN_PROVIDERS = ["github", "google"] as const;
 export type LoginProvider = (typeof LOGIN_PROVIDERS)[number];
-export const DEFAULT_ASSISTANT_NAME = "Cirak";
+export const DEFAULT_ASSISTANT_NAME = "Mostly Me";
+export const MAX_ASSISTANT_NAME = 40;
+/** The name suggested for somebody's assistant: "Mostly Ada". */
+export const suggestedName = (person: string) => { const first = person.trim().split(/\s+/)[0]; return first ? [...`Mostly ${first}`].slice(0, MAX_ASSISTANT_NAME).join("") : DEFAULT_ASSISTANT_NAME; };
 
 export const PROVIDERS = {
   anthropic: { label: "Anthropic", baseUrl: "https://api.anthropic.com/v1", needsKey: true },
