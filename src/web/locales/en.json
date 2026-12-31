@@ -245,6 +245,7 @@
   "chat.known": "Signed in as {label}",
   "chat.invited": "Invited: {label}",
   "chat.leave": "Sign out",
+  "chat.moreNotes": "{n} more notes",
   "chat.note": "Evidence {n}",
   "chat.evidence": "What this rests on ({count})",
   "chat.privateSource": "Backed by a source that is not public.",

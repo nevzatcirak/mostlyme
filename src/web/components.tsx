@@ -18,6 +18,9 @@ function Children({ of }: { of: unknown }) {
 }
 const Section = ({ title, children }: { title: unknown; children: ReactNode }) => <section className="block"><h3>{text(title)}</h3>{children}</section>;
 
+/** An article's address repeats its title, so a long one shows only the site. */
+const label = (href: string) => { const all = href.replace(/^https?:\/\//, ""); return all.length > 50 ? all.split("/")[0] : all; };
+
 /** A project's address is never typed by the model: it names the fact that holds it. */
 function Link({ to }: { to: unknown }) {
   const { facts } = useNotes();
@@ -28,7 +31,7 @@ function Link({ to }: { to: unknown }) {
   const addresses = [fact.relation === "link" ? (fact.object ?? fact.detail) : undefined, ...(fact.evidence.basis === "linked" ? fact.evidence.sources.map((s) => s.url) : [])].filter((a): a is string => typeof a === "string" && !!a);
   const raw = addresses[0];
   const href = addresses.map(safeUrl).find(Boolean);
-  return href ? <a href={href} target="_blank" rel="noreferrer noopener">{href.replace(/^https?:\/\//, "")}</a> : raw ? <small>{raw}</small> : null;
+  return href ? <a href={href} target="_blank" rel="noreferrer noopener" title={label(href) === href.replace(/^https?:\/\//, "") ? undefined : href}>{label(href)}</a> : raw ? <small>{raw}</small> : null;
 }
 
 function FollowUps({ props }: { props: { questions?: unknown } }) {

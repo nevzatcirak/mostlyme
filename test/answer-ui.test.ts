@@ -7,6 +7,7 @@ import type { ChatMessage, Statement } from "../src/shared/schema.js";
 import { Answer } from "../src/web/answer.js";
 import Blocks from "../src/web/components.js";
 import { period } from "../src/web/dates.js";
+import { NotesContext } from "../src/web/notes.js";
 
 const fact = (id: string, extra: Partial<Statement> = {}): Statement => ({ id, subject: "Ada", relation: "works_at", object: "Acme", evidence: { basis: "self_declared" }, ...extra });
 const run = (c: Citations, pieces: string[]) => [...pieces.flatMap((p) => [...c.write(p)]), ...c.flush()].map((e) => (e as any).text).join("");
@@ -159,4 +160,16 @@ test("only an address the owner gave can be opened, and it leads exactly there",
   expect(hrefs("Read https://medium.com/@ada/. Or [Medium](https://medium.com/@ada?utm_source=x), or (https://wiki.example/Ada_(1815)), [wiki](https://wiki.example/Ada_(1815)).")).toEqual([links[0]!.url, links[0]!.url, links[1]!.url, links[1]!.url]);
   expect(hrefs("Go to https://evil.example or [Medium](https://evil.example/@ada) or [x](javascript:alert(1)) or https://medium.com/@ada?next=evil")).toEqual([]);
   expect(hrefs("See https://a.example/post", [fact("f1", { relation: "link", object: undefined, detail: "https://a.example/post" })])).toEqual(["https://a.example/post"]);
+});
+
+test("a card with many facts and a long address stays readable", () => {
+  const url = "https://medium.com/@ada/a-very-long-title-that-says-everything-again-26edb53df78c";
+  const facts = [...Array(8)].map((_, i) => fact(`f${i + 1}`, i ? {} : { relation: "link", object: undefined, detail: url }));
+  const card = (n: number) => renderToStaticMarkup(createElement(NotesContext.Provider, { value: { facts, base: "n" } }, createElement(Blocks, { code: `root = Answer([p])\np = Projects("Articles", [a])\na = Project("One", "About it", [${facts.slice(0, n).map((f) => `"${f.id}"`).join(", ")}], ["Go"], "f1")` })));
+  const numbers = (html: string) => [...html.matchAll(/<sup><a href="#n(\d+)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]);
+  expect(numbers(card(8))).toEqual([["1", "1"], ["2", "2"]]);
+  expect(card(8)).toMatch(/<button[^>]*aria-label="6 more notes"[^>]*>\+/);
+  expect(card(3)).not.toContain("more notes");
+  expect(numbers(card(3)).map((m) => m[1])).toEqual(["1", "2", "3"]);
+  expect(card(8)).toMatch(new RegExp(`<a href="${url}"[^>]*>medium.com</a>`));
 });

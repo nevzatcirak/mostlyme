@@ -107,7 +107,7 @@ dialog::backdrop { background: var(--veil); }
 .talk > li > p:last-child { margin-bottom: 0; }
 .talk ul { list-style: disc; margin: 0 0 16px; padding-left: 22px; }
 .talk sup { line-height: 0; }
-.talk sup a { display: inline-block; min-width: 18px; margin-left: 3px; padding: 0 4px; border-radius: 5px; background: var(--tint); font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; text-decoration: none; }
+.talk sup :is(a, button) { display: inline-block; min-height: 0; border: 0; color: var(--action); min-width: 18px; margin-left: 3px; padding: 0 4px; border-radius: 5px; background: var(--tint); font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; text-decoration: none; }
 .notes ol { margin: 0; padding-left: 24px; font-size: 15px; }
 .notes li { margin-bottom: 10px; }
 .rests { min-height: 36px; padding: 4px 12px; font-size: 15px; border-color: var(--hair); }
