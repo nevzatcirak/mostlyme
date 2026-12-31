@@ -64,7 +64,7 @@ function toFact(i: z.infer<typeof Item>, haystack: string, known: Map<string, st
     // A name the document never mentions is an invention, whatever the quote says. The exception is a longer
     // spelling the owner already has ("Acme Industries Inc."), when the quote carries at least its first word.
     const plain = squash(name), first = squash(name.trim().split(/\s+/)[0] ?? "");
-    const spelled = haystack.includes(plain) ? name.trim() : first.length > 2 && quote.includes(first) ? known.get(plain) : undefined;
+    const spelled = haystack.includes(plain) ? name.trim() : first.length > 2 && words(i.quote).includes(first) ? known.get(plain) : undefined;
     return type && plain && spelled && !isPrivate(name) ? { type, name: spelled } : null;
   };
   if (i.relation === "full_name" && (i.subject !== "OWNER" || !i.value || !haystack.includes(squash(i.value)))) return null;
@@ -74,6 +74,8 @@ function toFact(i: z.infer<typeof Item>, haystack: string, known: Map<string, st
   return { subject, relation: i.relation, object, value: i.value, started: date(i.started), ended: date(i.ended), confidence: i.confidence, quote: i.quote };
 }
 
+/** Whole words, so "Meta" is not found in "Metalworks". */
+const words = (s: string) => s.split(/[^\p{L}\p{N}+#]+/u).map(squash);
 const date = (v: string | null) => (v && /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(v) ? v : null);
 /** Letters and digits, so line breaks and hyphenation from PDFs do not hide a real quote. Keeps the ends of C++ and C#. */
 export const squash = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}+#]|(?<![\p{L}\p{N}+#])[+#]+/gu, "");

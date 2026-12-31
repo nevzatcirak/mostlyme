@@ -79,6 +79,10 @@ function Bar({ status, refresh, onNew }: { status: Status; refresh(): Promise<vo
   );
 }
 
+/** What the visitor typed stays, unless they have told the assistant something newer. */
+const merged = (old: RequestDraft, next: RequestDraft): RequestDraft =>
+  ({ kind: next.kind, name: next.name || old.name, email: next.email || old.email, time: next.time || old.time, message: next.message || old.message });
+
 function Chat({ status, refresh, error: pageError, clearError }: Page) {
   const t = useT();
   const id = useId();
@@ -132,7 +136,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
         if (e.type === "start") setConversation(e.conversation);
         else if (e.type === "looking") setState("looking");
         else if (e.type === "text") { answer.content += e.text; setState("writing"); show(); }
-        else if (e.type === "request") setForm(e.draft);
+        else if (e.type === "request") setForm((old) => (old ? merged(old, e.draft) : e.draft));
         else if (e.type === "redo") { answer.content = ""; setState("looking"); show(); }
         else if (e.type === "facts") { answer.facts = e.facts; show(); }
         else if (e.type === "error") throw new ApiError(e.error);
@@ -176,7 +180,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
               ))}
             </ol>
           )}
-          {!busy && form && conversation && <RequestForm key={JSON.stringify(form)} draft={form} conversation={conversation} person={person} onCancel={() => setForm(null)} onSent={(all) => { setSent(all); setForm(null); }} />}
+          {!busy && form && conversation && <RequestForm draft={form} set={setForm} conversation={conversation} person={person} onCancel={() => setForm(null)} onSent={(all) => { setSent(all); setForm(null); }} />}
           {sent.length > 0 && <Sent requests={sent} />}
           {!busy && !form && messages.length > 0 && status.visitor.signIn === "more" && (
             <aside className="more"><p>{t("chat.more")}</p><div className="row">{status.visitor.logins.map((p) => <SignInButton key={p} provider={p} visitor />)}</div></aside>

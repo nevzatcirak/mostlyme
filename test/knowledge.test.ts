@@ -71,6 +71,10 @@ test("a second document may use the shorter name of something already known, but
   const short = "Lead at Babbage since 2021-01";
   w.answer = () => [fact({ object: "Babbage Co", value: "Lead", started: "2021-01", quote: short }), fact({ relation: "knows", object: "Go", object_type: "skill", value: null, started: null, quote: short })];
   await upload(`Ada Lovelace\n${short}`, "new.txt");
+  const other = "Lead at Babbages Bakery since 2022-01";
+  w.answer = () => [fact({ value: "Baker", quote: other })];
+  await upload(`Ada Lovelace\n${other}`, "other.txt");
+  expect((await see()).sources.find((s) => s.title === "other.txt")).toMatchObject({ found: 0, dropped: 1 });
   const k = await see();
   expect(k.sources.find((s) => s.title === "new.txt")).toMatchObject({ found: 1, dropped: 1 });
   expect(k.facts.filter((f) => f.object === "Babbage & Co").map((f) => f.value).sort()).toEqual(["Analyst", "Lead"]);
