@@ -10,7 +10,7 @@ Visitors want to meet the owner or leave a message, and the assistant could only
 
 **The assistant offers, the visitor sends, the owner decides.** The model has one tool, and all it does is show a form filled with what the visitor said. The form is drawn from an event of the server, not from the model's text. Only the visitor's own click stores a request, so a misled model can neither invent one nor send personal data. The model is told never to promise a time or an answer.
 
-**Name and email address.** Both are needed for an answer. Somebody who signed in with Google is not asked for the address again. GitHub gives us only the account name, so there it is asked for. Each conversation can send few requests a day. A request belongs to its conversation and is deleted with it.
+**Name and email address.** Both are needed for an answer. The form asks for them, never the model, so they do not have to pass through a conversation. Somebody who signed in with Google is not asked for the address again. GitHub gives us only the account name, so there it is asked for. Each conversation can send few requests a day. A request belongs to its conversation and is deleted with it.
 
 **The answer goes out by email.** Accepting can carry a time, and then the mail has a calendar entry for the visitor and one for the owner. Mail goes to an address a stranger typed, so it is sent only as part of an answer the owner gives, to one strictly checked address, as plain text. Without a mail server the answer is kept, shown to the visitor in the chat, and the dashboard says that no mail was sent. A request is notified at once, also when conversations are collected into a daily summary.
 

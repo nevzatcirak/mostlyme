@@ -104,9 +104,8 @@ test("somebody who signed in with Google is not asked for an address", async () 
   offers();
   const { events } = await chat(visitor);
   expect(events.find((e) => e.type === "request").draft.email).toBe("grace@navy.example");
-  expect(prompt).toContain("do not ask for it");
-  await chat(new Browser());
-  expect(prompt).toContain("their email address, ");
+  // Names and addresses belong in the form, not in the chat with the model.
+  expect(prompt).toContain("Never ask for their name, email address");
 });
 
 test("without a mail server, or when it fails, the answer is kept and the owner is told", async () => {

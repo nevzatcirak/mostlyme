@@ -14,10 +14,11 @@ export function Answer({ message, send, busy, onNotes }: { message: ChatMessage;
   const t = useT();
   const base = useId();
   const number = new Map(message.facts.map((f, i) => [f.id, i + 1]));
-  const inline = (text: string): ReactNode => text.split(/(\*\*[^*\n]+\*\*|\[f\d+\])/g).map((part, i) => {
+  const inline = (text: string): ReactNode => text.split(/(\*\*[^*\n]+\*\*|\s?\[f\d+\])/g).map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return <b key={i}>{part.slice(2, -2)}</b>;
-    if (!/^\[f\d+\]$/.test(part)) return <Fragment key={i}>{part}</Fragment>;
-    return number.has(part.slice(1, -1)) ? <Cite key={i} ids={[part.slice(1, -1)]} /> : null;
+    const id = /^\s?\[(f\d+)\]$/.exec(part)?.[1];
+    if (!id) return <Fragment key={i}>{part}</Fragment>;
+    return number.has(id) ? <Cite key={i} ids={[id]} /> : null;
   });
   return (
     <NotesContext value={{ facts: message.facts, base, send, busy, open: onNotes && ((n) => onNotes(message, n)) }}>

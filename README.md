@@ -103,7 +103,7 @@ Publish port 3000 and keep 3001 to yourself, for example through an SSH tunnel: 
 
 ## Let people reach you
 
-When a visitor wants to meet you or leave a message, your assistant asks for a name, an email address and the subject, and shows a form to check and send. The request waits for you under **Inbox** and reaches you by email or Telegram. Accept it, pick a time, and the visitor gets a mail with a calendar entry. Nothing is agreed without you.
+When a visitor wants to meet you or leave a message, your assistant shows a short form for their name, email address and subject, filled in with what they already said. The request waits for you under **Inbox** and reaches you by email or Telegram. Accept it, pick a time, and the visitor gets a mail with a calendar entry. Nothing is agreed without you.
 
 ## Let AI assistants ask about you
 

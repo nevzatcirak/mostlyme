@@ -38,7 +38,7 @@ Reply with a JSON array only. Each item is:
 export async function extract(llm: Llm, text: string, context: { types: string[]; relations: string[]; names: string[]; repository: boolean }) {
   const found: Found[] = [];
   let dropped = 0;
-  const haystack = squash(text);
+  const haystack = squash(text), known = new Set(context.names.map(squash));
   for (const part of chunks(text)) {
     const answer = await llm.complete(SYSTEM, [
       `Types: ${context.types.join(", ")}`, `Relations: ${context.relations.join(", ")}`,
@@ -47,22 +47,25 @@ export async function extract(llm: Llm, text: string, context: { types: string[]
     ].filter(Boolean).join("\n"));
     for (const raw of parseArray(answer)) {
       const item = Item.safeParse(raw);
-      const fact = item.success ? toFact(item.data, haystack, context.repository) : null;
+      const fact = item.success ? toFact(item.data, haystack, known, context.repository) : null;
       if (fact) found.push(fact); else dropped++;
     }
   }
   return { found, dropped };
 }
 
-function toFact(i: z.infer<typeof Item>, haystack: string, repository: boolean): Found | null {
+function toFact(i: z.infer<typeof Item>, haystack: string, known: Set<string>, repository: boolean): Found | null {
   const quote = squash(i.quote);
   // The quote may be shown as evidence, so it must not carry contact details either.
   if (quote.length < 3 || !haystack.includes(quote) || isPrivate(i.quote)) return null;
   const end = (name: string, type: string | null | undefined): Exclude<Found["object"], null> | null => {
     if (name === "OWNER") return { ref: "owner" };
     if (name === "PROJECT") return repository ? { ref: "project" } : null;
-    // A name the document never mentions is an invention, whatever the quote says.
-    return type && squash(name) && haystack.includes(squash(name)) && !isPrivate(name) ? { type, name: name.trim() } : null;
+    // A name the document never mentions is an invention, whatever the quote says. The exception is a longer
+    // spelling the owner already has ("Acme Industries Inc."), when the quote carries at least its first word.
+    const plain = squash(name), first = squash(name.trim().split(/\s+/)[0] ?? "");
+    const named = haystack.includes(plain) || (known.has(plain) && first.length > 2 && quote.includes(first));
+    return type && plain && named && !isPrivate(name) ? { type, name: name.trim() } : null;
   };
   if (i.relation === "full_name" && (i.subject !== "OWNER" || !i.value || !haystack.includes(squash(i.value)))) return null;
   const subject = end(i.subject, i.subject_type);
