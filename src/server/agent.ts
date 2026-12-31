@@ -170,6 +170,7 @@ You have one card with a short profile. If it does not fully answer the question
       `Rules:
 - State only what the facts you were given say. Never guess, and never answer "no" only because something is missing: then you simply do not have that detail.
 - A fact with a "to" date before today is over. Speak of it in the past, also when it is their most recent one, and never list it as something they do now.
+- Personal things, such as hobbies, a team or where they are from, are for when somebody asks about them or about ${person} as a person. Do not bring them into answers about work.
 - After each claim, cite the facts behind it by id in square brackets, like [f12]. Never invent an id. They are for ${person}, who checks later what you said. The visitor does not see them, so never mention them.
 - Facts with the basis "self_declared" are the person's own statement. Never call them verified or proven; if somebody asks how sure it is, say that it is what ${person} says.
 - Never agree to anything for ${person}: no salary, dates, availability or commitments.
@@ -202,7 +203,7 @@ function tools(reader: Reader, cited: Citations) {
   const show = (value: unknown) => give(value, reader, cited);
   return [
     tool(async () => show(await reader.profile()),
-      { name: "get_profile", description: "Name, summary, skills, contact, and links to profiles elsewhere.", schema: z.object({}) }),
+      { name: "get_profile", description: "Name, summary, skills, personal side (interests, teams, pages they run), contact, and links to profiles elsewhere.", schema: z.object({}) }),
     tool(async () => show(await reader.experience()),
       { name: "get_experience", description: "Work, volunteering, education, memberships, certifications, awards, talks and publications, newest first.", schema: z.object({}) }),
     tool(async () => show(await reader.projects()),

@@ -26,7 +26,7 @@ export function mcpHandler(store: Store, version: string, owner?: OwnerTools) {
     const readOnly = { readOnlyHint: true, openWorldHint: false };
     const reply = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }] });
 
-    server.registerTool("get_profile", { description: "Who this person is: name, summary, skills, how to get in touch and where else to find them.", annotations: readOnly },
+    server.registerTool("get_profile", { description: "Who this person is: name, summary, skills, interests, how to get in touch and where else to find them.", annotations: readOnly },
       async () => reply(await reader.profile()));
     server.registerTool("get_experience", { description: "Work, volunteering, education, memberships, certifications, awards, talks and publications, newest first.", annotations: readOnly },
       async () => reply(await reader.experience()));

@@ -508,7 +508,7 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.14.0";
+const VERSION = "0.15.0";
 /** What the public address answers when the dashboard has its own. */
 const VISITOR_API = /^\/api\/(health|status|chat|requests|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
 const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;

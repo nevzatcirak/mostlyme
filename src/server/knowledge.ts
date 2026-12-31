@@ -11,6 +11,9 @@ import type { Store } from "./store.js";
 
 const RANKS: Record<number, Visibility> = { 1: "public", 2: "known", 3: "invited" };
 const nameKey = (name: string) => name.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+/** Raised when a reading looks for more than before, so that the next refresh reads everything once more. */
+const READING = 2;
+const fingerprint = (content: unknown) => sha256(JSON.stringify([READING, content]));
 /** What makes two facts the same one. */
 const factKey = (subject: string, relation: string, object: string | null, value: string | null, started: string | null, ended: string | null) =>
   JSON.stringify([subject, relation, object, value ? nameKey(value) : null, started, ended]);
@@ -56,7 +59,7 @@ export class Knowledge {
       if (!again) { this.run(row.id, () => this.readRepo(row.id, repo.id)); continue; }
       // Looking is quick and free, so do it now to be able to say what changed.
       try {
-        const details = await this.github.read(repo.id), digest = sha256(JSON.stringify(details));
+        const details = await this.github.read(repo.id), digest = fingerprint(details);
         const [same] = await this.db.query("UPDATE sources SET status = 'ready' WHERE id = $1 AND digest = $2 RETURNING 1", [row.id, digest]);
         if (same) continue;
         changed++;
@@ -73,7 +76,7 @@ export class Knowledge {
     await first();
     let reading = 0;
     for (const article of articles) {
-      const digest = sha256(JSON.stringify(article));
+      const digest = fingerprint(article);
       const [row] = await this.db.query(
         `INSERT INTO sources (kind, title, url) VALUES ('article', $1, $2)
          ON CONFLICT (url) WHERE kind = 'article' DO UPDATE SET title = excluded.title, status = 'reading', error = NULL
@@ -132,7 +135,7 @@ export class Knowledge {
     }
     await this.save(sourceId, found, dropped, { type: "project", key: `repo:${repoId}`, name: repo.name, repoId });
     // Without a model the text is still unread, so it stays due.
-    if (model || !repo.readme.trim()) await this.db.query("UPDATE sources SET digest = $2 WHERE id = $1", [sourceId, sha256(JSON.stringify(repo))]);
+    if (model || !repo.readme.trim()) await this.db.query("UPDATE sources SET digest = $2 WHERE id = $1", [sourceId, fingerprint(repo)]);
   }
 
   private async context() {

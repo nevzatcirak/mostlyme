@@ -32,6 +32,7 @@ export class Reader {
       ...(!owner && { note: "This person has not published a profile yet." }),
       about: facts.filter((f) => !f.objectId).map(clean),
       skills: facts.filter((f) => f.relation === "knows" || f.relation === "speaks").map(clean),
+      personal: facts.filter((f) => ["interested_in", "supports", "runs"].includes(f.relation)).map(clean),
       contact: contact && rank <= this.viewer ? contact : null,
       links: await visibleLinks(this.store, this.viewer),
     };
@@ -39,7 +40,7 @@ export class Reader {
 
   async experience() {
     return (await this.facts())
-      .filter((f) => f.subjectIsOwner && ["works_at", "volunteered_at", "studied_at", "member_of", "holds", "received", "spoke_at", "wrote"].includes(f.relation))
+      .filter((f) => f.subjectIsOwner && ["works_at", "volunteered_at", "studied_at", "member_of", "holds", "received", "spoke_at", "took_part_in", "organized", "wrote"].includes(f.relation))
       .sort((a, b) => (b.from ?? "").localeCompare(a.from ?? "")).map(clean);
   }
 
