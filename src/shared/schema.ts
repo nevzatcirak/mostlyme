@@ -151,17 +151,13 @@ export type Status = {
 
 // ---- Knowledge ----
 
-export const CORE_ENTITY_TYPES = ["person", "organization", "project", "skill", "publication", "certification", "language"] as const;
-export const CORE_RELATIONS = [
-  "headline", "description", "located_in", "link", "works_at", "studied_at", "member_of", "holds",
-  "knows", "speaks", "built", "contributed_to", "wrote", "uses", "covers",
-] as const;
+export { CORE_ENTITY_TYPES, CORE_RELATIONS, type EntityType, type Relation } from "./ontology.js";
 export type FactStatus = "proposed" | "approved" | "rejected";
 export type KnowledgeSource = {
   id: string; kind: "document" | "repo" | "article"; title: string; url: string | null;
   status: "reading" | "ready" | "failed"; error: string | null; found: number; dropped: number;
 };
-export type KnowledgeEntity = { id: string; type: string; name: string; owner: boolean; status: FactStatus; visibility: Visibility };
+export type KnowledgeEntity = { id: string; type: string; name: string; owner: boolean; status: FactStatus; visibility: Visibility; /** Taken off the map by the owner. It can be brought back. */ removed: boolean };
 export type KnowledgeFact = {
   id: string; subjectId: string; subject: string; relation: string; objectId: string | null; object: string | null; value: string | null;
   started: string | null; ended: string | null; confidence: number; status: FactStatus;
@@ -171,6 +167,8 @@ export type KnowledgeFact = {
   evidence: { title: string; url: string | null; quote: string }[];
 };
 export type OntologyProposal = { kind: "entity" | "relation"; name: string };
+/** An entry that seems to belong under another type. */
+export type TypeChange = { id: string; name: string; from: string; to: string };
 export type ProfileLink = Link & { id: string; visibility: Visibility };
 export type Knowledge = { links: ProfileLink[]; sources: KnowledgeSource[]; proposals: OntologyProposal[]; entities: KnowledgeEntity[]; facts: KnowledgeFact[] };
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;

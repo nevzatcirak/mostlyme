@@ -39,7 +39,7 @@ export class Reader {
 
   async experience() {
     return (await this.facts())
-      .filter((f) => f.subjectIsOwner && ["works_at", "studied_at", "member_of", "holds", "wrote"].includes(f.relation))
+      .filter((f) => f.subjectIsOwner && ["works_at", "volunteered_at", "studied_at", "member_of", "holds", "received", "spoke_at", "wrote"].includes(f.relation))
       .sort((a, b) => (b.from ?? "").localeCompare(a.from ?? "")).map(clean);
   }
 

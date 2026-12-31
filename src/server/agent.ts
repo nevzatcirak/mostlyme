@@ -202,7 +202,7 @@ function tools(reader: Reader, cited: Citations) {
     tool(async () => show(await reader.profile()),
       { name: "get_profile", description: "Name, summary, skills, contact, and links to profiles elsewhere.", schema: z.object({}) }),
     tool(async () => show(await reader.experience()),
-      { name: "get_experience", description: "Work, education, memberships, certifications and publications, newest first.", schema: z.object({}) }),
+      { name: "get_experience", description: "Work, volunteering, education, memberships, certifications, awards, talks and publications, newest first.", schema: z.object({}) }),
     tool(async () => show(await reader.projects()),
       { name: "list_projects", description: "All projects with a short description and the technologies they use.", schema: z.object({}) }),
     tool(async () => show(await reader.publications()),

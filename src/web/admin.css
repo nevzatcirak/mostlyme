@@ -147,6 +147,17 @@
 .map a:hover .dot, .map a:focus-visible .dot { border-color: var(--action); background: var(--tint); }
 .map .name { display: -webkit-box; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--bg) 80%, transparent); overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .map li small { position: relative; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--bg) 80%, transparent); }
+.map .line { position: absolute; padding: 0 6px; border-radius: 8px; background: var(--bg); color: var(--soft); font-size: 13px; line-height: 1.4; white-space: nowrap; pointer-events: none; transform: translate(-50%, -50%); }
+.map .line.on { background: var(--tint); color: var(--ink); }
+.map-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.map-head .lead { flex: 1 1 280px; margin: 0; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.tools select { width: auto; }
+.danger { color: var(--bad); }
+.undo { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.examples { margin: 8px 0 0; padding: 0; list-style: none; font-size: 15px; }
+.examples li { display: block; padding: 6px 0; border: 0; }
+.patterns li { align-items: center; }
 .patterns { list-style: none; margin: 0; padding: 0; }
 .patterns li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--hair); overflow-wrap: anywhere; }
 .patterns i { color: var(--soft); font-style: normal; }
@@ -164,10 +175,11 @@
   .threads a { padding-inline: 0; }
 }
 @media (max-width: 47.99rem) {
-  .map { height: 460px; margin-inline: -8px; }
+  .map { height: 480px; margin-inline: -8px; }
+  .map .line { padding: 0 3px; font-size: 11.5px; }
   .map .middle { width: 120px; height: 120px; }
   .map .middle > div { width: 110px; height: 110px; padding: 8px; }
-  .map h2 { font-size: 15px; }
+  .map h2 { font-size: 14px; }
   .map li { width: 92px; transform: translate(-50%, -22px); }
   .map li a { font-size: 12.5px; }
   .map .dot { width: 44px; height: 44px; }

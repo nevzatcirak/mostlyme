@@ -1,10 +1,12 @@
 import type { Knowledge, KnowledgeEntity, KnowledgeFact } from "../shared/schema.js";
 
+/** All types there are, almost. They have short names. */
+const MAX_TYPES = 12;
 /** More circles than this cannot be told apart on a phone. */
 export const MAX_NODES = 10;
-export type Node = { id: string; href: string; count: number } & ({ kind: "type"; type: string } | { kind: "entity"; entity: KnowledgeEntity });
+export type Node = { id: string; href: string; count: number; /** The most common link to the middle, for the words on its line. */ relation: string | null } & ({ kind: "type"; type: string } | { kind: "entity"; entity: KnowledgeEntity });
 /** A line between two circles that are not the middle, by position in `nodes`. */
-export type Arc = { from: number; to: number; count: number };
+export type Arc = { from: number; to: number; count: number; relation: string };
 /** One kind of connection: "publication covers skill". `to` is null when the fact holds words. */
 export type Pattern = { from: string; relation: string; to: string | null; count: number };
 export type Graph = {
@@ -21,6 +23,8 @@ const typeHref = (type: string) => `#knowledge/map/type:${encodeURIComponent(typ
 const entityHref = (e: KnowledgeEntity) => `#knowledge/map/${e.id}`;
 const share = (facts: KnowledgeFact[]) => facts.length ? facts.filter((f) => f.status === "approved").length / facts.length : 0;
 
+const common = (facts: KnowledgeFact[]) => [...Map.groupBy(facts, (f) => f.relation)].sort(([, a], [, b]) => b.length - a.length)[0]?.[0] ?? null;
+
 /** What to draw: everything around the owner by type, one type with its entries, or one entry with its neighbours. */
 export function makeGraph(k: Pick<Knowledge, "entities" | "facts">, focus = ""): Graph | null {
   const facts = k.facts.filter((f) => f.status !== "rejected");
@@ -31,8 +35,8 @@ export function makeGraph(k: Pick<Knowledge, "entities" | "facts">, focus = ""):
   // An entry that only rejected facts mention is not part of the picture.
   const entries = k.entities.filter((e) => !e.owner && degree.has(e.id));
   const strongest = (list: KnowledgeEntity[]) => [...list].sort((a, b) => degree.get(b.id)! - degree.get(a.id)! || a.name.localeCompare(b.name));
-  const entityNodes = (list: KnowledgeEntity[], count: (e: KnowledgeEntity) => number): Node[] =>
-    list.slice(0, MAX_NODES).map((entity) => ({ id: entity.id, href: entity.owner ? "#knowledge/map" : entityHref(entity), kind: "entity", entity, count: count(entity) }));
+  const entityNodes = (list: KnowledgeEntity[], count: (e: KnowledgeEntity) => number, relation: (e: KnowledgeEntity) => string | null = () => null): Node[] =>
+    list.slice(0, MAX_NODES).map((entity) => ({ relation: relation(entity), id: entity.id, href: entity.owner ? "#knowledge/map" : entityHref(entity), kind: "entity", entity, count: count(entity) }));
   /** Lines between circles, whichever way a fact reads. */
   const between = (nodes: Node[], key: (id: string) => string | undefined): Arc[] => {
     const at = new Map(nodes.map((n, i) => [n.id, i]));
@@ -42,7 +46,7 @@ export function makeGraph(k: Pick<Knowledge, "entities" | "facts">, focus = ""):
       if (a === undefined || b === undefined || a === b) continue;
       const [from, to] = a < b ? [a, b] : [b, a];
       const arc = arcs.get(`${from} ${to}`);
-      if (arc) arc.count++; else arcs.set(`${from} ${to}`, { from, to, count: 1 });
+      if (arc) arc.count++; else arcs.set(`${from} ${to}`, { from, to, count: 1, relation: f.relation });
     }
     return [...arcs.values()];
   };
@@ -64,12 +68,12 @@ export function makeGraph(k: Pick<Knowledge, "entities" | "facts">, focus = ""):
     const near = new Map<string, number>();
     for (const f of mine) { const other = f.subjectId === entity.id ? f.objectId : f.subjectId; if (other && other !== entity.id) near.set(other, (near.get(other) ?? 0) + 1); }
     const all = strongest([...near.keys()].flatMap((id) => byId.get(id) ?? []));
-    const nodes = entityNodes(all, (e) => near.get(e.id)!);
+    const nodes = entityNodes(all, (e) => near.get(e.id)!, (e) => common(mine.filter((f) => f.subjectId === e.id || f.objectId === e.id)));
     return { middle: { kind: "entity", entity }, nodes, arcs: between(nodes, same), rest: all, facts: mine, patterns: [], approved: share(mine) };
   }
   if (!owner) return null;
-  const nodes: Node[] = [...Map.groupBy(entries, (e) => e.type)].sort(([a, x], [b, y]) => y.length - x.length || a.localeCompare(b)).slice(0, MAX_NODES)
-    .map(([type, list]) => ({ id: type, href: typeHref(type), kind: "type", type, count: list.length }));
+  const nodes: Node[] = [...Map.groupBy(entries, (e) => e.type)].sort(([a, x], [b, y]) => y.length - x.length || a.localeCompare(b)).slice(0, MAX_TYPES)
+    .map(([type, list]) => ({ id: type, href: typeHref(type), kind: "type", type, count: list.length, relation: common(facts.filter((f) => f.subjectId === owner.id && byId.get(f.objectId ?? "")?.type === type)) }));
   const patterns = new Map<string, Pattern>();
   for (const f of facts) {
     const from = byId.get(f.subjectId)?.type, to = f.objectId ? byId.get(f.objectId)?.type ?? null : null;
@@ -87,6 +91,11 @@ export function makeGraph(k: Pick<Knowledge, "entities" | "facts">, focus = ""):
 export function place(i: number, n: number) {
   const angle = (i / n) * 2 * Math.PI - Math.PI / 2;
   return { x: 50 + 38 * Math.cos(angle), y: 48 + 38 * Math.sin(angle) };
+}
+/** Where the words on the line to a circle stand. A circle's name is under it, so above the middle they stand further in. */
+export function along(p: { x: number; y: number }) {
+  const at = .58 + (.14 * (p.y - 48)) / 38;
+  return { x: 50 + (p.x - 50) * at, y: 48 + (p.y - 48) * at };
 }
 /** A line that bends towards the middle and passes beside it. */
 export function bend(a: { x: number; y: number }, b: { x: number; y: number }) {
