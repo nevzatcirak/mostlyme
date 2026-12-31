@@ -504,5 +504,16 @@
   "error.medium_failed": "Medium şu an okunamadı. Daha sonra tekrar dene.",
   "audit.link.saved": "{link} bağlantısını şöyle ayarladı: {visibility}",
   "audit.link.removed": "{link} bağlantısını kaldırdı",
-  "audit.knowledge.articles_imported": "Yazıları okudu: {count}"
+  "audit.knowledge.articles_imported": "Yazıları okudu: {count}",
+  "map.title": "Harita",
+  "map.text": "Bilinenler ve birbirine nasıl bağlandıkları. Yakından bakmak için bir daire seç.",
+  "map.approved": "%{percent} onaylı",
+  "map.back": "Tüm harita",
+  "map.connections": "Bağlantı türleri",
+  "map.connectionsText": "Bilgilerin bu tür bağlantılardan oluşuyor.",
+  "map.all": "Hepsi",
+  "map.facts": "Bilinenler",
+  "map.words": "metin",
+  "map.shown": "Haritada en çok bağlantısı olan {count} kayıt var. Hepsi aşağıdaki listede.",
+  "map.waiting": "incelenecek"
 }

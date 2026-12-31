@@ -504,5 +504,16 @@
   "error.medium_failed": "Medium could not be read right now. Try again later.",
   "audit.link.saved": "Set {link} to: {visibility}",
   "audit.link.removed": "Removed the link {link}",
-  "audit.knowledge.articles_imported": "Read articles: {count}"
+  "audit.knowledge.articles_imported": "Read articles: {count}",
+  "map.title": "Map",
+  "map.text": "What is known and how it is connected. Select a circle to look closer.",
+  "map.approved": "{percent}% approved",
+  "map.back": "Whole map",
+  "map.connections": "How things connect",
+  "map.connectionsText": "These are the kinds of links your facts are made of.",
+  "map.all": "All of them",
+  "map.facts": "What is known",
+  "map.words": "text",
+  "map.shown": "The map shows the {count} best connected. The list below has all.",
+  "map.waiting": "to review"
 }

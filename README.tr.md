@@ -48,7 +48,7 @@ Hepsini sonradan yönetim panelinden değiştirebilirsin.
 ## Kendini anlat
 
 1. **Kaynak ekle.** CV veya LinkedIn PDF'i, kendi notların, Medium yazıların ve görünür yaptığın repolar.
-2. **Bilgileri incele.** Bilgiler gruplar halinde gelir ve her birinin alındığı cümleyi görebilirsin. Kaynakta geçmeyen alıntılar ve isimler sana gelmeden elenir. Alıntının bilgiyi gerçekten destekleyip desteklemediğine sen karar verirsin.
+2. **Bilgileri incele.** Bilgiler gruplar halinde gelir ve her birinin alındığı cümleyi görebilirsin. Kaynakta geçmeyen alıntılar ve isimler sana gelmeden elenir. Alıntının bilgiyi gerçekten destekleyip desteklemediğine sen karar verirsin. **Harita**, bulunanların birbirine nasıl bağlandığını gösterir.
 3. **Kimin göreceğini seç.** Herkes, giriş yapanlar, davetliler veya hiç kimse.
 
 **Bağlantılarını** da ekle: LinkedIn, GitHub, X, Medium ya da kendi siten. Her birini kimin göreceğini ayrı seçersin. Ziyaretçiler bunları asistan sayfasında görür, asistan da soran olduğunda verir. Medium profilinde tek bir işaretle son yazıların da okunur: başlık, tarih ve adres Medium'dan gelir, modelin her yazının ne hakkında olduğunu ekler ([ADR 0008](docs/adr/0008-links-and-articles.md)).

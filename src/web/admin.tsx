@@ -56,7 +56,7 @@ export default function Admin({ status, refresh, error, clearError }: Props) {
         {error && <div className="dismiss"><Notice code={error} /><button type="button" className="quiet square" aria-label={t("close")} onClick={clearError}><Icon name="close" /></button></div>}
         {dashboard ? (
           page === "inbox" ? <InboxPage status={status} waiting={waiting} refresh={refresh} tab={first === "conversations" ? "conversations" : "requests"} id={rest[0] ?? null} />
-          : page === "knowledge" ? <KnowledgePage status={status} view={rest[0]} />
+          : page === "knowledge" ? <KnowledgePage status={status} view={rest[0]} focus={rest[1]} />
           : page === "sharing" ? <SharingPage status={status} view={rest[0]} onSaved={() => void refresh()} />
           : <SettingsPage status={status} refresh={refresh} at={setting} />
         ) : status.session !== "none" ? <Wizard key={status.session} status={status} refresh={refresh} />
