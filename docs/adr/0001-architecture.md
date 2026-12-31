@@ -25,7 +25,7 @@ A Hono server and a React app in one package. The agent runtime (LangGraph.js), 
 GitHub access uses a GitHub App that each owner creates for themselves through the manifest flow. It has read-only `contents` and `metadata`. Two locks apply:
 
 1. GitHub only exposes the repositories the owner selected.
-2. OpenWhoami keeps every repository `hidden` until the owner sets who may see it. A repository that turns private goes back to `hidden`.
+2. MostlyMe keeps every repository `hidden` until the owner sets who may see it. A repository that turns private goes back to `hidden`.
 
 To cover organizations, or to let visitors sign in with GitHub, the App has to be public, which means strangers could install it. Only the account that owns the App is trusted automatically. Any other installation is listed but never read until the owner approves it.
 
@@ -53,5 +53,5 @@ Token counts are comparable across providers and need no price table that goes o
 ## Consequences
 
 - An owner must be able to read the server log once.
-- Losing `OPENWHOAMI_SECRET` (or `data/secret.key`) makes stored keys unreadable, including the OAuth client secret that sign-in needs. An owner who is still signed in can enter them again. Otherwise the original secret has to be restored from a backup.
+- Losing `MOSTLYME_SECRET` (or `data/secret.key`) makes stored keys unreadable, including the OAuth client secret that sign-in needs. An owner who is still signed in can enter them again. Otherwise the original secret has to be restored from a backup.
 - Google sign-in needs an OAuth client created by hand, because Google has no equivalent of the manifest flow.

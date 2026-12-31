@@ -1,12 +1,14 @@
-<p align="center"><img src="docs/images/banner.png" alt="OpenWhoami by NEV: a terminal where whoami is answered by an agent" width="100%"></p>
+<p align="center"><img src="docs/images/banner.png" alt="MostlyMe by NEV: a terminal where whoami is answered with mostly me, the rest is AI" width="100%"></p>
 
-<h1 align="center">OpenWhoami</h1>
+<h1 align="center">MostlyMe</h1>
+
+<p align="center"><b>Mostly you. The rest is AI.</b></p>
 
 <p align="center"><b>Your CV can't answer questions. Your agent can.</b><br>
 Build a self-hosted AI agent that represents you, backs its claims with evidence, and knows what to share with whom.</p>
 
 <p align="center">
-<a href="https://github.com/nevzatcirak/openwhoami/actions/workflows/ci.yml"><img src="https://github.com/nevzatcirak/openwhoami/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/nevzatcirak/mostlyme/actions/workflows/ci.yml"><img src="https://github.com/nevzatcirak/mostlyme/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0b5a5e" alt="Apache-2.0 license"></a>
 <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-0b5a5e" alt="Pull requests welcome"></a>
 </p>
@@ -18,15 +20,15 @@ Build a self-hosted AI agent that represents you, backs its claims with evidence
 
 ## Why
 
-People who want to know you skim a CV and guess the rest. OpenWhoami gives them an agent to ask instead. You decide what it knows, who may hear it, and which model it runs on. It lives on your own server.
+People who want to know you skim a CV and guess the rest. MostlyMe gives them an agent to ask instead. You decide what it knows, who may hear it, and which model it runs on. It lives on your own server.
 
 ## Quick start
 
 You need a current LTS release of Node.js (22.12 or newer). No database required.
 
 ```bash
-git clone https://github.com/nevzatcirak/openwhoami.git
-cd openwhoami
+git clone https://github.com/nevzatcirak/mostlyme.git
+cd mostlyme
 npm install && npm run build && npm start
 ```
 
@@ -50,7 +52,7 @@ On a server, add `PUBLIC_URL=https://your.domain` to `.env` and put an HTTPS pro
 Open the cloned folder in Claude Code, Codex or a similar tool and paste:
 
 ```text
-Read README.md and AGENTS.md, then get OpenWhoami running for me.
+Read README.md and AGENTS.md, then get MostlyMe running for me.
 Ask whether I want Docker, and which address it should use.
 Give me the setup code when it starts. Never ask me to paste an API key into this chat.
 ```
@@ -118,7 +120,7 @@ It is read-only, shows only what everyone may see, and runs no model, so it cost
 For your own tools, create a key on the same page. With it they see everything you approved, your requests and conversations, and can record your answer to a request:
 
 ```bash
-claude mcp add --transport http cirak-owner https://your.domain/mcp --header "Authorization: Bearer owm_…"
+claude mcp add --transport http cirak-owner https://your.domain/mcp --header "Authorization: Bearer mme_…"
 ```
 
 Keep a key like a password. You can remove it at any time.
@@ -146,7 +148,7 @@ Keep a key like a password. You can remove it at any time.
 - [x] **Generative UI:** answers can carry a timeline, project cards, a comparison, grouped skills and follow-up buttons, each claim with its evidence ([ADR 0004](docs/adr/0004-generative-ui.md))
 - [x] **Assistant:** conversation summaries in the dashboard, email and Telegram notifications
 - [ ] **Agent to agent:** other people's agents can talk to yours, and sensitive questions wait for your approval
-- [ ] **Reach:** job-fit check, an embeddable widget, a showcase of agents built with OpenWhoami
+- [ ] **Reach:** job-fit check, an embeddable widget, a showcase of agents built with MostlyMe
 
 The reasoning behind these choices is in the [decision records](docs/adr).
 
@@ -159,13 +161,13 @@ The reasoning behind these choices is in the [decision records](docs/adr).
 | `ADMIN_URL` | same as `PUBLIC_URL` | Gives the dashboard its own address and port. The public one then serves only the assistant. |
 | `ADMIN_PORT` | `3001` | The dashboard's port, used when `ADMIN_URL` is set. |
 | `DATABASE_URL` | built-in database | A Postgres address. |
-| `OPENWHOAMI_SECRET` | created in `DATA_DIR` | Encrypts stored keys. Back it up. |
+| `MOSTLYME_SECRET` | created in `DATA_DIR` | Encrypts stored keys. Back it up. |
 | `DATA_DIR` | `./data` | Built-in database and generated secret. |
 | `TRUSTED_PROXIES` | `0` | How many reverse proxies stand in front. Needed to limit visitors and MCP callers one by one. Set it only when this server can be reached through the proxy alone, because callers can forge the address otherwise. |
 
 ## Support the project
 
-If OpenWhoami is useful to you, a ⭐ helps others find it. [Contributions](CONTRIBUTING.md) and translations are welcome.
+If MostlyMe is useful to you, a ⭐ helps others find it. [Contributions](CONTRIBUTING.md) and translations are welcome.
 
 ## Credits
 

@@ -17,7 +17,7 @@ export class GitHub {
     return {
       name: `${name.normalize("NFKD").replace(/[^\w -]/g, "").trim().slice(0, 20) || "assistant"}-${randomToken(4).replace(/[^a-zA-Z0-9]/g, "x")}`,
       url: this.publicUrl,
-      description: "Private connection for a self-hosted OpenWhoami assistant.",
+      description: "Private connection for a self-hosted MostlyMe assistant.",
       redirect_url: `${this.adminUrl}/api/setup/github/callback`,
       callback_urls: [...new Set([this.publicUrl, this.adminUrl])].map((base) => `${base}/api/auth/github/callback`),
       setup_url: `${this.adminUrl}/admin?installed=1`,
@@ -181,7 +181,7 @@ export class GitHub {
     try {
       res = await this.http(url, {
         ...init, redirect: "error", signal: AbortSignal.timeout(15_000),
-        headers: { accept: "application/json", "user-agent": "openwhoami", ...init.headers },
+        headers: { accept: "application/json", "user-agent": "mostlyme", ...init.headers },
       });
     } catch {
       throw new Problem(502, "github_failed");

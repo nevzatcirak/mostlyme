@@ -30,10 +30,10 @@ export function Wizard({ status, refresh }: { status: Status; refresh(): Promise
   const t = useT();
   const owner = status.session === "owner";
   const [step, setStep] = useState<Step>(
-    owner ? (new URLSearchParams(location.search).has("installed") || sessionStorage.getItem("owm-step") === "repos" ? "repos" : "model")
-    : status.logins.length || sessionStorage.getItem("owm-step") === "signin" ? "signin" : "assistant");
+    owner ? (new URLSearchParams(location.search).has("installed") || sessionStorage.getItem("mostlyme-step") === "repos" ? "repos" : "model")
+    : status.logins.length || sessionStorage.getItem("mostlyme-step") === "signin" ? "signin" : "assistant");
   // GitHub sends people away and back, so remember where they were.
-  const go = (s: Step) => { sessionStorage.setItem("owm-step", s); setStep(s); };
+  const go = (s: Step) => { sessionStorage.setItem("mostlyme-step", s); setStep(s); };
   const finish = useAction();
   const at = STEPS.indexOf(step as never);
   const titles: Record<Step, Key> = { assistant: "assistant.title", signin: "signin.title", model: "models.title", limits: "limits.title", repos: "repos.title", done: "done.title" };
@@ -58,7 +58,7 @@ export function Wizard({ status, refresh }: { status: Status; refresh(): Promise
       {step === "done" && (
         <><p>{t("done.text")}</p><Notice code={finish.error} /><div className="row">
           <a className="button" href={REPO_URL} target="_blank" rel="noreferrer">★ {t("done.star")}</a>
-          <button type="button" className="primary" disabled={finish.busy} onClick={() => finish.run(async () => { await api("/settings/onboarding", "PUT", { done: true }); sessionStorage.removeItem("owm-step"); history.replaceState(null, "", "/admin"); await refresh(); })}>{t("done.dashboard")}</button>
+          <button type="button" className="primary" disabled={finish.busy} onClick={() => finish.run(async () => { await api("/settings/onboarding", "PUT", { done: true }); sessionStorage.removeItem("mostlyme-step"); history.replaceState(null, "", "/admin"); await refresh(); })}>{t("done.dashboard")}</button>
         </div></>
       )}
     </>

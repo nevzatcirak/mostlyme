@@ -11,7 +11,7 @@ export class AccessKeys {
 
   async create(label: string, by: string) {
     // 256 random bits, with a prefix that scanners for leaked secrets can recognise.
-    const key = `owm_${randomToken()}`;
+    const key = `mme_${randomToken()}`;
     await this.store.db.tx(async (q) => {
       await q.query("SELECT pg_advisory_xact_lock(hashtext('access_keys'))");
       const [row] = await q.query("SELECT count(*)::int AS n FROM access_keys");

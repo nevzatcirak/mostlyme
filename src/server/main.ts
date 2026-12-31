@@ -34,7 +34,7 @@ const server = serve({ fetch: app.fetch, port: env.port });
 // The dashboard's own port. Its requests are marked here, so nothing in a request can claim to be one.
 const dashboard = env.adminPort ? serve({ fetch: (req, bindings) => app.fetch(req, { ...bindings, dashboard: true }), port: env.adminPort }) : null;
 const admin = `${env.adminUrl ?? env.publicUrl}/admin`;
-console.log(`OpenWhoami is running.\n  Assistant: ${env.publicUrl}\n  Dashboard: ${admin}`);
+console.log(`MostlyMe is running.\n  Assistant: ${env.publicUrl}\n  Dashboard: ${admin}`);
 conversations.start();
 const code = await auth.issueSetupCode();
 if (code) console.log(`\n  Nobody owns this instance yet. Open ${admin} and enter this setup code:\n\n    ${code}\n`);

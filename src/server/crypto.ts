@@ -7,6 +7,7 @@ export const sha256 = (value: string) => createHash("sha256").update(value).dige
 export class Vault {
   private key: Buffer;
   constructor(secret: string) {
+    // The project's first name. Changing it would make every stored key unreadable.
     this.key = Buffer.from(hkdfSync("sha256", secret, "openwhoami", "vault-v1", 32));
   }
   seal(label: string, plain: string) {

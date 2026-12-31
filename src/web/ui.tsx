@@ -4,7 +4,7 @@ import { LOCALES } from "../shared/schema.js";
 import { Icon } from "./icons.js";
 import { messages, useLocale, useT, type Locale } from "./i18n.js";
 
-export const REPO_URL = "https://github.com/nevzatcirak/openwhoami";
+export const REPO_URL = "https://github.com/nevzatcirak/mostlyme";
 
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: (props: { id: string; "aria-describedby"?: string }) => ReactNode }) {
   const id = useId();

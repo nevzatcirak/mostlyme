@@ -1,6 +1,8 @@
-<p align="center"><img src="docs/images/banner.png" alt="NEV imzalı OpenWhoami: whoami komutuna bir ajanın cevap verdiği terminal" width="100%"></p>
+<p align="center"><img src="docs/images/banner.png" alt="NEV imzalı MostlyMe: whoami komutuna “çoğu benim, gerisi yapay zekâ” diye cevap veren terminal" width="100%"></p>
 
-<h1 align="center">OpenWhoami</h1>
+<h1 align="center">MostlyMe</h1>
+
+<p align="center"><b>Çoğu sensin. Gerisi yapay zekâ.</b></p>
 
 <p align="center"><b>CV'n sorulara cevap veremez. Ajanın verebilir.</b><br>
 Seni temsil eden, söylediklerini kanıta dayandıran ve kime ne anlatacağını bilen bir yapay zekâ ajanını kendi sunucunda kur.</p>
@@ -15,8 +17,8 @@ Seni temsil eden, söylediklerini kanıta dayandıran ve kime ne anlatacağını
 Node.js'in güncel bir LTS sürümü (22.12 veya üstü) yeterli, veritabanı gerekmez.
 
 ```bash
-git clone https://github.com/nevzatcirak/openwhoami.git
-cd openwhoami
+git clone https://github.com/nevzatcirak/mostlyme.git
+cd mostlyme
 npm install && npm run build && npm start
 ```
 
@@ -90,7 +92,7 @@ Salt okunurdur, yalnızca herkese açık bilgileri gösterir ve model çalışt�
 Kendi araçların için aynı sayfadan bir anahtar oluştur. Anahtarla onayladığın her şeyi, istekleri ve konuşmaları görürler, bir isteğe verdiğin yanıtı da kaydedebilirler:
 
 ```bash
-claude mcp add --transport http cirak-owner https://alan.adin/mcp --header "Authorization: Bearer owm_…"
+claude mcp add --transport http cirak-owner https://alan.adin/mcp --header "Authorization: Bearer mme_…"
 ```
 
 Anahtarı parola gibi sakla. İstediğin an kaldırabilirsin.
@@ -117,12 +119,12 @@ Anahtarı parola gibi sakla. İstediğin an kaldırabilirsin.
 - [x] **Üretken arayüz:** cevaplar zaman çizelgesi, proje kartları, karşılaştırma, gruplanmış beceriler ve takip sorusu düğmeleri taşıyabilir; her iddia kanıtıyla birlikte gelir ([ADR 0004](docs/adr/0004-generative-ui.md))
 - [x] **Asistan:** panelde konuşma özetleri, e-posta ve Telegram bildirimleri
 - [ ] **Ajanlar arası görüşme:** başkalarının ajanları seninkiyle konuşur, hassas sorular onayını bekler
-- [ ] **Yayılma:** ilan uyumu, siteye gömülebilen sohbet, OpenWhoami ile yapılan ajanların vitrini
+- [ ] **Yayılma:** ilan uyumu, siteye gömülebilen sohbet, MostlyMe ile yapılan ajanların vitrini
 
 Kararların gerekçeleri [karar kayıtlarında](docs/adr) (İngilizce).
 
 ## Projeye destek
 
-OpenWhoami işine yaradıysa vereceğin bir ⭐ başkalarının da projeyi bulmasına yardımcı olur. [Katkılara](CONTRIBUTING.md) ve çevirilere açığız.
+MostlyMe işine yaradıysa vereceğin bir ⭐ başkalarının da projeyi bulmasına yardımcı olur. [Katkılara](CONTRIBUTING.md) ve çevirilere açığız.
 
 [Nevzat Çırak](https://github.com/nevzatcirak) tarafından geliştiriliyor. Kurulum deneyiminde [AI Portfolio Builder](https://github.com/mutlumehmet/ai-portfolio-builder) projesinden esinlenildi. Lisans: [Apache-2.0](LICENSE).

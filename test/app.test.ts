@@ -64,7 +64,7 @@ test("setup access ends with the claim, also for an unlock or change already und
   expect((await slow.createApp()).headers.get("location")).toBe("/admin?error=not_allowed");
   expect(await w.db.query("SELECT * FROM github_app")).toHaveLength(0);
   expect(await w.db.query("SELECT * FROM secrets")).toHaveLength(0);
-  late.jar.set("__Host-owm", (await w.api.auth.createSession("setup")).token);
+  late.jar.set("__Host-mostlyme", (await w.api.auth.createSession("setup")).token);
   expect((await late.put("/api/setup/google", { clientId: GOOGLE_CLIENT, clientSecret: "google-secret" })).status).toBe(401);
   expect(await w.api.auth.session(token)).toBeNull();
 });
