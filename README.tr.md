@@ -47,9 +47,11 @@ Hepsini sonradan yönetim panelinden değiştirebilirsin.
 
 ## Kendini anlat
 
-1. **Kaynak ekle.** CV veya LinkedIn PDF'i, kendi notların ve görünür yaptığın repolar.
+1. **Kaynak ekle.** CV veya LinkedIn PDF'i, kendi notların, Medium yazıların ve görünür yaptığın repolar.
 2. **Bilgileri incele.** Bilgiler gruplar halinde gelir ve her birinin alındığı cümleyi görebilirsin. Kaynakta geçmeyen alıntılar ve isimler sana gelmeden elenir. Alıntının bilgiyi gerçekten destekleyip desteklemediğine sen karar verirsin.
 3. **Kimin göreceğini seç.** Herkes, giriş yapanlar, davetliler veya hiç kimse.
+
+**Bağlantılarını** da ekle: LinkedIn, GitHub, X, Medium ya da kendi siten. Her birini kimin göreceğini ayrı seçersin. Ziyaretçiler bunları asistan sayfasında görür, asistan da soran olduğunda verir. Medium profilinde tek bir işaretle son yazıların da okunur: başlık, tarih ve adres Medium'dan gelir, modelin her yazının ne hakkında olduğunu ekler ([ADR 0008](docs/adr/0008-links-and-articles.md)).
 
 Bir repoyu sonradan gizlersen yalnızca ona dayanan her şey de kaybolur. Başka bir kaynağın da desteklediği bilgi kalır; onu kaldırmak için bilginin kendisini gizle.
 
@@ -103,9 +105,10 @@ Anahtarı parola gibi sakla. İstediğin an kaldırabilirsin.
 - **Sahiplik:** GitHub veya Google girişi, hesabının değişmeyen kimliğine bağlanır.
 - **Repo izinleri:** Yalnızca seçtiğin repolara salt okunur erişim. Her repo için gizli, herkes, giriş yapanlar veya yalnızca davetliler seçilir.
 - **Kanıtlı bilgi:** Belgelerinden ve repolarından çıkan, senin onayladığın bilgiler.
+- **Bağlantılar ve Medium yazıları:** Seni başka nerede bulabilecekleri ve orada yazdıkların.
 - **Kanıtlı sohbet:** Dayanakları gösteren cevaplar, basit sorular için küçük model, ana model hata verirse yedek model.
 - **Uygulanan limitler:** Ziyaretçi başına mesaj, günlük token ve cevap başına model çağrısı.
-- **Herkese açık MCP sunucusu:** Eski ve yeni tüm MCP istemcileri için beş salt okunur araç.
+- **Herkese açık MCP sunucusu:** Eski ve yeni tüm MCP istemcileri için altı salt okunur araç.
 - **Okuyabildiğin konuşmalar:** Her konuşma, kısa bir özetle, kiminle olduğuyla ve seçtiğin saklama süresiyle (varsayılan 90 gün ya da süresiz) görünür. İstediğini silebilirsin.
 - **Bildirimler:** Biri konuşma başlattığında e-posta (kendi SMTP sunucun, TLS zorunlu) ya da Telegram mesajı; hemen ya da günde bir özet olarak. Sen kurana kadar kapalıdır; ayrıntı için [karar kaydına](docs/adr/0005-notifications.md) bak (İngilizce).
 - **Hareketler:** Kimin giriş yaptığı ve neyin değiştiği kaydedilir.
@@ -114,7 +117,7 @@ Anahtarı parola gibi sakla. İstediğin an kaldırabilirsin.
 ## Yol haritası
 
 - [x] **Temel:** kurulum sihirbazı, giriş, modeller, limitler, repo izinleri
-- [x] **Bilgi:** CV, LinkedIn ve GitHub'dan senin onayladığın, kanıtlı bir bilgi grafiği ve herkese açık MCP sunucusu
+- [x] **Bilgi:** CV, LinkedIn, GitHub ve Medium'dan senin onayladığın, kanıtlı bir bilgi grafiği ve herkese açık MCP sunucusu
 - [x] **Sohbet:** kanıtlı cevaplar, kademeli erişim, davetler, uygulanan limitler
 - [x] **Üretken arayüz:** cevaplar zaman çizelgesi, proje kartları, karşılaştırma, gruplanmış beceriler ve takip sorusu düğmeleri taşıyabilir; her iddia kanıtıyla birlikte gelir ([ADR 0004](docs/adr/0004-generative-ui.md))
 - [x] **Asistan:** panelde konuşma özetleri, e-posta ve Telegram bildirimleri

@@ -1,4 +1,5 @@
 import { z } from "./zod.js";
+import type { Link } from "./links.js";
 import { ADDRESS, defaultNotifications, Notifications, timeZone } from "./notifications.js";
 
 
@@ -142,7 +143,7 @@ export type Status = {
   githubApp: { slug: string } | null;
   onboardingDone: boolean;
   /** What somebody who is not the owner can do here. */
-  visitor: { chat: boolean; access: "public" | "known" | "invited"; label: string | null; logins: LoginProvider[]; /** Whether this visitor may see how to reach the owner. */ contact: boolean; /** Signing in is needed to ask at all, or would show more. */ signIn: "none" | "more" | "required"; /** Days conversations are kept, or null for no end. */ retentionDays: number | null };
+  visitor: { /** Where else to find the owner, as far as this visitor may see it. */ links: Link[]; chat: boolean; access: "public" | "known" | "invited"; label: string | null; logins: LoginProvider[]; /** Whether this visitor may see how to reach the owner. */ contact: boolean; /** Signing in is needed to ask at all, or would show more. */ signIn: "none" | "more" | "required"; /** Days conversations are kept, or null for no end. */ retentionDays: number | null };
 };
 
 // ---- Knowledge ----
@@ -150,11 +151,11 @@ export type Status = {
 export const CORE_ENTITY_TYPES = ["person", "organization", "project", "skill", "publication", "certification", "language"] as const;
 export const CORE_RELATIONS = [
   "headline", "description", "located_in", "link", "works_at", "studied_at", "member_of", "holds",
-  "knows", "speaks", "built", "contributed_to", "wrote", "uses",
+  "knows", "speaks", "built", "contributed_to", "wrote", "uses", "covers",
 ] as const;
 export type FactStatus = "proposed" | "approved" | "rejected";
 export type KnowledgeSource = {
-  id: string; kind: "document" | "repo"; title: string; url: string | null;
+  id: string; kind: "document" | "repo" | "article"; title: string; url: string | null;
   status: "reading" | "ready" | "failed"; error: string | null; found: number; dropped: number;
 };
 export type KnowledgeEntity = { id: string; type: string; name: string; owner: boolean; status: FactStatus; visibility: Visibility };
@@ -167,7 +168,8 @@ export type KnowledgeFact = {
   evidence: { title: string; url: string | null; quote: string }[];
 };
 export type OntologyProposal = { kind: "entity" | "relation"; name: string };
-export type Knowledge = { sources: KnowledgeSource[]; proposals: OntologyProposal[]; entities: KnowledgeEntity[]; facts: KnowledgeFact[] };
+export type ProfileLink = Link & { id: string; visibility: Visibility };
+export type Knowledge = { links: ProfileLink[]; sources: KnowledgeSource[]; proposals: OntologyProposal[]; entities: KnowledgeEntity[]; facts: KnowledgeFact[] };
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 
 // ---- Chat ----
@@ -176,7 +178,8 @@ export const MAX_MESSAGE = 2000;
 export type Evidence =
   | { basis: "linked"; sources: { title: string; url: string; quote: string }[] }
   | { basis: "private_source" }
-  | { basis: "self_declared" };
+  /** The owner said so. `sources` are places where they said it, such as an article of their own. */
+  | { basis: "self_declared"; sources?: { title: string; url: string; quote: string }[] };
 export type Statement = {
   /** Cited in answers as [f12]. */
   id: string; subject: string; relation: string; object?: string; detail?: string; from?: string; to?: string; evidence: Evidence;

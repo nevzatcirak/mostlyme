@@ -247,4 +247,18 @@ export const migrations: string[][] = [
       last_used_at timestamptz
     )`,
   ],
+  [
+    `CREATE TABLE links (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      url text NOT NULL UNIQUE,
+      site text NOT NULL,
+      visibility text NOT NULL DEFAULT 'hidden' CHECK (visibility IN ('hidden', 'public', 'known', 'invited'))
+    )`,
+    // An article is a source of its own. `digest` tells whether it changed since it was read.
+    `ALTER TABLE sources DROP CONSTRAINT sources_kind_check`,
+    `ALTER TABLE sources ADD CONSTRAINT sources_kind_check CHECK (kind IN ('document', 'repo', 'article'))`,
+    `ALTER TABLE sources ADD COLUMN digest text`,
+    `CREATE UNIQUE INDEX one_source_per_article ON sources (url) WHERE kind = 'article'`,
+    `INSERT INTO ontology (kind, name, status) VALUES ('relation', 'covers', 'core') ON CONFLICT (kind, name) DO UPDATE SET status = 'core'`,
+  ],
 ];

@@ -24,12 +24,14 @@ export function mcpHandler(store: Store, version: string, owner?: OwnerTools) {
     const readOnly = { readOnlyHint: true, openWorldHint: false };
     const reply = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }] });
 
-    server.registerTool("get_profile", { description: "Who this person is: name, summary, skills and how to get in touch.", annotations: readOnly },
+    server.registerTool("get_profile", { description: "Who this person is: name, summary, skills, how to get in touch and where else to find them.", annotations: readOnly },
       async () => reply(await reader.profile()));
     server.registerTool("get_experience", { description: "Work, education, memberships, certifications and publications, newest first.", annotations: readOnly },
       async () => reply(await reader.experience()));
     server.registerTool("list_projects", { description: "Projects with a short description and the technologies they use.", annotations: readOnly },
       async () => reply(await reader.projects()));
+    server.registerTool("list_publications", { description: "Articles and other publications, newest first, with what they are about and where to read them.", annotations: readOnly },
+      async () => reply(await reader.publications()));
     server.registerTool("get_project", {
       description: "Everything published about one project, with evidence.", annotations: readOnly,
       inputSchema: z.object({ id: z.string().regex(/^\d{1,18}$/).describe("The id from list_projects") }),

@@ -1,4 +1,5 @@
 import type { Statement } from "../shared/schema.js";
+import { visibleLinks } from "./links.js";
 import type { Store } from "./store.js";
 
 /** 1 everyone, 2 signed in, 3 invited, 9 the owner. The same numbers as visibility_rank() in the database. */
@@ -17,7 +18,7 @@ export class Reader {
     if (contact && contactVisibility === "known") return true;
     // Either a fact, or a repository behind a fact that everybody sees already.
     return (await this.store.db.query(
-      `SELECT 1 FROM fact_access WHERE rank = 2
+      `SELECT 1 FROM fact_access WHERE rank = 2 UNION ALL SELECT 1 FROM links WHERE visibility = 'known'
        UNION ALL SELECT 1 FROM evidence e JOIN fact_access f ON f.id = e.fact_id AND f.rank = 1 JOIN sources s ON s.id = e.source_id AND s.kind = 'repo' JOIN repo_access a ON a.id = s.repo_id AND a.rank = 2 LIMIT 1`)).length > 0;
   }
 
@@ -32,6 +33,7 @@ export class Reader {
       about: facts.filter((f) => !f.objectId).map(clean),
       skills: facts.filter((f) => f.relation === "knows" || f.relation === "speaks").map(clean),
       contact: contact && rank <= this.viewer ? contact : null,
+      links: await visibleLinks(this.store, this.viewer),
     };
   }
 
@@ -41,11 +43,20 @@ export class Reader {
       .sort((a, b) => (b.from ?? "").localeCompare(a.from ?? "")).map(clean);
   }
 
+  /** What the owner wrote, newest first. */
+  async publications() {
+    const [entities, facts] = [await this.entities("publication"), await this.facts()];
+    return entities.map(({ id, name }) => {
+      const own = facts.filter((f) => f.subjectId === id), wrote = facts.find((f) => f.subjectIsOwner && f.objectId === id && f.relation === "wrote");
+      const pick = (relation: string) => short(own.find((f) => f.relation === relation));
+      return { title: name, published: wrote?.from ?? null, author: short(wrote, "wrote it"), description: pick("description"), link: pick("link"), covers: own.filter((f) => f.relation === "covers").map((f) => short(f)) };
+    }).sort((a, b) => (b.published ?? "").localeCompare(a.published ?? ""));
+  }
+
   async projects() {
     const [entities, facts] = [await this.entities("project"), await this.facts()];
     return entities.map(({ id, name }) => {
       const own = facts.filter((f) => f.subjectId === id);
-      const short = (f: Row | undefined, text = f?.object ?? f?.detail) => f && { id: f.id, text, basis: f.evidence.basis };
       const pick = (relation: string) => short(own.find((f) => f.relation === relation));
       return {
         id, name, description: pick("description"), link: pick("link"), uses: own.filter((f) => f.relation === "uses").map((f) => short(f)),
@@ -94,24 +105,30 @@ export class Reader {
          FROM facts f JOIN fact_access a ON a.id = f.id AND a.rank <= $1 JOIN entities s ON s.id = f.subject_id LEFT JOIN entities o ON o.id = f.object_id
          WHERE f.status = 'approved' ORDER BY f.id`, [this.viewer]),
       db.query(
-        `SELECT e.fact_id::text, e.quote, s.title, s.url, coalesce(a.rank, 9) <= $1 AS open
-         FROM evidence e JOIN sources s ON s.id = e.source_id AND s.kind = 'repo' LEFT JOIN repo_access a ON a.id = s.repo_id`, [this.viewer]),
+        // An article is named only to those who may know that the owner wrote it.
+        `SELECT e.fact_id::text, e.quote, s.title, s.url, s.kind, CASE WHEN s.kind = 'repo' THEN coalesce(a.rank, 9) <= $1
+           ELSE EXISTS (SELECT 1 FROM evidence w JOIN facts f ON f.id = w.fact_id AND f.relation = 'wrote' JOIN fact_access x ON x.id = f.id AND x.rank <= $1 WHERE w.source_id = s.id) END AS open
+         FROM evidence e JOIN sources s ON s.id = e.source_id AND s.kind IN ('repo', 'article') LEFT JOIN repo_access a ON a.id = s.repo_id`, [this.viewer]),
     ]);
     const byFact = Map.groupBy(evidence, (e) => e.fact_id as string);
     return facts.map((f) => {
       const all = byFact.get(f.id) ?? [], open = all.filter((e) => e.open);
+      // An article proves that it was written and what it covers. What its author says about themselves stays their word.
+      const proof = open.filter((e) => e.kind === "repo" || !f.is_owner || f.relation === "wrote");
+      const shown = (list: typeof all) => list.map(({ title, url, quote }) => ({ title, url, quote }));
       return {
         id: `f${f.id}`, subjectId: f.subject_id, objectId: f.object_id, subjectIsOwner: f.is_owner, subjectType: f.subject_type, objectType: f.object_type,
         subject: f.subject, relation: f.relation, object: f.object ?? undefined, detail: f.value ?? undefined,
         from: f.started ?? undefined, to: f.ended ?? undefined,
         // What a CV says about its own author is a claim, not proof.
-        evidence: open.length ? { basis: "linked", sources: open.map(({ title, url, quote }) => ({ title, url, quote })) }
-          : { basis: all.length ? "private_source" : "self_declared" },
+        evidence: proof.length ? { basis: "linked", sources: shown(proof) } : all.some((e) => e.kind === "repo") ? { basis: "private_source" }
+          : { basis: "self_declared", ...(open.length && { sources: shown(open) }) },
       } as Row;
     });
   }
 }
 
 const clean = ({ id, subject, relation, object, detail, from, to, evidence }: Row): Statement => ({ id, subject, relation, object, detail, from, to, evidence });
+const short = (f: Row | undefined, text = f?.object ?? f?.detail) => f && { id: f.id, text, basis: f.evidence.basis };
 /** Ignores case and accents, so "cirak" finds "Çırak". */
 const fold = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("ı", "i");

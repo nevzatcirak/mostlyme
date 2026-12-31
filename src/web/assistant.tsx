@@ -48,7 +48,15 @@ const Face = ({ name }: { name: string }) => <span className="face" aria-hidden=
 function Greeting({ status, children, extra }: { status: Status; children: string; extra?: ReactNode }) {
   const t = useT();
   const { name, person } = status.assistant;
-  return <div className="greeting"><h1>{t("public.greeting", { name })}</h1>{person && <p className="whose">{t("public.whose", { person })}</p>}<p>{children}</p>{extra}</div>;
+  return <div className="greeting"><h1>{t("public.greeting", { name })}</h1>{person && <p className="whose">{t("public.whose", { person })}</p>}<p>{children}</p>{extra}<Elsewhere status={status} /></div>;
+}
+
+/** Where else to find the owner. */
+function Elsewhere({ status }: { status: Status }) {
+  const t = useT();
+  const { links } = status.visitor;
+  if (!links.length) return null;
+  return <ul className="elsewhere" aria-label={t("public.elsewhere")}>{links.map((l) => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer me">{l.site}</a></li>)}</ul>;
 }
 
 function Bar({ status, refresh, onNew }: { status: Status; refresh(): Promise<void>; onNew?: () => void }) {
@@ -70,6 +78,7 @@ function Bar({ status, refresh, onNew }: { status: Status; refresh(): Promise<vo
           </section>
         ) : logins.length > 0 && <section><p><strong>{t("chat.signIn")}</strong><small>{t("chat.signInText")}</small></p>{logins.map((p) => <SignInButton key={p} provider={p} visitor />)}</section>}
         <section className="menu-line"><span>{t("languageLabel")}</span><LanguagePicker /></section>
+        {status.visitor.links.length > 0 && <section><Elsewhere status={status} /></section>}
         <section>
           {status.session === "owner" && <a href="/admin">{t("nav.back")}</a>}
           <a href={REPO_URL} target="_blank" rel="noreferrer">{t("builtWith")}</a>
@@ -175,7 +184,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
               {messages.map((m, i) => (
                 <li key={i} className={m.role}>
                   <span className="unseen">{m.role === "visitor" ? t("chat.you") : name}</span>
-                  {m.role === "visitor" ? <p>{m.content}</p> : <Answer message={m} send={(q) => void send(q)} busy={busy} onNotes={(message, note) => setNotes({ message, note })} />}
+                  {m.role === "visitor" ? <p>{m.content}</p> : <Answer message={m} links={status.visitor.links} send={(q) => void send(q)} busy={busy} onNotes={(message, note) => setNotes({ message, note })} />}
                 </li>
               ))}
             </ol>

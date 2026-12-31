@@ -73,9 +73,11 @@ Everything can be changed later in the dashboard.
 
 <img src="docs/images/knowledge.png" alt="Dashboard listing facts found in a CV and repositories, grouped, with some selected for approval" width="820">
 
-1. **Add sources.** A CV or LinkedIn PDF, your own notes, and the repositories you have made visible.
+1. **Add sources.** A CV or LinkedIn PDF, your own notes, your Medium articles, and the repositories you have made visible.
 2. **Review the facts.** They come in groups, and each one shows the quote it came from. Quotes and names that are not in the source are thrown away before you see them. Whether the quote really supports the fact is for you to judge.
 3. **Choose who sees them.** Everyone, signed-in visitors, invited people or nobody.
+
+Add your **links** as well: LinkedIn, GitHub, X, Medium or your own site, each with its own visibility. Visitors see them on the assistant's page, and it gives them when asked. For a Medium profile, one tick also reads your latest articles: title, date and address come from Medium, and your model adds what each one is about ([ADR 0008](docs/adr/0008-links-and-articles.md)).
 
 Hide a repository later and everything that rests only on it disappears with it. A fact that another source also backs stays, so hide the fact itself to withdraw it.
 
@@ -131,10 +133,11 @@ Keep a key like a password. You can remove it at any time.
 - **Your account, your instance.** GitHub or Google sign-in, tied to your permanent account id.
 - **Repository permissions.** Read-only access to the repositories you pick, with a visibility for each: hidden, everyone, signed-in visitors or invited only.
 - **Knowledge with evidence.** Facts from your documents and repositories, approved by you.
+- **Links and Medium articles.** Where else to find you, and what you wrote there.
 - **Chat with evidence.** Streamed answers with notes, a small model for simple questions, and a backup when the main one fails.
 - **Conversations you can read.** Every conversation with a short summary, who it was with, and a retention period you choose (90 days by default, or forever). You can delete any of them.
 - **Limits in force.** Messages per visitor, tokens per day and model calls per answer.
-- **Public MCP server.** Five read-only tools for any MCP client, old or new.
+- **Public MCP server.** Six read-only tools for any MCP client, old or new.
 - **Meeting requests.** Collected by the assistant, decided by you, answered by email with a calendar entry ([ADR 0007](docs/adr/0007-requests-and-owner-access.md)).
 - **Notifications.** An email (your own SMTP server, TLS required) or a Telegram message when somebody starts a conversation, at once or as one daily digest. Off until you set it up; details are in [ADR 0005](docs/adr/0005-notifications.md).
 - **Activity log.** Who signed in and what changed.
@@ -143,7 +146,7 @@ Keep a key like a password. You can remove it at any time.
 ## Roadmap
 
 - [x] **Foundation:** setup wizard, sign-in, models, limits, repository permissions
-- [x] **Knowledge:** import from CV, LinkedIn and GitHub into an evidence-backed graph you approve, and a public MCP server
+- [x] **Knowledge:** import from CV, LinkedIn, GitHub and Medium into an evidence-backed graph you approve, and a public MCP server
 - [x] **Chat:** answers with evidence, tiered access, invitations, limits in force
 - [x] **Generative UI:** answers can carry a timeline, project cards, a comparison, grouped skills and follow-up buttons, each claim with its evidence ([ADR 0004](docs/adr/0004-generative-ui.md))
 - [x] **Assistant:** conversation summaries in the dashboard, email and Telegram notifications
