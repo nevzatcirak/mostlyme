@@ -374,3 +374,42 @@ test("tidying up only suggests, keeps to related types, and joins what is the sa
   expect(after.entities.filter((e) => e.name === "Go")).toMatchObject([{ type: "programming_language", visibility: "invited" }]);
   expect(after.facts.filter((f) => f.object === "Go").map((f) => f.relation).sort()).toEqual(["knows", "uses"]);
 });
+
+test("the person behind the work is known too, and only what was approved is told", async () => {
+  const { b, upload, see, approve, share } = await setup();
+  const text = "I love cycling and support Loom United. I run the page Woven Roads with a friend. I am from Exampletown. I want to learn the violin.";
+  const about = (over: object) => fact({ value: null, object: null, object_type: null, started: null, ...over });
+  let prompt = "";
+  w.answer = (p: string) => { prompt = p; return [
+    about({ relation: "interested_in", object: "cycling", object_type: "skill", quote: "I love cycling" }), about({ relation: "supports", object: "Loom United", object_type: "organization", quote: "support Loom United" }),
+    about({ relation: "runs", object: "Woven Roads", object_type: "project", quote: "I run the page Woven Roads" }), about({ relation: "comes_from", value: "Exampletown", quote: "I am from Exampletown" }), about({ relation: "aims_for", value: "Learning the violin", quote: "I want to learn the violin" }),
+  ]; };
+  await upload(text);
+  expect(prompt).toContain("- supports: person →");
+  const k = await see();
+  expect(k.proposals).toEqual([]);
+  expect(k.facts).toHaveLength(5);
+  await approve("public", (f) => f.relation !== "comes_from");
+  await approve("invited", (f) => f.relation === "comes_from");
+  await b.put(`/api/knowledge/entities/${k.entities.find((e) => e.owner)!.id}`, { visibility: "public" });
+  await share();
+  const profile = await (await mcp())("get_profile");
+  expect(profile.personal.map((f: any) => [f.relation, f.object]).sort()).toEqual([["interested_in", "cycling"], ["runs", "Woven Roads"], ["supports", "Loom United"]]);
+  expect(profile.about.map((f: any) => f.detail)).toEqual(["Learning the violin"]);
+});
+
+test("a student club, what it built and where it competed hang together", async () => {
+  const { upload, see } = await setup();
+  const text = "Member of the Sky Club at Example University until 2017. The club built the Heron drone. We entered the Open Skies Competition.";
+  const about = (over: object) => fact({ value: null, started: null, ...over });
+  w.answer = () => [
+    about({ relation: "member_of", object: "Sky Club", object_type: "group", ended: "2017", quote: "Member of the Sky Club" }), about({ subject: "Sky Club", subject_type: "group", relation: "part_of", object: "Example University", object_type: "school", quote: "Sky Club at Example University" }),
+    about({ relation: "built", object: "Heron", object_type: "project", quote: "built the Heron drone" }), about({ subject: "Heron", subject_type: "project", relation: "part_of", object: "Sky Club", object_type: "group", quote: "The club built the Heron drone" }),
+    about({ relation: "took_part_in", object: "Open Skies Competition", object_type: "event", quote: "We entered the Open Skies Competition" }),
+  ];
+  await upload(text);
+  const k = await see();
+  expect(k.proposals).toEqual([]);
+  expect(Object.fromEntries(k.entities.filter((e) => !e.owner).map((e) => [e.name, e.type]))).toEqual({ "Sky Club": "group", "Example University": "school", Heron: "project", "Open Skies Competition": "event" });
+  expect(k.facts).toHaveLength(5);
+});

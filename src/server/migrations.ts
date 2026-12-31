@@ -286,4 +286,11 @@ export const migrations: string[][] = [
     `ALTER TABLE links ADD COLUMN articles boolean NOT NULL DEFAULT false`,
     `UPDATE links SET articles = true WHERE url LIKE 'https://medium.com/@%' AND EXISTS (SELECT 1 FROM sources WHERE kind = 'article')`,
   ],
+  [
+    // The person behind the work: hobbies, teams, where they are from, what they want.
+    `INSERT INTO ontology (kind, name, status) VALUES
+      ('relation', 'interested_in', 'core'), ('relation', 'supports', 'core'), ('relation', 'runs', 'core'), ('relation', 'comes_from', 'core'), ('relation', 'prefers', 'core'), ('relation', 'aims_for', 'core'),
+      ('relation', 'took_part_in', 'core'), ('relation', 'organized', 'core')
+      ON CONFLICT (kind, name) DO UPDATE SET status = 'core'`,
+  ],
 ];

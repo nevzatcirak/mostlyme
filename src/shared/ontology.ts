@@ -6,7 +6,7 @@
 export const ENTITY_TYPES = {
   person: "a human being",
   organization: "a company, foundation, public body or programme that stands on its own",
-  group: "a working group, committee, team or community inside or beside an organization",
+  group: "a working group, committee, team, student club or community inside or beside an organization or school",
   school: "a university or another place of education",
   project: "something that was built or is being built, including products and repositories",
   publication: "an article, book, paper or talk recording",
@@ -26,10 +26,13 @@ export const CORE_ENTITY_TYPES = Object.keys(ENTITY_TYPES) as EntityType[];
 export const RELATIONS = {
   headline: "person → text", description: "anything → text", located_in: "anything → text", link: "anything → text, an address",
   works_at: "person → organization", studied_at: "person → school", member_of: "person → group or organization", volunteered_at: "person → organization or group",
-  part_of: "group → organization, or project → organization", holds: "person → certification", received: "person → award", spoke_at: "person → event",
+  part_of: "group → organization or school, project → organization, school or group", holds: "person → certification", received: "person → award", spoke_at: "person → event", took_part_in: "person → event: a competition or conference they entered or attended. Its result or their role goes into the value", organized: "person → event",
   knows: "person → skill, technology, standard or programming_language", speaks: "person → language",
   built: "person → project", contributed_to: "person → project, group or standard", wrote: "person → publication",
   uses: "project → technology, standard, programming_language or skill", covers: "publication → skill, technology, standard or programming_language",
+  interested_in: "person → skill, or anything else with a name: a hobby, a sport, a subject they enjoy", supports: "person → organization or group: a sports team they follow, or a cause",
+  runs: "person → project or group: a page, channel, podcast, blog or community they keep up", comes_from: "person → text, the town or region they are from. Not where they live now",
+  prefers: "person → text: how they like to work or communicate, or what matters to them", aims_for: "person → text: something they want to learn or reach",
 } as const;
 export type Relation = keyof typeof RELATIONS;
 export const CORE_RELATIONS = Object.keys(RELATIONS) as Relation[];

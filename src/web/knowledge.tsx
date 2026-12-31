@@ -332,10 +332,10 @@ function Facts({ facts, status, refresh }: { facts: KnowledgeFact[]; status: Fac
 /** Relations that belong together for somebody who reads them. Whatever is new goes under "other". */
 const GROUPS = [
   ["about", ["full_name", "headline", "description", "located_in", "link"]], ["work", ["works_at", "member_of", "volunteered_at", "part_of"]], ["projects", ["built", "contributed_to", "uses"]], ["writing", ["wrote", "covers", "spoke_at"]],
-  ["education", ["studied_at", "holds", "received"]], ["skills", ["knows", "speaks"]],
+  ["education", ["studied_at", "holds", "received", "took_part_in", "organized"]], ["skills", ["knows", "speaks"]], ["personal", ["interested_in", "supports", "runs", "comes_from", "prefers", "aims_for"]],
 ] as const satisfies readonly (readonly [string, readonly string[]])[] as readonly (readonly [Group, readonly string[]])[];
-type Group = "about" | "work" | "projects" | "writing" | "education" | "skills" | "other";
-const ORDER: Group[] = ["about", "work", "projects", "writing", "education", "skills", "other"];
+type Group = "about" | "work" | "projects" | "writing" | "education" | "skills" | "personal" | "other";
+const ORDER: Group[] = ["about", "work", "projects", "writing", "education", "skills", "personal", "other"];
 
 function Entities({ k, refresh }: Props) {
   const t = useT();
