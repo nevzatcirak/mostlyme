@@ -19,6 +19,7 @@ export class Reader {
     // Either a fact, or a repository behind a fact that everybody sees already.
     return (await this.store.db.query(
       `SELECT 1 FROM fact_access WHERE rank = 2 UNION ALL SELECT 1 FROM links WHERE visibility = 'known'
+       UNION ALL SELECT 1 FROM account_access WHERE posts_rank = 2 OR stats_rank = 2
        UNION ALL SELECT 1 FROM evidence e JOIN fact_access f ON f.id = e.fact_id AND f.rank = 1 JOIN sources s ON s.id = e.source_id AND s.kind = 'repo' JOIN repo_access a ON a.id = s.repo_id AND a.rank = 2 LIMIT 1`)).length > 0;
   }
 
@@ -36,6 +37,30 @@ export class Reader {
       contact: contact && rank <= this.viewer ? contact : null,
       links: await visibleLinks(this.store, this.viewer),
     };
+  }
+
+  /** Where to find the owner online. Numbers and posts of a connected account have a visibility of their own. */
+  async accounts() {
+    const rows = await this.store.db.query(
+      `SELECT l.id::text, l.site, l.url, l.visibility, l.posts_visibility, l.stats_visibility, a.profile, a.read_at, x.posts_rank <= $1 AS posts, x.stats_rank <= $1 AS stats
+       FROM links l LEFT JOIN accounts a ON a.link_id = l.id LEFT JOIN account_access x ON x.id = l.id WHERE visibility_rank(l.visibility) <= $1 ORDER BY l.id`, [this.viewer]);
+    return rows.map((r) => ({
+      id: r.id as string, site: r.site as string, address: r.url as string,
+      // Only the owner learns that there is more, and who else may see it.
+      ...(this.viewer === 9 && { connected: !!r.profile, visibleTo: { account: r.visibility, ...(r.profile && { posts: r.posts_visibility, numbers: r.stats_visibility }) } }),
+      ...(r.posts && { postsInListPosts: true }),
+      ...(r.stats && { numbers: { followers: r.profile.followers ?? null, posts: r.profile.posts ?? null, viewsLast30Days: r.profile.monthViews ?? null, reachLast30Days: r.profile.monthReach ?? null }, asOf: r.read_at && new Date(r.read_at).toISOString() }),
+    }));
+  }
+
+  /** What was shared on connected accounts. Sorting by views says something about views, so it works only where those may be seen. */
+  async posts({ account = null, sort = "newest", limit = 20 }: { account?: string | null; sort?: "newest" | "views"; limit?: number } = {}) {
+    const rows = await this.store.db.query(
+      `SELECT l.id::text AS account, l.site, p.url, p.kind, p.caption, p.at, CASE WHEN x.stats_rank <= $1 THEN p.stats END AS stats
+       FROM posts p JOIN links l ON l.id = p.link_id JOIN account_access x ON x.id = l.id
+       WHERE x.posts_rank <= $1 AND ($2::bigint IS NULL OR l.id = $2::bigint)
+       ORDER BY CASE WHEN $3 AND x.stats_rank <= $1 THEN (p.stats->>'views')::bigint END DESC NULLS LAST, p.at DESC LIMIT $4`, [this.viewer, account, sort === "views", limit]);
+    return rows.map((r) => ({ account: r.account as string, site: r.site as string, address: r.url as string, kind: r.kind as string, text: r.caption as string, shared: new Date(r.at).toISOString(), ...(r.stats && { numbers: r.stats as Record<string, number> }) }));
   }
 
   async experience() {

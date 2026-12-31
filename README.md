@@ -79,6 +79,8 @@ Everything can be changed later in the dashboard.
 
 Add your **links** as well: LinkedIn, GitHub, X, Medium or your own site, each with its own visibility. Visitors see them on the assistant's page, and it gives them when asked. For a Medium profile, one tick also reads your latest articles: title, date and address come from Medium, and your model adds what each one is about ([ADR 0008](docs/adr/0008-links-and-articles.md)).
 
+**Social media accounts.** A professional Instagram account can be connected with a token of your own. Decide one by one who learns that it exists, who sees its posts and who sees its numbers. With your MCP key you can ask about all of them, private ones included. See [ADR 0011](docs/adr/0011-accounts.md).
+
 Hide a repository later and everything that rests only on it disappears with it. A fact that another source also backs stays, so hide the fact itself to withdraw it.
 
 ## Let people ask
@@ -137,7 +139,7 @@ Keep a key like a password. You can remove it at any time.
 - **Chat with evidence.** Streamed answers, checked against your facts, a small model for simple questions, and a backup when the main one fails.
 - **Conversations you can read.** Every conversation with a short summary, who it was with, and a retention period you choose (90 days by default, or forever). You can delete any of them.
 - **Limits in force.** Messages per visitor, tokens per day and model calls per answer.
-- **Public MCP server.** Six read-only tools for any MCP client, old or new.
+- **Public MCP server.** Eight read-only tools for any MCP client, old or new.
 - **Meeting requests.** Collected by the assistant, decided by you, answered by email with a calendar entry ([ADR 0007](docs/adr/0007-requests-and-owner-access.md)).
 - **Notifications.** An email (your own SMTP server, TLS required) or a Telegram message when somebody starts a conversation, at once or as one daily digest. Off until you set it up; details are in [ADR 0005](docs/adr/0005-notifications.md).
 - **Activity log.** Who signed in and what changed.

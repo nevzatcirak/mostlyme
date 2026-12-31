@@ -293,4 +293,31 @@ export const migrations: string[][] = [
       ('relation', 'took_part_in', 'core'), ('relation', 'organized', 'core')
       ON CONFLICT (kind, name) DO UPDATE SET status = 'core'`,
   ],
+  [
+    // That an account exists, what was shared there and its numbers are three things to decide on. See ADR 0011.
+    `ALTER TABLE links ADD COLUMN posts_visibility text NOT NULL DEFAULT 'hidden' CHECK (posts_visibility IN ('hidden', 'public', 'known', 'invited'))`,
+    `ALTER TABLE links ADD COLUMN stats_visibility text NOT NULL DEFAULT 'hidden' CHECK (stats_visibility IN ('hidden', 'public', 'known', 'invited'))`,
+    `CREATE TABLE accounts (
+      link_id bigint PRIMARY KEY REFERENCES links(id) ON DELETE CASCADE,
+      profile jsonb NOT NULL DEFAULT '{}',
+      insights boolean NOT NULL DEFAULT true,
+      read_at timestamptz,
+      renew_at timestamptz NOT NULL
+    )`,
+    `CREATE TABLE posts (
+      link_id bigint NOT NULL REFERENCES accounts(link_id) ON DELETE CASCADE,
+      post_id text NOT NULL,
+      url text NOT NULL,
+      kind text NOT NULL,
+      caption text NOT NULL,
+      at timestamptz NOT NULL,
+      stats jsonb NOT NULL DEFAULT '{}',
+      PRIMARY KEY (link_id, post_id)
+    )`,
+    // What this viewer has to be to see each part. A part is never more open than the account itself.
+    `CREATE VIEW account_access AS
+      SELECT l.id, visibility_rank(l.visibility) AS rank, greatest(visibility_rank(l.visibility), visibility_rank(l.posts_visibility)) AS posts_rank,
+        greatest(visibility_rank(l.visibility), visibility_rank(l.stats_visibility)) AS stats_rank
+      FROM links l JOIN accounts a ON a.link_id = l.id`,
+  ],
 ];

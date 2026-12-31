@@ -1,26 +1,27 @@
 import { REFRESH_HOURS, type Feed } from "../shared/schema.js";
 import { mediumAccount } from "../shared/links.js";
+import type { Instagram } from "./instagram.js";
 import type { Knowledge } from "./knowledge.js";
 import { Problem } from "./problem.js";
 import type { Store } from "./store.js";
 
 /**
- * Looks again at sources that live elsewhere: a Medium account, the shared repositories.
+ * Looks again at sources that live elsewhere: a Medium account, the shared repositories, a connected Instagram account.
  * What did not change costs no model call, and what is new waits for the owner like any other import.
  */
 export class Refresh {
   private timer: NodeJS.Timeout | undefined;
-  constructor(private store: Store, private knowledge: Knowledge) {}
+  constructor(private store: Store, private knowledge: Knowledge, private instagram: Instagram) {}
 
   async list(): Promise<Feed[]> {
     const [links, repos, runs] = await Promise.all([
-      this.store.db.query("SELECT id::text, url FROM links WHERE articles ORDER BY links.id"),
+      this.store.db.query("SELECT id::text, url, a.link_id IS NOT NULL AS account FROM links LEFT JOIN accounts a ON a.link_id = links.id WHERE articles OR a.link_id IS NOT NULL ORDER BY links.id"),
       this.store.db.query("SELECT count(*)::int AS n FROM sources WHERE kind = 'repo'"),
       this.store.db.query("SELECT id, at, found, error FROM refreshes"),
     ]);
     const run = (id: string) => { const r = runs.find((x) => x.id === id); return { lastAt: r ? new Date(r.at).toISOString() : null, changed: r?.found ?? null, error: r?.error ?? null }; };
     return [
-      ...links.map((l) => ({ id: `link:${l.id}`, kind: "medium" as const, title: (l.url as string).replace("https://", ""), ...run(`link:${l.id}`) })),
+      ...links.map((l) => ({ id: `link:${l.id}`, kind: l.account ? "instagram" as const : "medium" as const, title: (l.url as string).replace(/^https:\/\/(www\.)?/, ""), ...run(`link:${l.id}`) })),
       ...(repos[0]?.n ? [{ id: "repos", kind: "github" as const, title: "GitHub", ...run("repos") }] : []),
     ];
   }
@@ -39,6 +40,7 @@ export class Refresh {
     let changed = 0, error: string | null = null;
     try {
       if (feed.id === "repos") changed = await this.knowledge.addRepos(actor, true);
+      else if (feed.kind === "instagram") changed = await this.instagram.read(feed.id.slice("link:".length));
       else changed = await this.knowledge.addArticles(mediumAccount(`https://${feed.title}`)!, actor);
     } catch (e) {
       if (!(e instanceof Problem)) console.error(e);
@@ -53,6 +55,7 @@ export class Refresh {
 
   /** Reads what is due. The row is claimed first, so two servers on one database do not both read it. */
   async tick() {
+    await this.instagram.keep();
     const { every } = await this.store.get("refresh");
     if (every === "off") return;
     for (const feed of await this.list()) {

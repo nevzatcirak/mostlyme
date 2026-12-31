@@ -367,7 +367,9 @@ export class Knowledge {
 
   async overview(): Promise<Overview> {
     const [links, sources, proposals, entities, facts, evidence] = await Promise.all([
-      this.db.query<ProfileLink>("SELECT id::text, url, site, visibility FROM links ORDER BY links.id"),
+      this.db.query<ProfileLink>(`SELECT l.id::text, l.url, l.site, l.visibility, l.posts_visibility AS posts, l.stats_visibility AS stats,
+        CASE WHEN a.link_id IS NOT NULL THEN a.profile || jsonb_build_object('insights', a.insights, 'readAt', a.read_at, 'error', r.error) END AS account
+        FROM links l LEFT JOIN accounts a ON a.link_id = l.id LEFT JOIN refreshes r ON r.id = 'link:' || l.id ORDER BY l.id`),
       this.db.query<KnowledgeSource>("SELECT id::text, kind, title, url, status, error, found, dropped FROM sources ORDER BY kind, title, id"),
       this.db.query<OntologyProposal>("SELECT kind, name FROM ontology WHERE status = 'proposed' ORDER BY kind, name"),
       this.db.query<KnowledgeEntity>("SELECT id::text, type, name, is_owner AS owner, status, visibility, removed IS NOT NULL AS removed FROM entities ORDER BY is_owner DESC, type, lower(name)"),

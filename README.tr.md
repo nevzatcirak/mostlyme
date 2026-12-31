@@ -53,6 +53,8 @@ Hepsini sonradan yönetim panelinden değiştirebilirsin.
 
 **Bağlantılarını** da ekle: LinkedIn, GitHub, X, Medium ya da kendi siten. Her birini kimin göreceğini ayrı seçersin. Ziyaretçiler bunları asistan sayfasında görür, asistan da soran olduğunda verir. Medium profilinde tek bir işaretle son yazıların da okunur: başlık, tarih ve adres Medium'dan gelir, modelin her yazının ne hakkında olduğunu ekler ([ADR 0008](docs/adr/0008-links-and-articles.md)).
 
+**Sosyal medya hesapları.** Profesyonel bir Instagram hesabını kendi anahtarınla bağlayabilirsin. Hesabın varlığını, paylaşımlarını ve sayılarını kimin göreceğine ayrı ayrı karar verirsin. MCP anahtarınla gizli olanlar dahil hepsini sorabilirsin. Ayrıntılar: [ADR 0011](docs/adr/0011-accounts.md).
+
 Bir repoyu sonradan gizlersen yalnızca ona dayanan her şey de kaybolur. Başka bir kaynağın da desteklediği bilgi kalır; onu kaldırmak için bilginin kendisini gizle.
 
 ## Ziyaretçiler soru sorabilsin
@@ -108,7 +110,7 @@ Anahtarı parola gibi sakla. İstediğin an kaldırabilirsin.
 - **Bağlantılar ve Medium yazıları:** Seni başka nerede bulabilecekleri ve orada yazdıkların.
 - **Kanıtlı sohbet:** Dayanakları gösteren cevaplar, basit sorular için küçük model, ana model hata verirse yedek model.
 - **Uygulanan limitler:** Ziyaretçi başına mesaj, günlük token ve cevap başına model çağrısı.
-- **Herkese açık MCP sunucusu:** Eski ve yeni tüm MCP istemcileri için altı salt okunur araç.
+- **Herkese açık MCP sunucusu:** Eski ve yeni tüm MCP istemcileri için sekiz salt okunur araç.
 - **Okuyabildiğin konuşmalar:** Her konuşma, kısa bir özetle, kiminle olduğuyla ve seçtiğin saklama süresiyle (varsayılan 90 gün ya da süresiz) görünür. İstediğini silebilirsin.
 - **Bildirimler:** Biri konuşma başlattığında e-posta (kendi SMTP sunucun, TLS zorunlu) ya da Telegram mesajı; hemen ya da günde bir özet olarak. Sen kurana kadar kapalıdır; ayrıntı için [karar kaydına](docs/adr/0005-notifications.md) bak (İngilizce).
 - **Hareketler:** Kimin giriş yaptığı ve neyin değiştiği kaydedilir.

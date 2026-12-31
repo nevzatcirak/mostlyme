@@ -188,7 +188,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
               {messages.map((m, i) => (
                 <li key={i} className={m.role}>
                   <span className="unseen">{m.role === "visitor" ? t("chat.you") : name}</span>
-                  {m.role === "visitor" ? <p>{m.content}</p> : <Answer message={m} links={status.visitor.links} send={(q) => void send(q)} busy={busy} />}
+                  {m.role === "visitor" ? <p>{m.content}</p> : <Answer message={m} links={[...status.visitor.links, ...status.visitor.posts]} send={(q) => void send(q)} busy={busy} />}
                 </li>
               ))}
             </ol>
