@@ -14,6 +14,15 @@ test("setup with GitHub: unlock, create the App, sign in, own the instance", asy
   expect(await b.json("/api/status")).toMatchObject({ claimed: true, session: "owner", owner: { label: "ada", provider: "github" }, logins: ["github"], assistant: { name: "Jeeves" } });
 });
 
+test("an App that was renamed at GitHub is found again", async () => {
+  const b = await new Browser().own();
+  await b.post("/api/repos/sync");
+  expect((await b.json("/api/status")).githubApp).toEqual({ slug: "cirak-x" });
+  w.gh.slug = "talk-with-me";
+  await b.post("/api/repos/sync");
+  expect((await b.json("/api/status")).githubApp).toEqual({ slug: "talk-with-me" });
+});
+
 test("setup with Google needs no GitHub App, and GitHub can be connected later", async () => {
   const b = new Browser();
   await b.unlock();
