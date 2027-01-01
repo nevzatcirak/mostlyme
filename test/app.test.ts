@@ -130,6 +130,8 @@ test("every route refuses everybody but the owner, unless it is named as open", 
   const setup = new Browser(), owner = new Browser();
   await setup.unlock();
   const routes = guarded();
+  // Registered for every method: middleware and the two doors outside this list, MCP with its own keys and the answer for unknown addresses.
+  expect([...new Set(w.api.app.routes.filter((r) => r.method === "ALL").map((r) => r.path))].sort()).toEqual(["/*", "/api/*", "/mcp"]);
   expect(routes.length).toBeGreaterThan(50);
   for (const route of routes.filter((r) => !SETUP.includes(r))) expect(await knock(setup, route), `setup: ${route}`).toBe(403);
 
