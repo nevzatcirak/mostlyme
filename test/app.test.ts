@@ -115,14 +115,50 @@ test("changes from other origins are refused", async () => {
   }
 });
 
-test("every owner endpoint refuses visitors and setup sessions", async () => {
-  const visitor = new Browser(), setup = new Browser();
+/** What works without being the owner. Anything not named here has to refuse, so a new route without a guard fails this test. */
+const OPEN = ["GET /api/health", "GET /api/status", "GET /api/chat", "POST /api/chat", "POST /api/requests", "POST /api/invites/redeem", "POST /api/visitor/leave", "POST /api/auth/logout",
+  "GET /api/auth/github/start", "GET /api/auth/github/callback", "GET /api/auth/google/start", "GET /api/auth/google/callback", "POST /api/setup/unlock", "GET /api/setup/github/callback"];
+/** What a setup session may do as well, which only exists until somebody owns the instance. */
+const SETUP = ["POST /api/setup/github/manifest", "PUT /api/setup/google", "GET /api/settings/assistant", "PUT /api/settings/assistant"];
+const guarded = () => [...new Set(w.api.app.routes.filter((r) => r.method !== "ALL" && r.path.startsWith("/api/")).map((r) => `${r.method} ${r.path}`))].filter((r) => !OPEN.includes(r));
+const knock = async (b: Browser, route: string) => {
+  const [method, path] = route.split(" ") as [string, string];
+  return (await b.go(path.replace(/:\w+/g, "1"), { method, body: method === "GET" ? undefined : {} })).status;
+};
+
+test("every route refuses everybody but the owner, unless it is named as open", async () => {
+  const setup = new Browser(), owner = new Browser();
   await setup.unlock();
-  for (const path of ["/api/settings/rules", "/api/settings/models", "/api/settings/limits", "/api/providers", "/api/providers/openai/models", "/api/repos", "/api/audit", "/api/knowledge", "/api/settings/sharing"]) {
-    expect((await visitor.go(path)).status, path).toBe(401);
-    expect((await setup.go(path)).status, path).toBe(403);
+  const routes = guarded();
+  // Registered for every method: middleware and the two doors outside this list, MCP with its own keys and the answer for unknown addresses.
+  expect([...new Set(w.api.app.routes.filter((r) => r.method === "ALL").map((r) => r.path))].sort()).toEqual(["/*", "/api/*", "/mcp"]);
+  expect(routes.length).toBeGreaterThan(50);
+  for (const route of routes.filter((r) => !SETUP.includes(r))) expect(await knock(setup, route), `setup: ${route}`).toBe(403);
+
+  owner.open = true;
+  await owner.own();
+  // The code is spent, and so is the session that it opened.
+  for (const route of routes) expect(await knock(setup, route), `old setup: ${route}`).toBe(401);
+
+  await owner.put("/api/settings/sharing", { ...(await owner.json("/api/settings/sharing")), chat: true });
+  const stranger = new Browser(), known = new Browser(), invited = new Browser(), forged = new Browser();
+  w.gh.user = { id: 8, login: "ada" }; // Somebody else who took the owner's old name.
+  await known.login("github", true);
+  expect((await known.json("/api/status")).visitor.access).toBe("known");
+  const { url } = await (await owner.post("/api/invites", { label: "Acme", days: 7 })).json() as any;
+  await invited.post("/api/invites/redeem", { token: url.split("#invite=")[1] });
+  expect((await invited.json("/api/status")).visitor.access).toBe("invited");
+  // A visitor's token under the name of the owner's cookie.
+  const token = [...known.jar.values()].at(-1)!;
+  for (const name of owner.jar.keys()) forged.jar.set(name, token);
+  for (const [who, b] of Object.entries({ stranger, known, invited, forged })) {
+    for (const route of routes) expect(await knock(b, route), `${who}: ${route}`).toBe(401);
   }
-});
+  // Trying the owner's door with that account opens nothing either, and the owner can see it.
+  expect((await known.login("github")).headers.get("location")).toContain("not_owner");
+  expect(await knock(known, "GET /api/audit")).toBe(401);
+  expect(JSON.stringify(await owner.json("/api/audit"))).toContain("login.refused");
+}, 60_000);
 
 test("signing out ends the session on the server", async () => {
   const b = await new Browser().own();

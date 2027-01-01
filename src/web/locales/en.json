@@ -10,6 +10,8 @@
   "retry": "Try again",
   "signOut": "Sign out",
   "builtWith": "Built with MostlyMe",
+  "buildYours": "Build your own assistant",
+  "buildYoursPath": "#quick-start",
   "public.greeting": "Hi, I'm {name}.",
   "public.soon": "I'm not taking questions yet. Please come back later.",
   "public.ownerSignIn": "Owner sign-in",
