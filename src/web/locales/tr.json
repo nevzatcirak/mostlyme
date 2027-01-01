@@ -618,7 +618,7 @@
   "account.posts": "Paylaşım",
   "account.monthViews": "30 günde görüntülenme",
   "account.monthReach": "30 günde ulaşılan kişi",
-  "account.noInsights": "Bu anahtar görüntülenme ve erişim sayılarını okuyamıyor. İstatistik izni olan bir anahtar oluşturup yeniden bağla.",
+  "account.noInsights": "Bu anahtar görüntülenme ve erişim sayılarını okuyamıyor. Meta'daki uygulamanda yapılandırmayı aç, Edit permissions ile instagram_manage_insights iznini ekle, yeni anahtar oluşturup yeniden bağla.",
   "account.who": "Kim neyi görsün",
   "account.part.visibility": "Böyle bir hesap olduğu",
   "account.part.visibilityHint": "Adresi; asistan sayfasında ve cevaplarda.",

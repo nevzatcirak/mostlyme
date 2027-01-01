@@ -618,7 +618,7 @@
   "account.posts": "Posts",
   "account.monthViews": "Views in 30 days",
   "account.monthReach": "People reached in 30 days",
-  "account.noInsights": "This token may not read views and reach. Create one with permission for insights and connect again.",
+  "account.noInsights": "This token may not read views and reach. Open the configuration of your app at Meta, add instagram_manage_insights under Edit permissions, create a new token and connect again.",
   "account.who": "Who sees what",
   "account.part.visibility": "That this account exists",
   "account.part.visibilityHint": "The address, on the assistant's page and in answers.",
