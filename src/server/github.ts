@@ -94,8 +94,11 @@ export class GitHub {
     const jwt = signAppJwt(clientId, (await this.store.secret("github.private_key"))!);
     const asApp = { authorization: `Bearer ${jwt}` };
     const found = (await this.pages(`${API}/app/installations`, asApp, (b) => b)).filter((i) => !i.suspended_at);
+    // Renaming the App at GitHub changes its address. The repositories matter more, so a failure here is no failure.
+    const slug = await this.json(`${API}/app`, { headers: asApp }).then((app) => app.slug, () => null);
 
     const db = this.store.db;
+    if (typeof slug === "string" && /^[\w-]{1,100}$/.test(slug)) await db.query("UPDATE github_app SET slug = $1 WHERE client_id = $2", [slug, clientId]);
     await db.tx(async (q) => {
       await q.query("DELETE FROM installations WHERE NOT (id = ANY($1::bigint[]))", [found.map((i) => i.id)]);
       for (const i of found) {

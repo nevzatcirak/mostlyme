@@ -13,7 +13,7 @@ export const GOOGLE_CLIENT = "123-abc.apps.googleusercontent.com";
 
 type World = {
   db: Db; api: ReturnType<typeof createApp>; calls: { url: string; init: RequestInit }[];
-  gh: { user: { id: number; login: string }; installations: any[]; repos: any[] };
+  gh: { user: { id: number; login: string }; installations: any[]; repos: any[]; slug?: string };
   claims: Record<string, unknown>;
   during: (url: string) => unknown;
   /** What the model answers, given the prompt. */
@@ -38,6 +38,7 @@ export const http: typeof fetch = async (input, init = {}) => {
   if (url.endsWith("/login/oauth/access_token")) return json({ access_token: "ghu_x" });
   if (url === "https://api.github.com/user") return json(w.gh.user);
   if (url.includes("/access_tokens")) return json({ token: "ghs_x" });
+  if (url === "https://api.github.com/app" && w.gh.slug) return json({ slug: w.gh.slug });
   if (url.includes("/app/installations?")) return json(w.gh.installations);
   if (url.includes("/installation/repositories?")) return json({ repositories: w.gh.repos });
   if (url === "https://oauth2.googleapis.com/token") return json({ id_token: `h.${Buffer.from(JSON.stringify(w.claims)).toString("base64url")}.s` });
