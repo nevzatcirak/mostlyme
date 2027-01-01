@@ -10,6 +10,8 @@
   "retry": "Tekrar dene",
   "signOut": "Çıkış yap",
   "builtWith": "MostlyMe ile yapıldı",
+  "buildYours": "Kendi asistanını kur",
+  "buildYoursPath": "/blob/main/README.tr.md#hızlı-başlangıç",
   "public.greeting": "Merhaba, ben {name}.",
   "public.soon": "Şu an soru almıyorum. Daha sonra tekrar uğra.",
   "public.ownerSignIn": "Sahip girişi",

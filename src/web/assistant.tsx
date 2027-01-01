@@ -87,7 +87,7 @@ function Bar({ status, refresh, onNew }: { status: Status; refresh(): Promise<vo
         {status.visitor.links.length > 0 && <section><Elsewhere status={status} /></section>}
         <section>
           {status.session === "owner" && <a href="/admin">{t("nav.back")}</a>}
-          <a href={REPO_URL} target="_blank" rel="noreferrer">{t("builtWith")}</a>
+          <a href={`${REPO_URL}${t("buildYoursPath")}`} target="_blank" rel="noreferrer">{t("buildYours")}</a>
         </section>
       </div>
     </header>
