@@ -45,7 +45,7 @@ export class Conversations {
 
   /** Every word has to be somewhere in the conversation: in a message, the summary or the visitor's name. */
   async list(cursor?: string, { text = "", only }: { text?: string; only?: ConversationFilter } = {}): Promise<ConversationPage> {
-    const words = text.split(/\s+/).filter(Boolean).slice(0, 10);
+    const words = text.split(/\s+/).filter(Boolean);
     const [at, id] = cursor?.split("|") ?? [null, null];
     const rows = await this.store.db.query(
       `SELECT ${COLUMNS}, c.updated_at::text AS cursor
@@ -90,10 +90,12 @@ export class Conversations {
   }
 
   /** The same thing for several at once. Ones that are gone already are left out. A star does not keep a conversation longer: visitors are told how long that is. */
-  async act({ ids, action }: ConversationAction, by: string) {
+  async act({ ids, action, until }: ConversationAction, by: string) {
     const { db } = this.store;
     if (action === "star" || action === "unstar") await db.query("UPDATE conversations SET starred = $2 WHERE id = ANY($1::uuid[])", [ids, action === "star"]);
-    else if (action === "read" || action === "unread") await db.query("UPDATE conversations SET seen_at = CASE WHEN $2 THEN updated_at END WHERE id = ANY($1::uuid[])", [ids, action === "read"]);
+    else if (action === "unread") await db.query("UPDATE conversations SET seen_at = NULL WHERE id = ANY($1::uuid[])", [ids]);
+    // A message that came after what the owner has in front of them stays unread. Times reach the browser in milliseconds.
+    else if (action === "read") await db.query("UPDATE conversations SET seen_at = updated_at WHERE id = ANY($1::uuid[]) AND ($2::timestamptz IS NULL OR date_trunc('milliseconds', updated_at) <= $2::timestamptz)", [ids, until ?? null]);
     else await db.tx(async (q) => {
       await q.query("DELETE FROM notify_events WHERE kind = 'request' AND ref IN (SELECT id::text FROM requests WHERE conversation_id = ANY($1::uuid[]))", [ids]);
       const gone = (await q.query("DELETE FROM conversations WHERE id = ANY($1::uuid[]) RETURNING id::text", [ids])).map((r) => r.id as string);

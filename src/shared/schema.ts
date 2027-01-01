@@ -233,7 +233,7 @@ export type ConversationRow = {
 };
 export const CONVERSATION_FILTERS = ["starred", "unread"] as const;
 export type ConversationFilter = (typeof CONVERSATION_FILTERS)[number];
-export const ConversationAction = z.strictObject({ ids: z.array(z.uuid()).min(1).max(500), action: z.enum(["star", "unstar", "read", "unread", "delete"]) });
+export const ConversationAction = z.strictObject({ ids: z.array(z.uuid()).min(1).max(500), action: z.enum(["star", "unstar", "read", "unread", "delete"]), /** With "read": the time of the last message that was shown. */ until: z.iso.datetime().optional() });
 export type ConversationAction = z.infer<typeof ConversationAction>;
 export type ConversationPage = { items: ConversationRow[]; next: string | null };
 export type ConversationDetail = ConversationRow & { thread: (ChatMessage & { at: string })[] };

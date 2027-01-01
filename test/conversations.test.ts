@@ -225,6 +225,14 @@ test("chats are searched, starred, marked and deleted together, by the owner onl
   expect([new Set(await list("only=starred")), new Set(await list("only=unread")), await list("only=starred&q=there")]).toEqual([new Set([a, c]), new Set([b, c]), [c]]);
   await act([c], "unstar");
   expect(await owner.json(`/api/conversations/${a}`)).toMatchObject({ starred: true, read: true });
+  expect(await list(`q=${"tusas ".repeat(11)}absent`.replaceAll(" ", "+"))).toEqual([]);
+  // A message that came after what the owner was shown stays unread.
+  const shown = (await owner.json(`/api/conversations/${b}`)).updatedAt;
+  const until = (ids: string[], at: string) => owner.post("/api/conversations/actions", { ids, action: "read", until: at });
+  await until([b], new Date(Date.parse(shown) - 1).toISOString());
+  expect((await owner.json(`/api/conversations/${b}`)).read).toBe(false);
+  await until([b], shown);
+  expect((await owner.json(`/api/conversations/${b}`)).read).toBe(true);
   // A new message makes it unread again.
   await w.db.query("UPDATE conversations SET updated_at = now() + interval '1 second' WHERE id = $1", [a]);
   expect(await owner.json(`/api/conversations/${a}`)).toMatchObject({ starred: true, read: false });

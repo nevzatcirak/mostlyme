@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { CONVERSATION_FILTERS, type ConversationAction, type ConversationDetail, type ConversationFilter, type ConversationPage, type ConversationRow, type Retention, type Status } from "../shared/schema.js";
 import { api } from "./api.js";
 import { Answer } from "./answer.js";
@@ -19,7 +19,10 @@ const useWho = () => {
 };
 
 export type ChatSearch = { text: string; only: ConversationFilter | "" };
-const act = (ids: string[], action: ConversationAction["action"]) => api("/conversations/actions", "POST", { ids, action });
+const AT_ONCE = 500;
+const act = async (ids: string[], action: ConversationAction["action"], until?: string) => {
+  for (let i = 0; i < ids.length; i += AT_ONCE) await api("/conversations/actions", "POST", { ids: ids.slice(i, i + AT_ONCE), action, until });
+};
 
 /** The owner's view of what visitors said, like a mailbox: a list to search, star and clear out, and one conversation. */
 export function ConversationsPanel({ status, id, search, onSearch }: { status: Status; id: string | null; search: ChatSearch; onSearch(s: ChatSearch): void }) {
@@ -32,17 +35,25 @@ export function ConversationsPanel({ status, id, search, onSearch }: { status: S
     return () => clearTimeout(timer);
   }, [search]);
   const query = new URLSearchParams({ ...(asked.text.trim() && { q: asked.text.trim() }), ...(asked.only && { only: asked.only }) }).toString();
-  const loaded = useLoad<ConversationPage>(`/conversations?${query}`);
+  const path = `/conversations?${query}`, loaded = useLoad<ConversationPage>(path);
+  const current = useRef(path);
+  current.current = path;
+  // What is shown may still belong to the search before. Nothing can be done with it then.
+  const old = loaded.from !== path || search.text.trim() !== asked.text.trim() || search.only !== asked.only;
+  const more = async (next: string) => {
+    const older = await api<ConversationPage>(`${path}${query && "&"}before=${encodeURIComponent(next)}`);
+    if (current.current === path) loaded.setData((now) => now && { items: [...now.items, ...older.items.filter((o) => !now.items.some((r) => r.id === o.id))], next: older.next });
+  };
   const change = (ids: string[], what: Partial<ConversationRow> | null) =>
     loaded.setData((now) => now && { ...now, items: what ? now.items.map((r) => (ids.includes(r.id) ? { ...r, ...what } : r)) : now.items.filter((r) => !ids.includes(r.id)) });
-  const thread = id && <Thread key={id} status={status} id={id} back={!wide} onChange={change} />;
+  const thread = id && <Thread key={id} status={status} id={id} back={!wide} starred={loaded.data?.items.find((r) => r.id === id)?.starred} onChange={change} />;
   // Side by side where there is room. A phone shows the list or one conversation.
   if (!wide && id) return thread;
   return (
     <Loaded of={loaded}>
-      {(page) => page.items.length === 0 && !page.next && !query && !search.text ? <p className="empty">{t("conversations.empty")}</p> : (
+      {(page) => !old && page.items.length === 0 && !query && !search.text ? <p className="empty">{t("conversations.empty")}</p> : (
         <div className="inbox">
-          <List page={page} at={id} query={query} search={search} onSearch={onSearch} onChange={change} onPage={loaded.setData} reload={loaded.load} />
+          <List page={page} old={old} error={loaded.error} at={id} search={search} onSearch={onSearch} onChange={change} more={more} reload={loaded.load} />
           {wide && (thread || <p className="empty">{t("conversations.pick")}</p>)}
         </div>
       )}
@@ -52,8 +63,8 @@ export function ConversationsPanel({ status, id, search, onSearch }: { status: S
 
 type Change = (ids: string[], what: Partial<ConversationRow> | null) => void;
 
-function List({ page, at, query, search, onSearch, onChange, onPage, reload }: {
-  page: ConversationPage; at: string | null; query: string; search: ChatSearch; onSearch(s: ChatSearch): void; onChange: Change; onPage(p: ConversationPage): void; reload(): void;
+function List({ page, old, error, at, search, onSearch, onChange, more, reload }: {
+  page: ConversationPage; old: boolean; error: string | null; at: string | null; search: ChatSearch; onSearch(s: ChatSearch): void; onChange: Change; more(next: string): Promise<void>; reload(): void;
 }) {
   const t = useT();
   const { locale } = useContext(LocaleContext);
@@ -65,9 +76,12 @@ function List({ page, at, query, search, onSearch, onChange, onPage, reload }: {
   const chosen = items.filter((r) => picked.has(r.id)), ids = chosen.map((r) => r.id);
   const all = items.length > 0 && chosen.length === items.length;
   const pick = (id: string, on: boolean) => setPicked((now) => { const then = new Set(now); if (on) then.add(id); else then.delete(id); return then; });
-  const star = (list: string[], on: boolean) => action.run(async () => { await act(list, on ? "star" : "unstar"); onChange(list, { starred: on }); });
+  const busy = action.busy || old;
+  // When only some of it worked, the list shows what is so now.
+  const run = (work: () => Promise<void>) => action.run(async () => { try { await work(); } catch (e) { reload(); throw e; } });
+  const star = (list: string[], on: boolean) => run(async () => { await act(list, on ? "star" : "unstar"); onChange(list, { starred: on }); });
   const starred = chosen.every((r) => r.starred), read = chosen.every((r) => r.read);
-  const remove = () => confirm(t("conversations.deleteMany", { count: ids.length })) && void action.run(async () => {
+  const remove = () => confirm(t("conversations.deleteMany", { count: ids.length })) && void run(async () => {
     await act(ids, "delete");
     setPicked(new Set());
     if (at && ids.includes(at)) location.hash = "#conversations";
@@ -84,36 +98,34 @@ function List({ page, at, query, search, onSearch, onChange, onPage, reload }: {
       </div>
       {items.length > 0 && (
         <div className="picks">
-          <label className="check"><input type="checkbox" checked={all} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && !all; }} onChange={() => setPicked(new Set(all ? [] : items.map((r) => r.id)))} /><span role="status">{chosen.length ? t("knowledge.selected", { count: chosen.length }) : t("conversations.all")}</span></label>
+          <label className="check"><input type="checkbox" disabled={busy} checked={all} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && !all; }} onChange={() => setPicked(new Set(all ? [] : items.map((r) => r.id)))} /><span role="status">{chosen.length ? t("knowledge.selected", { count: chosen.length }) : t("conversations.all")}</span></label>
           {chosen.length > 0 && <>
-            <button type="button" className="quiet square" disabled={action.busy} aria-label={t(starred ? "conversations.unstar" : "conversations.star")} title={t(starred ? "conversations.unstar" : "conversations.star")} onClick={() => star(ids, !starred)}><Icon name="star" /></button>
-            <button type="button" className="quiet square" disabled={action.busy} aria-label={t(read ? "conversations.markUnread" : "conversations.markRead")} title={t(read ? "conversations.markUnread" : "conversations.markRead")} onClick={() => action.run(async () => { await act(ids, read ? "unread" : "read"); onChange(ids, { read: !read }); })}><Icon name={read ? "mail" : "mailOpen"} /></button>
-            <button type="button" className="quiet square" disabled={action.busy} aria-label={t("conversations.deleteChosen")} title={t("conversations.deleteChosen")} onClick={remove}><Icon name="trash" /></button>
+            <button type="button" className="quiet square" disabled={busy} aria-label={t(starred ? "conversations.unstar" : "conversations.star")} title={t(starred ? "conversations.unstar" : "conversations.star")} onClick={() => star(ids, !starred)}><Icon name="star" /></button>
+            <button type="button" className="quiet square" disabled={busy} aria-label={t(read ? "conversations.markUnread" : "conversations.markRead")} title={t(read ? "conversations.markUnread" : "conversations.markRead")} onClick={() => run(async () => { await act(ids, read ? "unread" : "read"); onChange(ids, { read: !read }); })}><Icon name={read ? "mail" : "mailOpen"} /></button>
+            <button type="button" className="quiet square" disabled={busy} aria-label={t("conversations.deleteChosen")} title={t("conversations.deleteChosen")} onClick={remove}><Icon name="trash" /></button>
           </>}
         </div>
       )}
-      <Notice code={action.error} />
+      <Notice code={action.error ?? error} />
+      {error && <button type="button" onClick={reload}>{t("retry")}</button>}
       {search.only === "starred" && <small className="aside">{t("conversations.starHint")}</small>}
-      {items.length === 0 && <p className="empty" role="status">{t("conversations.noMatch")}</p>}
-      <ul>
+      {items.length === 0 && !old && <p className="empty" role="status">{t("conversations.noMatch")}</p>}
+      <ul aria-busy={old}>
         {items.map((r) => {
           const name = who(r);
           return (
             <li key={r.id} className={`${r.read ? "" : "unread"}${picked.has(r.id) ? " picked" : ""}`} aria-current={r.id === at ? "true" : undefined}>
-              <label className="pick"><input type="checkbox" aria-label={t("conversations.choose", { name })} checked={picked.has(r.id)} onChange={(e) => pick(r.id, e.target.checked)} /></label>
+              <label className="pick"><input type="checkbox" disabled={busy} aria-label={t("conversations.choose", { name })} checked={picked.has(r.id)} onChange={(e) => pick(r.id, e.target.checked)} /></label>
               <a href={`#conversations/${r.id}`} aria-current={r.id === at ? "page" : undefined}>
                 <strong>{name}{!r.read && <span className="unseen"> {t("requests.unread")}</span>}</strong><time dateTime={r.updatedAt}>{brief(r.updatedAt, locale)}</time>
                 <span className="say">{r.summary ?? t("conversations.noSummary")}</span>
               </a>
-              <button type="button" className="quiet square star" aria-pressed={r.starred} aria-label={`${t("conversations.star")}: ${name}`} disabled={action.busy} onClick={() => star([r.id], !r.starred)}><Icon name="star" /></button>
+              <button type="button" className="quiet square star" aria-pressed={r.starred} aria-label={`${t("conversations.star")}: ${name}`} disabled={busy} onClick={() => star([r.id], !r.starred)}><Icon name="star" /></button>
             </li>
           );
         })}
       </ul>
-      {next && <button type="button" disabled={action.busy} onClick={() => action.run(async () => {
-        const older = await api<ConversationPage>(`/conversations?${query}${query && "&"}before=${encodeURIComponent(next)}`);
-        onPage({ items: [...items, ...older.items.filter((o) => !items.some((r) => r.id === o.id))], next: older.next });
-      })}>{t("conversations.more")}</button>}
+      {next && <button type="button" disabled={busy} onClick={() => action.run(() => more(next))}>{t("conversations.more")}</button>}
     </div>
   );
 }
@@ -141,7 +153,7 @@ function RetentionForm({ value, onSaved }: { value: Retention; onSaved(): void }
   );
 }
 
-function Thread({ status, id, back, onChange }: { status: Status; id: string; back?: boolean; onChange: Change }) {
+function Thread({ status, id, back, starred, onChange }: { status: Status; id: string; back?: boolean; /** What the list says, when this one is in it. */ starred?: boolean; onChange: Change }) {
   const t = useT();
   const when = useWhen();
   const who = useWho();
@@ -149,7 +161,7 @@ function Thread({ status, id, back, onChange }: { status: Status; id: string; ba
   const action = useAction();
   const { data, setData } = loaded, unread = data?.read === false;
   // Not being able to note it is no reason to keep the conversation from being read.
-  useEffect(() => { if (unread) void act([id], "read").then(() => { setData((c) => c && { ...c, read: true }); onChange([id], { read: true }); }).catch(() => {}); }, [id, unread]);
+  useEffect(() => { if (unread) void act([id], "read", data!.updatedAt).then(() => { setData((c) => c && { ...c, read: true }); onChange([id], { read: true }); }).catch(() => {}); }, [id, unread]);
   return (
     <>
       {back && <p className="crumb"><a href="#conversations">{t("conversations.back")}</a></p>}
@@ -158,7 +170,7 @@ function Thread({ status, id, back, onChange }: { status: Status; id: string; ba
           <article className="thread">
             <div className="head">
               <div><h2>{who(c)}</h2><small>{t(`conversations.access.${c.access}`)}, {when(c.startedAt)}</small></div>
-              <button type="button" className="quiet square star" aria-pressed={c.starred} aria-label={t("conversations.star")} disabled={action.busy} onClick={() => action.run(async () => { await act([id], c.starred ? "unstar" : "star"); loaded.setData({ ...c, starred: !c.starred }); onChange([id], { starred: !c.starred }); })}><Icon name="star" /></button>
+              <button type="button" className="quiet square star" aria-pressed={starred ?? c.starred} aria-label={t("conversations.star")} disabled={action.busy} onClick={() => { const on = !(starred ?? c.starred); void action.run(async () => { await act([id], on ? "star" : "unstar"); loaded.setData({ ...c, starred: on }); onChange([id], { starred: on }); }); }}><Icon name="star" /></button>
               <button type="button" className="quiet" disabled={action.busy} onClick={() => confirm(t("conversations.deleteConfirm")) && void action.run(async () => {
                 await api(`/conversations/${id}`, "DELETE");
                 location.hash = "#conversations";

@@ -145,6 +145,7 @@
 .inbox { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 48px; align-items: start; }
 .threads { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; }
 .threads ul { list-style: none; margin: 0 0 12px; padding: 0; }
+.threads ul[aria-busy="true"] { opacity: .5; }
 .threads .finder { margin-bottom: 8px; }
 .threads li { display: grid; grid-template-columns: 36px minmax(0, 1fr) 40px; align-items: start; border-bottom: 1px solid var(--hair); }
 .threads li[aria-current] { background: var(--tint); border-radius: 8px; border-color: transparent; }
