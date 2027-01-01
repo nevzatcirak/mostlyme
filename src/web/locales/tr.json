@@ -566,7 +566,7 @@
   "feeds.changed": "Yeni veya değişen: {count}. Şimdi okunuyor.",
   "feeds.same": "Değişen bir şey yok.",
   "feeds.every": "Kendiliğinden yenile",
-  "feeds.everyHint": "Yeni ve değişenler ana modelini kullanır.",
+  "feeds.everyHint": "Yeni ve değişenler ana modelini kullanır. Bağlı Instagram hesabı zaten her gün, model kullanmadan okunur.",
   "feeds.off": "Hiçbir zaman",
   "feeds.day": "Her gün",
   "feeds.week": "Her hafta",
@@ -609,8 +609,8 @@
   "account.reading": "Okunuyor…",
   "account.text": "Hesabı bağla; paylaşımlarını ve sayılarını burada ve anahtarınla MCP üzerinden sorabil. Başka kimin göreceğine sonra karar verirsin. O zamana kadar yalnızca sen görürsün.",
   "account.step.one": "Instagram uygulamasında hesap profesyonel olmalı: içerik üretici ya da işletme.",
-  "account.step.two": "developers.facebook.com adresinde Business türünde bir uygulama oluştur. Instagram bölümünde Instagram girişiyle API kurulumunu aç.",
-  "account.step.three": "Hesabının yanında Generate token'ı seç, anahtarı kopyala ve buraya yapıştır.",
+  "account.step.two": "Kendi Facebook hesabınla developers.facebook.com'a gir ve \"Manage messaging & content on Instagram\" amacıyla bir uygulama oluştur. App roles altında bu Instagram hesabını Instagram Tester olarak ekle, daveti Instagram'da Web sitesi izinleri bölümünden kabul et.",
+  "account.step.three": "Uygulamanın API setup ekranında Generate access tokens bölümünü aç, hesabı ekle, Generate token'ı seç, anahtarı kopyala ve buraya yapıştır. İstatistik (insights) ve yorum (comments) izinleri gerekir. Redirect adresi, webhook ve app review boş kalabilir.",
   "account.guide": "Instagram'ın kendi rehberi",
   "account.token": "Erişim anahtarı",
   "account.tokenHint": "Şifreli saklanır, bir daha gösterilmez. Sunucu çalıştığı sürece kendiliğinden yenilenir.",
@@ -656,5 +656,7 @@
   "add.hint": "CV'ni veya LinkedIn PDF'ini buraya bırak, linkedin.com/in/sen gibi bir adres yapıştır ya da düz yaz: işin, hobilerin, memleketin, öğrenmek istediklerin.",
   "add.file": "Dosya seç",
   "add.busy": "Ekleniyor…",
-  "add.choose": "Seç"
+  "add.choose": "Seç",
+  "account.noComments": "Bu anahtar yorumları okuyamıyor. Bunun için instagram_business_manage_comments izni olan bir anahtar oluşturup yeniden bağla.",
+  "account.analysis": "Her gün kendiliğinden okunur, modelini kullanmaz. MCP üzerinden anahtarınla analiz isteyebilirsin: ne, ne zaman, kimde işe yarıyor. Bunu yalnızca sen görürsün."
 }

@@ -57,10 +57,12 @@ export class Refresh {
   async tick() {
     await this.instagram.keep();
     const { every } = await this.store.get("refresh");
-    if (every === "off") return;
     for (const feed of await this.list()) {
+      // A connected account is read every day: it needs no model, and a day that was not noted is gone.
+      const hours = feed.kind === "instagram" ? 23 : every === "off" ? 0 : REFRESH_HOURS[every];
+      if (!hours) continue;
       const [mine] = await this.store.db.query(
-        "INSERT INTO refreshes (id, at) VALUES ($1, now()) ON CONFLICT (id) DO UPDATE SET at = now() WHERE refreshes.at < now() - make_interval(hours => $2::int) RETURNING id", [feed.id, REFRESH_HOURS[every]]);
+        "INSERT INTO refreshes (id, at) VALUES ($1, now()) ON CONFLICT (id) DO UPDATE SET at = now() WHERE refreshes.at < now() - make_interval(hours => $2::int) RETURNING id", [feed.id, hours]);
       if (mine) await this.read(feed, "schedule");
     }
   }

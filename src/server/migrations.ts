@@ -321,4 +321,34 @@ export const migrations: string[][] = [
         greatest(visibility_rank(l.visibility), visibility_rank(l.stats_visibility)) AS stats_rank
       FROM links l JOIN accounts a ON a.link_id = l.id`,
   ],
+  [
+    // What only the owner sees of their account: how posts do in detail, who follows, what people write, and how it was before. See ADR 0012.
+    `ALTER TABLE accounts ADD COLUMN audience jsonb NOT NULL DEFAULT '{}'`,
+    `ALTER TABLE posts ADD COLUMN detail jsonb NOT NULL DEFAULT '{}'`,
+    `CREATE TABLE account_days (
+      link_id bigint NOT NULL REFERENCES accounts(link_id) ON DELETE CASCADE,
+      day date NOT NULL,
+      followers int,
+      numbers jsonb NOT NULL DEFAULT '{}',
+      PRIMARY KEY (link_id, day)
+    )`,
+    `CREATE TABLE post_days (
+      link_id bigint NOT NULL,
+      post_id text NOT NULL,
+      day date NOT NULL,
+      stats jsonb NOT NULL,
+      PRIMARY KEY (link_id, post_id, day),
+      FOREIGN KEY (link_id, post_id) REFERENCES posts(link_id, post_id) ON DELETE CASCADE
+    )`,
+    `CREATE TABLE comments (
+      link_id bigint NOT NULL,
+      post_id text NOT NULL,
+      comment_id text NOT NULL,
+      text text NOT NULL,
+      likes int,
+      at timestamptz,
+      PRIMARY KEY (link_id, comment_id),
+      FOREIGN KEY (link_id, post_id) REFERENCES posts(link_id, post_id) ON DELETE CASCADE
+    )`,
+  ],
 ];

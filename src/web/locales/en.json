@@ -566,7 +566,7 @@
   "feeds.changed": "New or changed: {count}. Reading now.",
   "feeds.same": "Nothing has changed.",
   "feeds.every": "Do this by itself",
-  "feeds.everyHint": "New and changed ones use your main model.",
+  "feeds.everyHint": "New and changed ones use your main model. A connected Instagram account is read every day anyway, without the model.",
   "feeds.off": "Never",
   "feeds.day": "Every day",
   "feeds.week": "Every week",
@@ -609,8 +609,8 @@
   "account.reading": "Reading…",
   "account.text": "Connect the account so that you can ask about its posts and numbers, here and over MCP with your key. You decide afterwards who else sees them. Until then only you do.",
   "account.step.one": "In the Instagram app, the account has to be a professional one: creator or business.",
-  "account.step.two": "On developers.facebook.com, create an app of type Business. Open Instagram, then the API setup with Instagram login.",
-  "account.step.three": "Next to your account choose Generate token, copy it and paste it here.",
+  "account.step.two": "On developers.facebook.com, signed in with your own Facebook account, create an app for the use case \"Manage messaging & content on Instagram\". Under App roles, add this Instagram account as Instagram Tester, and accept the invitation in Instagram under Website permissions.",
+  "account.step.three": "In the app's API setup, open Generate access tokens, add the account, choose Generate token, copy it and paste it here. It needs the permissions for insights and comments. Redirect address, webhooks and app review can stay empty.",
   "account.guide": "Instagram's own guide",
   "account.token": "Access token",
   "account.tokenHint": "Stored encrypted and never shown again. It is renewed by itself while the server runs.",
@@ -656,5 +656,7 @@
   "add.hint": "Drop your CV or LinkedIn PDF here, paste an address such as linkedin.com/in/you, or simply tell: your work, hobbies, home town, what you want to learn.",
   "add.file": "Choose file",
   "add.busy": "Adding…",
-  "add.choose": "Choose"
+  "add.choose": "Choose",
+  "account.noComments": "This token may not read comments. For that, create one with instagram_business_manage_comments and connect again.",
+  "account.analysis": "Read every day without using your model. Over MCP, with your key, ask for an analysis: what works, when, and for whom. Only you can."
 }

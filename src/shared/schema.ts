@@ -179,7 +179,7 @@ export type Feed = { id: string; kind: "medium" | "github" | "instagram"; title:
 export type TypeChange = { id: string; name: string; from: string; to: string };
 export type ProfileLink = Link & { id: string; visibility: Visibility; posts: Visibility; stats: Visibility; account: ConnectedAccount | null };
 /** An account that is read with the owner's token. The numbers are null until they were read, or when Instagram does not give them. */
-export type ConnectedAccount = { username?: string; name?: string; followers?: number | null; posts?: number | null; monthViews?: number | null; monthReach?: number | null; /** Whether the token may read views and reach. */ insights: boolean; readAt: string | null; error: string | null };
+export type ConnectedAccount = { username?: string; name?: string; followers?: number | null; posts?: number | null; monthViews?: number | null; monthReach?: number | null; /** Whether the token may read comments. */ comments?: boolean; /** Whether the token may read views and reach. */ insights: boolean; readAt: string | null; error: string | null };
 export type Knowledge = { links: ProfileLink[]; sources: KnowledgeSource[]; proposals: OntologyProposal[]; entities: KnowledgeEntity[]; facts: KnowledgeFact[] };
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 
