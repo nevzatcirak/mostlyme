@@ -163,18 +163,28 @@ export function LimitsPanel({ onDone, only }: Next & { only?: "limits" | "rules"
   return <Loaded of={limits}>{(l) => <Loaded of={rules}>{(r) => <LimitsForm limits={l} rules={r} only={only} onDone={onDone} />}</Loaded>}</Loaded>;
 }
 const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+/** What we suggest keeping private, written in the owner's language. It follows the special categories of the GDPR and the KVKK, and adds what people usually want to keep to themselves. */
+function useSuggestion() {
+  const t = useT();
+  return { allowed: t("rules.suggest.allowed"), blocked: t("rules.suggest.blocked"), instructions: t("rules.suggest.instructions") };
+}
 function LimitsForm({ limits, rules, only, onDone }: Next & { only?: "limits" | "rules"; limits: Limits; rules: Rules }) {
   const t = useT();
   const action = useAction();
   const [l, setL] = useState(limits);
-  const [r, setR] = useState({ allowed: rules.allowedTopics.join("\n"), blocked: rules.blockedTopics.join("\n"), instructions: rules.instructions });
+  const suggestion = useSuggestion();
+  const saved = { allowed: rules.allowedTopics.join("\n"), blocked: rules.blockedTopics.join("\n"), instructions: rules.instructions };
+  // Setup starts from the suggestion, never from empty fields. What the owner wrote stays.
+  const [r, setR] = useState(onDone && !Object.values(saved).some(Boolean) ? suggestion : saved);
+  const missing = lines(suggestion.blocked).filter((x) => !lines(r.blocked).includes(x));
+  const suggest = () => setR({ allowed: r.allowed || suggestion.allowed, blocked: [...lines(r.blocked), ...missing].slice(0, 30).join("\n"), instructions: r.instructions || suggestion.instructions });
   const number = (key: keyof Limits, label: string, hint: string | undefined, min: number, max: number) => (
     <Field label={label} hint={hint}>
       {(p) => <input {...p} type="number" required min={min} max={max} value={Number.isNaN(l[key]) ? "" : l[key]} onChange={(e) => setL({ ...l, [key]: e.target.valueAsNumber })} />}
     </Field>
   );
   const area = (key: keyof typeof r, label: string, hint?: string) => (
-    <Field label={label} hint={hint}>{(p) => <textarea {...p} rows={3} maxLength={2000} value={r[key]} onChange={(e) => setR({ ...r, [key]: e.target.value })} />}</Field>
+    <Field label={label} hint={hint}>{(p) => <textarea {...p} rows={Math.min(12, Math.max(3, r[key].split("\n").length + 1))} maxLength={2000} value={r[key]} onChange={(e) => setR({ ...r, [key]: e.target.value })} />}</Field>
   );
   return (
     <Form action={action} submit={onDone && t("continue")} onSave={async () => {
@@ -190,6 +200,8 @@ function LimitsForm({ limits, rules, only, onDone }: Next & { only?: "limits" | 
       </div>
       </>}
       {only !== "limits" && <>
+      {onDone ? <p>{t("rules.suggested")}</p>
+        : missing.length > 0 && <div className="option"><div><strong>{t("rules.suggestion")}</strong><small>{t("rules.suggestionHint")}</small></div><button type="button" onClick={suggest}>{t("rules.addSuggestion")}</button></div>}
       {area("allowed", t("rules.allowed"), t("rules.allowedHint"))}
       {area("blocked", t("rules.blocked"), t("rules.blockedHint"))}
       {area("instructions", t("rules.instructions"))}

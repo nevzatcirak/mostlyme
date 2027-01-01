@@ -1,7 +1,9 @@
 import { AIMessage, type BaseMessage } from "@langchain/core/messages";
 import { expect, test } from "vitest";
 import { Citations } from "../src/server/agent.js";
-import type { ChatEvent, Statement, Visibility } from "../src/shared/schema.js";
+import { Rules, type ChatEvent, type Statement, type Visibility } from "../src/shared/schema.js";
+import { isPrivate } from "../src/server/extract.js";
+import { messages } from "../src/web/i18n.js";
 import { Reader } from "../src/server/reader.js";
 import { Browser, GOOGLE_CLIENT, useWorld, w } from "./harness.js";
 
@@ -162,6 +164,16 @@ test("chat is closed until the owner opens it", async () => {
   await owner.put("/api/settings/sharing", { chat: false, mcp: false, contact: "", contactVisibility: "hidden" });
   expect((await ask(new Browser())).status).toBe(404);
   expect((await new Browser().json("/api/status")).visitor.chat).toBe(false);
+});
+
+test("the suggested rules fit what the server accepts, in every language", () => {
+  const lines = (s: string) => s.split("\n");
+  for (const m of Object.values(messages)) {
+    const rules = { allowedTopics: lines(m["rules.suggest.allowed"]), blockedTopics: lines(m["rules.suggest.blocked"]), instructions: m["rules.suggest.instructions"] };
+    expect(Rules.safeParse(rules).error).toBeUndefined();
+    expect(rules.blockedTopics).toHaveLength(18);
+  }
+  expect(["TR33 0006 1005 1978 6457 8413 26", "DE89370400440532013000", "+90 532 000 00 00", "2017 - 2020", "ISO 27001 and TLS 1.3"].map(isPrivate)).toEqual([true, true, true, false, false]);
 });
 
 test("the owner's rules reach the model", async () => {

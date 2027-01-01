@@ -12,7 +12,7 @@ import { AssistantPanel, AuditPanel, LimitsPanel, ModelsPanel, ReposPanel } from
 import { Unlock, Wizard } from "./setup.js";
 import { SharingPage } from "./sharing.js";
 import { SignInButton } from "./signin.js";
-import { LanguagePicker, Notice, useAction, useMedia, Views, WIDE } from "./ui.js";
+import { LanguagePicker, ThemePicker, Notice, useAction, useMedia, Views, WIDE } from "./ui.js";
 import "./admin.css";
 
 const SETTINGS = ["assistant", "models", "limits", "rules", "notifications", "repos", "privacy", "audit", "account"] as const;
@@ -90,6 +90,7 @@ function SettingsPage({ status, refresh, at }: { status: Status; refresh(): Prom
         {tab === "account" && <ul className="list">
           <li><div><strong>{status.owner?.label}</strong><small>{t(status.owner?.provider === "google" ? "signin.google" : "signin.github")}</small></div><SignOut refresh={refresh} /></li>
           <li><div><strong>{t("languageLabel")}</strong><small>{t("settings.language")}</small></div><LanguagePicker /></li>
+          <li><div><strong>{t("theme.label")}</strong><small>{t("settings.language")}</small></div><ThemePicker /></li>
         </ul>}
       </Views>
     </>
