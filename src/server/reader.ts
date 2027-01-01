@@ -113,7 +113,8 @@ export class Reader {
         id, name, description: pick("description"), link: pick("link"), uses: own.filter((f) => f.relation === "uses").map((f) => short(f)),
         role: facts.filter((f) => f.subjectIsOwner && f.objectId === id).map((f) => short(f, f.relation)),
       };
-    });
+      // A name that only comes up elsewhere, such as what inspired a project, is somebody else's.
+    }).filter((p) => p.role.length || p.description || p.link || p.uses.length);
   }
 
   async project(id: string) {

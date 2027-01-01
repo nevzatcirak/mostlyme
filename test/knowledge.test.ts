@@ -288,6 +288,18 @@ test("a corrected end date comes back for review", async () => {
   expect((await see()).facts.map((f) => [f.ended, f.status]).sort()).toEqual([[null, "approved"], ["2025-12", "proposed"]]);
 });
 
+test("a project that only comes up with one of the owner's is not listed as theirs", async () => {
+  const { upload, approve, share } = await setup();
+  w.answer = () => [fact({ relation: "built", object: "Loom", object_type: "project", value: null, started: null, quote: "Built Loom, part of Jacquard" }),
+    fact({ subject: "Loom", subject_type: "project", relation: "part_of", object: "Jacquard", object_type: "project", value: null, started: null, quote: "Built Loom, part of Jacquard" })];
+  await upload("Built Loom, part of Jacquard");
+  await approve("public");
+  await share();
+  const call = await mcp();
+  expect((await call("search_facts", { query: "Jacquard" })).length).toBe(1);
+  expect((await call("list_projects")).map((p: any) => p.name)).toEqual(["Loom"]);
+});
+
 test("a project known only from a repository leaves with it", async () => {
   const { b, importRepos, approve, share } = await withRepo();
   w.details["ada/loom"]!.readme = "Built Secret Loom";
