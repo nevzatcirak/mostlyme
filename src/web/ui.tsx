@@ -127,6 +127,20 @@ export function LanguagePicker() {
   return <select aria-label={t("languageLabel")} value={locale} onChange={(e) => setLocale(e.target.value as Locale)}>{LOCALES.map((l) => <option key={l} value={l}>{messages[l].language}</option>)}</select>;
 }
 
+const THEMES = ["device", "light", "dark"] as const;
+type Theme = (typeof THEMES)[number];
+/** For this browser alone, like the language. `theme.js` applies it before the page is drawn. */
+export function ThemePicker() {
+  const t = useT();
+  const [theme, setTheme] = useState<Theme>(() => THEMES.find((x) => x === document.documentElement.dataset.theme) ?? "device");
+  const choose = (next: Theme) => {
+    if (next === "device") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = next;
+    try { if (next === "device") localStorage.removeItem("mostlyme-theme"); else localStorage.setItem("mostlyme-theme", next); } catch { /* A browser without storage keeps it until the page is closed. */ }
+    setTheme(next);
+  };
+  return <select aria-label={t("theme.label")} value={theme} onChange={(e) => choose(e.target.value as Theme)}>{THEMES.map((x) => <option key={x} value={x}>{t(`theme.${x}`)}</option>)}</select>;
+}
+
 export function useMedia(query: string) {
   const [on, set] = useState(() => matchMedia(query).matches);
   useEffect(() => { const m = matchMedia(query), change = () => set(m.matches); change(); m.addEventListener("change", change); return () => m.removeEventListener("change", change); }, [query]);

@@ -7,7 +7,7 @@ import { Icon, StopIcon, type IconName } from "./icons.js";
 import { Mark } from "./logo.js";
 import { RequestForm, Sent } from "./request-form.js";
 import { SignInButton } from "./signin.js";
-import { LanguagePicker, Notice, REPO_URL, useAction, useMedia } from "./ui.js";
+import { LanguagePicker, ThemePicker, Notice, REPO_URL, useAction, useMedia } from "./ui.js";
 import { whose } from "./whose.js";
 import "./assistant.css";
 
@@ -83,6 +83,7 @@ function Bar({ status, refresh, onNew }: { status: Status; refresh(): Promise<vo
           </section>
         ) : logins.length > 0 && <section><p><strong>{t("chat.signIn")}</strong><small>{t("chat.signInText")}</small></p>{logins.map((p) => <SignInButton key={p} provider={p} visitor />)}</section>}
         <section className="menu-line"><span>{t("languageLabel")}</span><LanguagePicker /></section>
+        <section className="menu-line"><span>{t("theme.label")}</span><ThemePicker /></section>
         {status.visitor.links.length > 0 && <section><Elsewhere status={status} /></section>}
         <section>
           {status.session === "owner" && <a href="/admin">{t("nav.back")}</a>}
