@@ -152,6 +152,7 @@ Keep a key like a password. You can remove it at any time.
 - **Conversations you can read.** Every conversation with a short summary, who it was with, and a retention period you choose (90 days by default, or forever). You can delete any of them.
 - **Limits in force.** Messages per visitor, tokens per day and model calls per answer.
 - **Public MCP server.** Eight read-only tools for any MCP client, old or new.
+- **Chats like a mailbox.** Search what visitors asked, star it, mark it as read, and delete many at once.
 - **Meeting requests.** Collected by the assistant, decided by you, answered by email with a calendar entry ([ADR 0007](docs/adr/0007-requests-and-owner-access.md)).
 - **Notifications.** An email (your own SMTP server, TLS required) or a Telegram message when somebody starts a conversation, at once or as one daily digest. Off until you set it up; details are in [ADR 0005](docs/adr/0005-notifications.md).
 - **Activity log.** Who signed in and what changed.

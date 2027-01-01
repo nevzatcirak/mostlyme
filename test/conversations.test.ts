@@ -214,3 +214,23 @@ test("the owner can delete one conversation, and the log keeps no text", async (
   expect(log[0]).toMatchObject({ action: "conversation.deleted", detail: { messages: 2 } });
   expect(JSON.stringify(log)).not.toMatch(/private words|Done\./);
 });
+
+test("chats are searched, starred, marked and deleted together, by the owner only", async () => {
+  const owner = await site();
+  const a = await talk(new Browser(), "TUSAŞ stajını anlat"), b = await talk(new Browser(), "100% of his projects"), c = await talk(new Browser(), "Hello there");
+  const list = async (query = "") => (await owner.json(`/api/conversations?${query}`)).items.map((r: any) => r.id);
+  const act = (ids: string[], action: string) => owner.post("/api/conversations/actions", { ids, action });
+  expect([await list("q=tusas+ANLAT"), await list("q=100%25"), await list("q=tusas+projects"), await list("q=%25"), await list("q=_")]).toEqual([[a], [b], [], [b], []]);
+  await act([a, c], "star"); await act([a], "read");
+  expect([new Set(await list("only=starred")), new Set(await list("only=unread")), await list("only=starred&q=there")]).toEqual([new Set([a, c]), new Set([b, c]), [c]]);
+  await act([c], "unstar");
+  expect(await owner.json(`/api/conversations/${a}`)).toMatchObject({ starred: true, read: true });
+  // A new message makes it unread again.
+  await w.db.query("UPDATE conversations SET updated_at = now() + interval '1 second' WHERE id = $1", [a]);
+  expect(await owner.json(`/api/conversations/${a}`)).toMatchObject({ starred: true, read: false });
+  expect((await new Browser().post("/api/conversations/actions", { ids: [a], action: "delete" })).status).toBe(401);
+  expect([(await act([], "delete")).status, (await act([a], "burn")).status, (await owner.go("/api/conversations?only=junk")).status]).toEqual([400, 400, 400]);
+  expect((await act([a, b, crypto.randomUUID()], "delete")).status).toBe(200);
+  expect([await list(), await count("messages")]).toEqual([[c], 2]);
+  expect((await owner.json("/api/audit"))[0]).toMatchObject({ action: "conversations.deleted", detail: { count: 2 } });
+});
