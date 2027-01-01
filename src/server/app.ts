@@ -7,7 +7,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { secureHeaders } from "hono/secure-headers";
 import { extractText } from "unpdf";
 import { z } from "zod";
-import {
+import { CONVERSATION_FILTERS, ConversationAction,
   Assistant, Limits, LOGIN_PROVIDERS, Models, Onboarding, MAX_DOCUMENT_BYTES, MAX_MESSAGE, PROVIDER_IDS, RequestAnswer, RequestInput, RefreshPlan, Retention, Rules, Sharing, VISIBILITIES,
   type LoginProvider, type SettingKey, type Settings, type Status,
 } from "../shared/schema.js";
@@ -415,7 +415,13 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     return c.json(value);
   });
   app.get("/api/conversations", owner, async (c) =>
-    c.json(await conversations.list(z.string().regex(CURSOR).optional().parse(c.req.query("before")))));
+    c.json(await conversations.list(z.string().regex(CURSOR).optional().parse(c.req.query("before")), {
+      text: z.string().max(200).optional().parse(c.req.query("q")), only: z.enum(CONVERSATION_FILTERS).optional().parse(c.req.query("only")),
+    })));
+  app.post("/api/conversations/actions", owner, async (c) => {
+    await conversations.act(await read(c, ConversationAction), (await actor(c)).label);
+    return c.json({ ok: true });
+  });
   app.get("/api/conversations/:id", owner, async (c) => c.json(await conversations.get(z.uuid().parse(c.req.param("id")))));
   app.delete("/api/conversations/:id", owner, async (c) => {
     await conversations.remove(z.uuid().parse(c.req.param("id")), (await actor(c)).label);
@@ -535,7 +541,7 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.22.0";
+const VERSION = "0.23.0";
 /** What the public address answers when the dashboard has its own. */
 const VISITOR_API = /^\/api\/(health|status|chat|requests|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
 const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { RequestAnswer, Status, VisitorRequest } from "../shared/schema.js";
 import { api } from "./api.js";
-import { ConversationsPanel } from "./conversations.js";
+import { ConversationsPanel, type ChatSearch } from "./conversations.js";
 import { brief } from "./dates.js";
 import { useLocale, useT } from "./i18n.js";
 import { Avatar, Field, Form, Loaded, Notice, Sheet, useAction, useLoad, useMedia, WIDE } from "./ui.js";
@@ -10,7 +10,10 @@ import { Avatar, Field, Form, Loaded, Notice, Sheet, useAction, useLoad, useMedi
 export function InboxPage({ status, waiting, tab, id, refresh }: { status: Status; waiting: number; tab: "requests" | "conversations"; id: string | null; refresh(): Promise<void> }) {
   const t = useT();
   const wide = useMedia(WIDE);
-  if (!wide && id && tab === "conversations") return <ConversationsPanel status={status} id={id} />;
+  // Kept while a phone shows one conversation instead of the list.
+  const [search, setSearch] = useState<ChatSearch>({ text: "", only: "" });
+  const chats = <ConversationsPanel status={status} id={id} search={search} onSearch={setSearch} />;
+  if (!wide && id && tab === "conversations") return chats;
   return (
     <>
       <h1>{t("nav.inbox")}</h1>
@@ -18,7 +21,7 @@ export function InboxPage({ status, waiting, tab, id, refresh }: { status: Statu
         <a href="#requests" aria-current={tab === "requests" ? "page" : undefined}>{t("nav.requests")}{waiting > 0 && <span className="badge">{waiting}</span>}</a>
         <a href="#conversations" aria-current={tab === "conversations" ? "page" : undefined}>{t("nav.conversations")}</a>
       </nav>
-      {tab === "requests" ? <Requests waiting={waiting} refresh={refresh} /> : <ConversationsPanel status={status} id={id} />}
+      {tab === "requests" ? <Requests waiting={waiting} refresh={refresh} /> : chats}
     </>
   );
 }

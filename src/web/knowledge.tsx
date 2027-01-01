@@ -63,7 +63,7 @@ export function KnowledgePage({ status, view, focus }: { status: Status; view?: 
               {reading && at !== "sources" && <p role="status" className="mark wait">{t("knowledge.reading")}</p>}
               {at === "sources" ? <Sources {...props} /> : at === "links" ? <LinkList {...props} />
                 : at === "names" ? <Entities {...props} /> : at === "map" ? <KnowledgeMap k={k} focus={focus} refresh={refresh} />
-                : <>{at !== "approved" && <Proposals {...props} rejected={at === "rejected"} />}<Facts key={at} status={at === "review" ? "proposed" : at} facts={k.facts} refresh={refresh} search={search} onSearch={setSearch} /></>}
+                : <>{at !== "approved" && <Proposals {...props} rejected={at === "rejected"} />}<Facts key={at} status={at === "review" ? "proposed" : at} facts={k.facts} owner={k.entities.find((e) => e.owner)?.id} refresh={refresh} search={search} onSearch={setSearch} /></>}
             </Views>
           );
         }}
@@ -343,13 +343,14 @@ function Examples({ facts }: { facts: KnowledgeFact[] }) {
 }
 
 /** Facts of one status, in groups, so similar ones can be decided together. */
-function Facts({ facts, status, refresh, search, onSearch }: { facts: KnowledgeFact[]; status: FactStatus; refresh(): Promise<void>; search: Search; onSearch(s: Search): void }) {
+function Facts({ facts, owner, status, refresh, search, onSearch }: { facts: KnowledgeFact[]; owner?: string; status: FactStatus; refresh(): Promise<void>; search: Search; onSearch(s: Search): void }) {
   const t = useT();
   const { locale } = useLocale();
   const names = useNames();
   const action = useAction();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [visibility, setVisibility] = useState<Visibility | "">("");
+  const [only, setOnly] = useState<Group | null>(null);
   const has = finder(search.text), who = status === "approved" ? search.who : "";
   const fits = (f: KnowledgeFact) => has(f.subject, names.relation(f.relation), f.object, f.value, f.started, f.ended, ...f.evidence.flatMap((e) => [e.quote, e.title]));
   const all = facts.filter((f) => f.status === status);
@@ -357,10 +358,12 @@ function Facts({ facts, status, refresh, search, onSearch }: { facts: KnowledgeF
   // What is looked for may be in another list.
   const elsewhere = search.text.trim() ? (["proposed", "approved", "rejected"] as const).filter((s) => s !== status).map((s) => ({ s, count: facts.filter((f) => f.status === s && fits(f) && (s !== "approved" || !search.who || f.effective === search.who)).length })).filter((x) => x.count) : [];
   const chosen = shown.filter((f) => picked.has(f.id)).map((f) => f.id);
+  const single = chosen.length === 1 ? shown.find((f) => f.id === chosen[0]) : undefined;
   // What is known about an article belongs with the article.
   const written = new Set(facts.filter((f) => f.relation === "wrote").map((f) => f.object));
   const groups = [...Map.groupBy(shown, (f) => written.has(f.subject) ? "writing" : GROUPS.find(([, relations]) => relations.includes(f.relation))?.[0] ?? "other")]
     .sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  const at = only && groups.some(([g]) => g === only) ? only : null;
   const pick = (ids: string[], on: boolean) => { action.clear(); setPicked((now) => { const next = new Set(now); for (const id of ids) if (on) next.add(id); else next.delete(id); return next; }); };
   const send = (body: object) => action.run(async () => { await api("/knowledge/review", "POST", { ids: chosen, ...body }); setPicked(new Set()); await refresh(); });
   if (!all.length && !elsewhere.length) return <p className="empty">{t(status === "proposed" ? "knowledge.allDone" : "knowledge.nothing")}</p>;
@@ -372,27 +375,41 @@ function Facts({ facts, status, refresh, search, onSearch }: { facts: KnowledgeF
         {status === "approved" && <select aria-label={t("names.filter")} value={search.who} onChange={(e) => onSearch({ ...search, who: e.target.value as Search["who"] })}><option value="">{t("names.all")}</option>{VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}</select>}
       </div>
       {(search.text.trim() || who) && <p role="status" className="found">{shown.length ? t("knowledge.matches", { count: shown.length }) : t("knowledge.noMatch")}{elsewhere.map(({ s, count }) => <a key={s} href={`#knowledge/${LISTS[s]}`}>{t(`knowledge.${s}`)} ({count})</a>)}</p>}
-      {groups.map(([group, items]) => {
+      {groups.length > 1 && <div className="kinds" role="group" aria-label={t("knowledge.kinds")}>
+        <button type="button" aria-pressed={!at} onClick={() => setOnly(null)}>{t("names.all")}<span className="count">{shown.length}</span></button>
+        {groups.map(([group, items]) => <button key={group} type="button" aria-pressed={at === group} onClick={() => setOnly(group)}>{t(`group.${group}`)}<span className="count">{items.length}</span></button>)}
+      </div>}
+      {status === "approved" && shown.length > 0 && <small className="aside">{t("knowledge.openOnes")}</small>}
+      {groups.filter(([group]) => !at || group === at).map(([group, items]) => {
         const every = items.every((f) => picked.has(f.id)), some = items.some((f) => picked.has(f.id));
+        // What is said about the owner comes first and needs no name. The rest stands under what it is about.
+        const subjects = [...Map.groupBy(items, (f) => f.subjectId)].sort(([a, [x]], [b, [y]]) => Number(b === owner) - Number(a === owner) || x!.subject.localeCompare(y!.subject, locale));
         return (
-          <section key={group} className="group">
+          <section key={group} className="group facts">
             <label className="check group-head"><input type="checkbox" checked={every} ref={(el) => { if (el) el.indeterminate = some && !every; }} onChange={() => pick(items.map((f) => f.id), !every)} /><h2>{t(`group.${group}`)}<span className="count">{items.length}</span></h2></label>
-            <ul className="facts">
-              {items.map((f) => (
-                <li key={f.id}>
-                  <label className="check">
-                    <input type="checkbox" checked={picked.has(f.id)} onChange={(e) => pick([f.id], e.target.checked)} />
-                    <span>
-                      <b>{f.subject}</b> {names.relation(f.relation)}{f.object && <> <b>{f.object}</b></>}{f.value && <>{f.object ? ", " : " "}{f.value}</>}
-                      {(f.started || f.ended) && <> ({period(f.started, f.ended, locale)})</>}
-                      {f.status === "approved" && <small>{f.effective === f.visibility ? t("knowledge.seenBy", { who: t(`visibility.${f.visibility}`) })
-                        : t("knowledge.limited", { chosen: t(`visibility.${f.visibility}`), who: t(`visibility.${f.effective}`) })}</small>}
-                    </span>
-                  </label>
-                  <details><summary>{t("knowledge.evidence")}</summary>{f.evidence.map((e, i) => <blockquote key={i}>{e.quote}<cite>{e.title}</cite></blockquote>)}</details>
-                </li>
-              ))}
-            </ul>
+            {subjects.map(([id, about]) => (
+              <div key={id} className="about">
+                {id !== owner && <h3>{about[0]!.subject}</h3>}
+                {[...Map.groupBy(about, (f) => f.relation)].map(([relation, told]) => (
+                  <div key={relation} className="told">
+                    <span className="relation">{names.line(relation)}</span>
+                    <div>
+                      {told.some(brief) && <div className="tokens">{told.filter(brief).map((f) => (
+                        <label key={f.id} className="fact token"><input type="checkbox" checked={picked.has(f.id)} onChange={(e) => pick([f.id], e.target.checked)} /><span>{f.object}<Seen fact={f} /></span></label>
+                      ))}</div>}
+                      {told.some((f) => !brief(f)) && <ul>{told.filter((f) => !brief(f)).map((f) => (
+                        <li key={f.id} className="fact">
+                          <label className="check"><input type="checkbox" checked={picked.has(f.id)} onChange={(e) => pick([f.id], e.target.checked)} />
+                            <span>{f.object && <b>{f.object}</b>}{f.value && <>{f.object && ", "}{f.value}</>}{(f.started || f.ended) && <> ({period(f.started, f.ended, locale)})</>}<Seen fact={f} /></span>
+                          </label>
+                          <details><summary>{t("knowledge.evidence")}</summary><Proof fact={f} /></details>
+                        </li>
+                      ))}</ul>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))}
           </section>
         );
       })}
@@ -400,6 +417,7 @@ function Facts({ facts, status, refresh, search, onSearch }: { facts: KnowledgeF
       {chosen.length > 0 && (
         <form className="decide" onSubmit={(e) => { e.preventDefault(); void send({ decision: "approve", visibility }); }}>
           <strong role="status">{t("knowledge.selected", { count: chosen.length })}</strong>
+          {single && brief(single) && <details><summary>{t("knowledge.evidence")}</summary><Proof fact={single} /></details>}
           <select aria-label={t("knowledge.who")} required value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
             <option value="" disabled>{t("knowledge.who")}</option>
             {VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}
@@ -411,6 +429,22 @@ function Facts({ facts, status, refresh, search, onSearch }: { facts: KnowledgeF
     </>
   );
 }
+/** Just a name, like a technology. Several fit on one line. */
+const brief = (f: KnowledgeFact) => !!f.object && !f.value && !f.started && !f.ended;
+
+/** Who sees an approved fact, when that is not everyone. */
+function Seen({ fact: f }: { fact: KnowledgeFact }) {
+  const t = useT();
+  return f.status === "approved" && f.effective !== "public" ? <> <span className={`seen ${f.effective}`}>{t(`visibility.${f.effective}`)}</span></> : null;
+}
+
+/** Where a fact comes from, and why fewer people see it than was chosen. */
+function Proof({ fact: f }: { fact: KnowledgeFact }) {
+  const t = useT();
+  return <>{f.evidence.map((e, i) => <blockquote key={i}>{e.quote}<cite>{e.title}</cite></blockquote>)}
+    {f.status === "approved" && f.effective !== f.visibility && <small>{t("knowledge.limited", { chosen: t(`visibility.${f.visibility}`), who: t(`visibility.${f.effective}`) })}</small>}</>;
+}
+
 /** Relations that belong together for somebody who reads them. Whatever is new goes under "other". */
 const GROUPS = [
   ["about", ["full_name", "headline", "description", "located_in", "link"]], ["work", ["works_at", "member_of", "volunteered_at", "part_of"]], ["projects", ["built", "contributed_to", "uses"]], ["writing", ["wrote", "covers", "spoke_at"]],

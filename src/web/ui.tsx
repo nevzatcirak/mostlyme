@@ -42,16 +42,18 @@ export function useAction() {
 
 export function useLoad<T>(path: string) {
   const [data, setData] = useState<T | null>(null);
+  // The path that the data came from, which is the old one while a new one loads.
+  const [from, setFrom] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
   const load = useCallback(() => {
     setError(null);
     // An older answer that arrives late must not replace a newer one.
     const mine = ++latest.current;
-    api<T>(path).then((d) => { if (mine === latest.current) setData(d); }, (e) => { if (mine === latest.current) setError(e instanceof ApiError ? e.message : "internal"); });
+    api<T>(path).then((d) => { if (mine === latest.current) { setData(d); setFrom(path); } }, (e) => { if (mine === latest.current) setError(e instanceof ApiError ? e.message : "internal"); });
   }, [path]);
   useEffect(load, [load]);
-  return { data, setData, error, load };
+  return { data, setData, error, load, from };
 }
 
 export function Loaded<T>({ of, children }: { of: ReturnType<typeof useLoad<T>>; children: (data: T) => ReactNode }) {

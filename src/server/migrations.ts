@@ -357,4 +357,9 @@ export const migrations: string[][] = [
     `ALTER TABLE requests ADD COLUMN seen_at timestamptz`,
     `UPDATE requests SET seen_at = coalesce(answered_at, now()) WHERE status <> 'new'`,
   ],
+  [
+    // The owner's star, and up to when they have read. What was there before counts as read.
+    `ALTER TABLE conversations ADD COLUMN starred boolean NOT NULL DEFAULT false, ADD COLUMN seen_at timestamptz`,
+    `UPDATE conversations SET seen_at = updated_at`,
+  ],
 ];
