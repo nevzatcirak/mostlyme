@@ -9,6 +9,17 @@ export type Env = {
   databaseUrl: string; dataDir: string; secret: string; trustedProxies: number;
 };
 
+/** Container platforms hand out secrets as files. `NAME_FILE` is read into `NAME`, as the official database images do. */
+export function readSecretFiles(source: NodeJS.ProcessEnv = process.env) {
+  for (const name of ["MOSTLYME_SECRET", "PGPASSWORD", "DATABASE_URL"]) {
+    const file = source[`${name}_FILE`];
+    if (!file) continue;
+    if (source[name]) throw new Error(`Set ${name} or ${name}_FILE, not both`);
+    source[name] = readFileSync(file, "utf8").trim();
+    if (!source[name]) throw new Error(`${name}_FILE is empty`);
+  }
+}
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const port = Number(source.PORT || 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be a port number");

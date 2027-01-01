@@ -2,6 +2,7 @@ name: CI
 on:
   push: { branches: [main] }
   pull_request:
+  workflow_call:
 permissions: { contents: read }
 jobs:
   check:
@@ -15,3 +16,5 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: docker build -t mostlyme .
+      # The way the README says, with Postgres, and with data moved in from a built-in database.
+      - run: bash test/container.sh
