@@ -71,7 +71,7 @@ export class Reader {
     const accounts = await db.query("SELECT l.id::text, l.site, l.url, a.audience, a.read_at, a.insights FROM accounts a JOIN links l ON l.id = a.link_id WHERE $1::bigint IS NULL OR l.id = $1::bigint ORDER BY l.id", [account]);
     return Promise.all(accounts.map(async (a) => {
       const posts = await db.query(
-        `SELECT p.url, p.kind, p.caption, p.at, p.stats, p.detail, (SELECT (d.stats->>'views')::int FROM post_days d WHERE d.link_id = p.link_id AND d.post_id = p.post_id AND d.day BETWEEN current_date - 10 AND current_date - 6 ORDER BY d.day DESC LIMIT 1) AS before
+        `SELECT p.url, p.kind, p.caption, p.at, p.stats, p.detail, (SELECT (d.stats->>'views')::float8 FROM post_days d WHERE d.link_id = p.link_id AND d.post_id = p.post_id AND d.day BETWEEN current_date - 10 AND current_date - 6 ORDER BY d.day DESC LIMIT 1) AS before
          FROM posts p WHERE p.link_id = $1 ORDER BY p.at DESC`, [a.id]) as PostRow[];
       const days = await db.query("SELECT day::text, followers, numbers FROM account_days WHERE link_id = $1 AND day >= current_date - $2::int ORDER BY account_days.day", [a.id, span * 2 + 1]) as DayRow[];
       return { account: a.id as string, site: a.site as string, address: a.url as string, asOf: a.read_at && new Date(a.read_at).toISOString(), mayReadNumbers: a.insights as boolean, ...analyze({ posts, days, audience: a.audience, now: new Date(), span, zone }) };

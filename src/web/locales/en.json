@@ -657,6 +657,6 @@
   "add.file": "Choose file",
   "add.busy": "Adding…",
   "add.choose": "Choose",
-  "account.noComments": "This token may not read comments. For that, create one with instagram_business_manage_comments and connect again.",
+  "account.noComments": "This token may not read comments. For that, create one that also has the permission instagram_manage_comments (or instagram_business_manage_comments, whichever your app offers) and connect again.",
   "account.analysis": "Read every day without using your model. Over MCP, with your key, ask for an analysis: what works, when, and for whom. Only you can."
 }

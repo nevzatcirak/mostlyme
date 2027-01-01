@@ -34,6 +34,14 @@ test("what hardly anybody saw has no rate, what is unknown stays unknown, and ho
   expect(run([]).period.published.medianViews).toBeNull();
 });
 
+test("steady growth looks steady, and small rates do not vanish", () => {
+  const days = Array.from({ length: 61 }, (_, i) => ({ day: new Date(Date.parse("2026-06-30") - i * 86_400_000).toISOString().slice(0, 10), followers: 1000 - i * 10, numbers: i ? { views: 5 } : {} as Record<string, number> }));
+  const rare = { stats: { views: 1, reach: 10_000, saved: 1 } };
+  const r = run([row(1, 2, rare), row(2, 3, rare)], { days });
+  expect([r.period.account, r.before.account].map((a) => [a.followersGained, a.daysKnown, a.views])).toEqual([[300, 30, 150], [300, 30, 150]]);
+  expect(r.period.published.medianSavesPer1000Reached).toBe(0.1);
+});
+
 const refuse = (code: number) => Response.json({ error: { code, message: "no" } }, { status: 400 });
 const value = (name: string, v: number) => ({ name, values: [{ value: v }] }), total = (name: string, v: number) => ({ name, total_value: { value: v } });
 const split = (rows: [string, number][]) => ({ total_value: { breakdowns: [{ results: rows.map(([k, v]) => ({ dimension_values: [k], value: v })) }] } });
@@ -109,4 +117,27 @@ test("a token without all permissions, or a reached limit, still brings the rest
   expect((await mine.analysis(null, 30, "UTC"))![0]!.audience).toHaveProperty("country");
   await b.go("/api/knowledge/links/1/account", { method: "DELETE" });
   for (const t of ["account_days", "post_days", "comments", "posts"]) expect(await w.db.query(`SELECT 1 FROM ${t}`)).toEqual([]);
+});
+
+test("the first 30 days are asked for until they are there, and old comments go", async () => {
+  const b = await connected();
+  const asked = () => w.calls.filter((c) => c.url.includes("total_interactions%2Clikes")).length;
+  expect(asked()).toBe(30);
+  await w.db.query("UPDATE accounts SET filled = false");
+  w.insta = (path, q) => (q.get("metric")?.includes("total_interactions,likes") && asked() > 31 ? refuse(4) : insta(path, q));
+  await b.post("/api/knowledge/refresh", { id: "link:1" });
+  w.insta = insta;
+  let before = asked();
+  await b.post("/api/knowledge/refresh", { id: "link:1" });
+  expect(asked() - before).toBe(30);
+  before = asked();
+  // A post nobody looks at any more.
+  await w.db.query("INSERT INTO posts (link_id, post_id, url, kind, caption, at) VALUES (1, '9', 'https://www.instagram.com/p/9/', 'photo', '', now() - interval '1 year')");
+  await w.db.query("INSERT INTO comments (link_id, post_id, comment_id, text) VALUES (1, '9', '99', 'Old')");
+  w.insta = (path, q) => (path === "/17/media" ? insta(path, q).json().then((j: any) => Response.json({ ...j, paging: { next: "x", cursors: {} } })) as any : insta(path, q));
+  await b.post("/api/knowledge/refresh", { id: "link:1" });
+  expect(asked() - before).toBe(3);
+  expect(await w.db.query("SELECT 1 FROM comments WHERE text = 'Old'")).toEqual([]);
+  await w.db.query(`UPDATE post_days SET day = day - 7, stats = '{"views": 3000000000}'`);
+  expect((await new Reader(w.api.store, 9).analysis(null, 30, "UTC"))![0]!.growingThisWeek).toEqual([]);
 });

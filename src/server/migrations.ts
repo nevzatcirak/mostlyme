@@ -324,6 +324,7 @@ export const migrations: string[][] = [
   [
     // What only the owner sees of their account: how posts do in detail, who follows, what people write, and how it was before. See ADR 0012.
     `ALTER TABLE accounts ADD COLUMN audience jsonb NOT NULL DEFAULT '{}'`,
+    `ALTER TABLE accounts ADD COLUMN filled boolean NOT NULL DEFAULT false`,
     `ALTER TABLE posts ADD COLUMN detail jsonb NOT NULL DEFAULT '{}'`,
     `CREATE TABLE account_days (
       link_id bigint NOT NULL REFERENCES accounts(link_id) ON DELETE CASCADE,

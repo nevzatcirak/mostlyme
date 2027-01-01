@@ -657,6 +657,6 @@
   "add.file": "Dosya seç",
   "add.busy": "Ekleniyor…",
   "add.choose": "Seç",
-  "account.noComments": "Bu anahtar yorumları okuyamıyor. Bunun için instagram_business_manage_comments izni olan bir anahtar oluşturup yeniden bağla.",
+  "account.noComments": "Bu anahtar yorumları okuyamıyor. Bunun için instagram_manage_comments izni de olan bir anahtar oluşturup yeniden bağla. Uygulaman hangisini sunuyorsa, adı instagram_business_manage_comments da olabilir.",
   "account.analysis": "Her gün kendiliğinden okunur, modelini kullanmaz. MCP üzerinden anahtarınla analiz isteyebilirsin: ne, ne zaman, kimde işe yarıyor. Bunu yalnızca sen görürsün."
 }

@@ -65,19 +65,18 @@ export class Instagram {
 
   /** Brings posts and numbers up to date. Says how many posts are new. */
   async read(link: string) {
-    const [[account], token] = await Promise.all([this.store.db.query("SELECT a.connection, l.url FROM accounts a JOIN links l ON l.id = a.link_id WHERE a.link_id = $1", [link]), this.store.secret(secretOf(link))]);
+    const [[account], token] = await Promise.all([this.store.db.query("SELECT a.connection, a.filled, l.url FROM accounts a JOIN links l ON l.id = a.link_id WHERE a.link_id = $1", [link]), this.store.secret(secretOf(link))]);
     if (!account || !token) throw new Problem(400, "instagram_token");
     const me = await this.me(token, instagramAccount(account.url)!), user = String(me.user_id ?? me.id);
     const { media, complete, captions } = await this.media(token, user);
     const month = await this.month(token, user);
     const numbers = month ? await this.numbers(token, media.slice(0, MEASURED)) : new Map<string, Measured>();
-    const [past] = await this.store.db.query("SELECT 1 FROM account_days WHERE link_id = $1 AND numbers <> '{}' LIMIT 1", [link]);
-    const days = month ? await this.days(token, user, past ? LATE_DAYS : FIRST_DAYS) : [];
+    const { days, whole } = month ? await this.days(token, user, account.filled ? LATE_DAYS : FIRST_DAYS) : { days: [], whole: false };
     const audience = month ? await this.audience(token, user) : {};
     const comments = await this.comments(token, media, me.username!);
     return this.store.db.tx(async (q) => {
-      const [known] = await q.query("UPDATE accounts SET profile = $2::jsonb, insights = $3, audience = accounts.audience || $5::jsonb, read_at = now() WHERE link_id = $1 AND connection = $4 RETURNING link_id", [link,
-        JSON.stringify({ username: me.username, name: me.name ?? "", followers: me.followers_count ?? null, following: me.follows_count ?? null, posts: me.media_count ?? null, comments: !!comments, ...(month ?? {}) }), !!month, account.connection, JSON.stringify(audience)]);
+      const [known] = await q.query("UPDATE accounts SET profile = $2::jsonb, insights = $3, audience = accounts.audience || $5::jsonb, filled = filled OR $6, read_at = now() WHERE link_id = $1 AND connection = $4 RETURNING link_id", [link,
+        JSON.stringify({ username: me.username, name: me.name ?? "", followers: me.followers_count ?? null, following: me.follows_count ?? null, posts: me.media_count ?? null, comments: !!comments, ...(month ?? {}) }), !!month, account.connection, JSON.stringify(audience), whole]);
       // Disconnected in the meantime, perhaps connected anew.
       if (!known) return 0;
       let fresh = 0;
@@ -89,12 +88,14 @@ export class Instagram {
            ON CONFLICT (link_id, post_id) DO UPDATE SET url = excluded.url, kind = excluded.kind, caption = coalesce($5, posts.caption), stats = posts.stats || excluded.stats, detail = posts.detail || excluded.detail RETURNING xmax = 0 AS fresh`,
           [link, m.id, m.permalink, kind, captions ? (m.caption ?? "").slice(0, 2200) : null, m.timestamp, JSON.stringify(stats), JSON.stringify(numbers.get(m.id)?.detail ?? {})]);
         if (row!.fresh) fresh++;
-        if (numbers.has(m.id)) await q.query("INSERT INTO post_days (link_id, post_id, day, stats) VALUES ($1, $2, (now() AT TIME ZONE 'utc')::date, $3::jsonb) ON CONFLICT (link_id, post_id, day) DO UPDATE SET stats = excluded.stats", [link, m.id, JSON.stringify(stats)]);
+        if (numbers.has(m.id)) await q.query("INSERT INTO post_days (link_id, post_id, day, stats) VALUES ($1, $2, (now() AT TIME ZONE 'utc')::date, $3::jsonb) ON CONFLICT (link_id, post_id, day) DO UPDATE SET stats = post_days.stats || excluded.stats", [link, m.id, JSON.stringify(stats)]);
       }
       // Deleted there means gone here. What is older than the pages read stays.
       await q.query("DELETE FROM posts WHERE link_id = $1 AND NOT post_id = ANY($2::text[]) AND ($3 OR at >= $4::timestamptz)", [link, media.map((m) => m.id), complete, media.at(-1)?.timestamp ?? null]);
       for (const d of days) await q.query("INSERT INTO account_days (link_id, day, numbers) VALUES ($1, $2, $3::jsonb) ON CONFLICT (link_id, day) DO UPDATE SET numbers = account_days.numbers || excluded.numbers", [link, d.day, JSON.stringify(d.numbers)]);
       if (me.followers_count !== undefined) await q.query("INSERT INTO account_days (link_id, day, followers) VALUES ($1, (now() AT TIME ZONE 'utc')::date, $2) ON CONFLICT (link_id, day) DO UPDATE SET followers = excluded.followers", [link, me.followers_count]);
+      // Comments of posts that are no longer looked at would stay for ever, also when they were deleted.
+      if (comments) await q.query("DELETE FROM comments WHERE link_id = $1 AND NOT post_id = ANY($2::text[])", [link, media.slice(0, DISCUSSED).map((m) => m.id)]);
       for (const [post, list] of comments ?? []) {
         await q.query("DELETE FROM comments WHERE link_id = $1 AND post_id = $2", [link, post]);
         for (const c of list) await q.query("INSERT INTO comments (link_id, post_id, comment_id, text, likes, at) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (link_id, comment_id) DO NOTHING", [link, post, c.id, c.text, c.likes, c.at]);
@@ -132,9 +133,8 @@ export class Instagram {
     let found: Me | undefined;
     if (ofBusiness(token)) {
       // A business can hold several accounts. Ask the business itself, then the pages of a person.
-      const assigned = await this.get<{ data?: Me[] }>("/me/assigned_instagram_accounts", { fields: `id,${fields}`, access_token: token }).catch(unlessEnded);
-      const pages = assigned?.data?.length ? null : await this.get<{ data?: { instagram_business_account?: Me }[] }>("/me/accounts", { fields: `instagram_business_account{id,${fields}}`, access_token: token }).catch(unlessEnded);
-      const all = assigned?.data?.length ? assigned.data : (pages?.data ?? []).flatMap((p) => p.instagram_business_account ?? []);
+      let all = await this.every<Me>("/me/assigned_instagram_accounts", `id,${fields}`, token);
+      if (!all.length) all = (await this.every<{ instagram_business_account?: Me }>("/me/accounts", `instagram_business_account{id,${fields}}`, token)).flatMap((p) => p.instagram_business_account ?? []);
       if (!all.length) throw new Problem(502, "instagram_permission");
       found = all.find((a) => a.username?.toLowerCase() === account);
       if (!found) throw new Problem(409, "instagram_other_account");
@@ -145,6 +145,18 @@ export class Instagram {
     if (!found.username || !/^\d+$/.test(String(found.user_id ?? found.id))) throw new Problem(502, "instagram_failed");
     if (found.username.toLowerCase() !== account) throw new Problem(409, "instagram_other_account");
     return found;
+  }
+
+  /** All entries of a list, as far as the token may read it. */
+  private async every<T>(path: string, fields: string, token: string) {
+    const all: T[] = [];
+    for (let page = 0, after = ""; page < 10; page++) {
+      const found = await this.get<{ data?: T[]; paging?: { cursors?: { after?: string }; next?: string } }>(path, { fields, limit: "100", ...(after && { after }), access_token: token }).catch(unlessEnded);
+      all.push(...(found?.data ?? []));
+      after = found?.paging?.cursors?.after ?? "";
+      if (!found?.paging?.next || !after) break;
+    }
+    return all;
   }
 
   private async media(token: string, user: string) {
@@ -208,11 +220,11 @@ export class Instagram {
       const since = today - i * DAY;
       const res = await this.get<{ data?: Value[] }>(`/${user}/insights`, { metric: "views,reach,total_interactions,likes,comments,saves,shares", period: "day", metric_type: "total_value", since: String(since), until: String(since + DAY), access_token: token }).catch(unlessEnded);
       // Refused once, refused for every day.
-      if (!res) break;
+      if (!res) return { days: found, whole: false };
       const numbers = Object.fromEntries((res.data ?? []).flatMap((d) => (typeof d.total_value?.value === "number" ? [[d.name, d.total_value.value]] : [])));
       if (Object.keys(numbers).length) found.push({ day: new Date(since * 1000).toISOString().slice(0, 10), numbers });
     }
-    return found;
+    return { days: found, whole: true };
   }
 
   /** Who follows, and how much of the reach went to people who do not. Instagram keeps this back for accounts with fewer than 100 followers. */

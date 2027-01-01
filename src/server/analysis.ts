@@ -8,10 +8,11 @@ const DAY = 86_400_000, LOOKBACK = 180, TOP = 5;
 const ENOUGH = 100;
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-const median = (values: number[]) => {
+const median = (values: number[], digits = 0) => {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b), half = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[half]! : Math.round((sorted[half - 1]! + sorted[half]!) / 2);
+  const middle = sorted.length % 2 ? sorted[half]! : (sorted[half - 1]! + sorted[half]!) / 2, scale = 10 ** digits;
+  return Math.round(middle * scale) / scale;
 };
 const round = (n: number) => Math.round(n * 10) / 10;
 const numbers = (values: (number | null | undefined)[]) => values.filter((v): v is number => typeof v === "number");
@@ -35,7 +36,7 @@ export function analyze({ posts, days, audience, now, span, zone }: { posts: Pos
 
   const group = (list: Post[]) => ({
     posts: list.length, medianViews: median(numbers(list.map((p) => p.views))),
-    medianSavesPer1000Reached: median(numbers(list.map((p) => p.saveRate))), medianSharesPer1000Reached: median(numbers(list.map((p) => p.shareRate))),
+    medianSavesPer1000Reached: median(numbers(list.map((p) => p.saveRate)), 1), medianSharesPer1000Reached: median(numbers(list.map((p) => p.shareRate)), 1),
   });
   const split = (key: (p: Post) => string, order?: string[]) => {
     const groups = Map.groupBy(all.filter((p) => p.time >= end - LOOKBACK * DAY && p.views !== null), key);
@@ -47,7 +48,8 @@ export function analyze({ posts, days, audience, now, span, zone }: { posts: Pos
   const between = (from: number, to: number) => {
     const list = days.filter((d) => { const t = Date.parse(d.day); return t >= from && t < to; });
     const sum = (name: string) => { const found = numbers(list.map((d) => d.numbers[name])); return found.length ? found.reduce((a, b) => a + b, 0) : null; };
-    const followers = list.filter((d) => d.followers !== null).sort((a, b) => a.day.localeCompare(b.day));
+    // A day more on purpose: what was gained is the count at the end less the count at the start.
+    const followers = days.filter((d) => { const t = Date.parse(d.day); return d.followers !== null && t >= from && t <= to; }).sort((a, b) => a.day.localeCompare(b.day));
     return {
       daysKnown: list.filter((d) => d.numbers.views !== undefined).length,
       views: sum("views"), interactions: sum("total_interactions"), likes: sum("likes"), comments: sum("comments"), saves: sum("saves"), shares: sum("shares"),
@@ -58,7 +60,7 @@ export function analyze({ posts, days, audience, now, span, zone }: { posts: Pos
   const period = (from: number, to: number, days: [from: number, to: number]) => ({ from: new Date(from).toISOString().slice(0, 10), to: new Date(to).toISOString().slice(0, 10), account: between(...days), published: group(all.filter((p) => p.time >= from && p.time < to)) });
 
   return {
-    period: period(start, end, [today - span * DAY, today + DAY]), before: period(start - span * DAY, start, [today - 2 * span * DAY, today - span * DAY]),
+    period: period(start, end, [today - span * DAY, today]), before: period(start - span * DAY, start, [today - 2 * span * DAY, today - span * DAY]),
     top: { byViews: top((p) => p.views), bySavesPerReach: top((p) => p.saveRate), bySharesPerReach: top((p) => p.shareRate), byNewFollowers: top((p) => p.follows), reelsByWatchTime: top((p) => p.watch) },
     growingThisWeek: all.filter((p) => (p.gained ?? 0) > 0).sort((a, b) => b.gained! - a.gained!).slice(0, TOP).map((p) => ({ ...p.shown, viewsGained: p.gained })),
     lastHalfYear: { byKind: split((p) => p.kind), byWeekday: split((p) => p.weekday, WEEKDAYS), byHour: split((p) => { const h = p.hour - (p.hour % 3); return `${String(h).padStart(2, "0")}-${String(h + 3).padStart(2, "0")}`; }), timeZone: zone },

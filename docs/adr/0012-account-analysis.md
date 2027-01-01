@@ -16,10 +16,10 @@ The owner wants to grow a page: which posts bring followers, where people leave 
 `analyze_account` and `list_comments` exist only with the owner's key. Sharing an account's numbers shares what it did before: followers, views, reach, saves, shares, likes and comments. New followers per post, watch time, skip rate, the audience and the history are stored apart (`posts.detail`, `accounts.audience`, `account_days`, `post_days`) and no visibility opens them.
 
 ### Comments without people
-The newest comments of the newest 25 posts are kept as text, without who wrote them and with names mentioned in them removed. They are replaced at each reading, so a deleted comment goes here too. The owner's own replies are left out.
+The newest comments of the newest 25 posts are kept as text, without who wrote them and with every `@name` cut out. A name written as plain text is not recognized and stays. They are replaced at each reading, so a deleted comment goes here too. The owner's own replies are left out.
 
 ### Every day, whatever the schedule
-A connected account is read once a day, also when sources are not refreshed by themselves, because a day that was not noted is gone. At first the last 30 days of the account are filled in, later the last three are looked at again, since Instagram can be two days late. Post history is kept for 400 days.
+A connected account is read once a day, also when sources are not refreshed by themselves, because a day that was not noted is gone. At first the last 30 days of the account are filled in, later the last three are looked at again, since Instagram can be two days late. The daily numbers of a post are kept for 400 days; posts and the days of the account stay until the account is disconnected.
 
 ### Less rather than nothing
 Metrics differ by kind of post, and one unknown metric refuses the whole request. Then only the common ones are asked for. A missing permission or a reached limit leaves out that part and keeps what was known. Only a token that ended stops the reading.
