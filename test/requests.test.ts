@@ -79,12 +79,13 @@ test("the owner reads, closes and deletes requests, and the visitor gets no mail
   await visitor.post("/api/requests", input(id)); await visitor.post("/api/requests", input(id, { message: "Another" }));
   await settle(); mails.length = 0;
   const count = async () => (await owner.json("/api/status")).newRequests;
-  expect([await count(), (await owner.json("/api/requests")).map((r: any) => r.read)]).toEqual([2, [false, false]]);
-  // Reading one takes it off the badge. It still waits for an answer.
-  expect(await (await owner.put("/api/requests/1/seen", {})).json()).toMatchObject([{ id: "2", read: false }, { id: "1", read: true, status: "new" }]);
+  expect([await count(), (await owner.json("/api/requests")).map((r: any) => [r.id, r.read])]).toEqual([2, [["2", false], ["1", false]]]);
+  // Reading the newer one takes it off the badge. The older unread one is listed first and still waits for an answer.
+  expect(await (await owner.put("/api/requests/2/seen", {})).json()).toMatchObject([{ id: "1", read: false }, { id: "2", read: true, status: "new" }]);
   expect(await count()).toBe(1);
   expect(await (await owner.put("/api/requests/2/closed", {})).json()).toMatchObject([{ id: "1" }, { id: "2", read: true, status: "done" }]);
   expect(await (await owner.del("/api/requests/2")).json()).toMatchObject([{ id: "1" }]);
+  await settle(); expect(mails).toEqual([]);
   await owner.put("/api/requests/1", { status: "declined", reply: "Sorry" });
   mails.length = 0;
   await owner.put("/api/requests/1/closed", {});

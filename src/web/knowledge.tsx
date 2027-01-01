@@ -25,7 +25,7 @@ export function KnowledgePage({ status, view, focus }: { status: Status; view?: 
   // Kept while the owner moves between the lists.
   const [search, setSearch] = useState<Search>({ text: "", who: "" });
   // An older answer that arrives late must not replace a newer one.
-  const asked = useRef(0), shown = useRef(0);
+  const asked = useRef(0), shown = useRef(0), fallback = useRef<"names" | "review" | null>(null);
   const refresh = useCallback(async () => {
     const mine = ++asked.current;
     const data = await api<Knowledge>("/knowledge");
@@ -46,7 +46,8 @@ export function KnowledgePage({ status, view, focus }: { status: Status; view?: 
         {(k) => {
           if (!k.sources.length && !k.facts.length && !k.links.length) return <><p className="lead">{t("knowledge.text")}</p><Import status={status} onAdded={added} /></>;
           // The names are the overview. Until there are some, the first thing to do is to review.
-          const at = VIEWS.find((x) => x === view) ?? (k.entities.some((e) => e.status === "approved" && !e.owner) ? "names" : "review");
+          if (!fallback.current) fallback.current = k.entities.some((e) => e.status === "approved" && !e.owner) ? "names" : "review";
+          const at = VIEWS.find((x) => x === view) ?? fallback.current;
           const count = (s: FactStatus) => k.facts.filter((f) => f.status === s).length;
           const props = { k, refresh };
           return (
@@ -354,7 +355,7 @@ function Facts({ facts, status, refresh, search, onSearch }: { facts: KnowledgeF
   const all = facts.filter((f) => f.status === status);
   const shown = all.filter((f) => (!who || f.effective === who) && fits(f));
   // What is looked for may be in another list.
-  const elsewhere = search.text.trim() ? (["proposed", "approved", "rejected"] as const).filter((s) => s !== status).map((s) => ({ s, count: facts.filter((f) => f.status === s && fits(f)).length })).filter((x) => x.count) : [];
+  const elsewhere = search.text.trim() ? (["proposed", "approved", "rejected"] as const).filter((s) => s !== status).map((s) => ({ s, count: facts.filter((f) => f.status === s && fits(f) && (s !== "approved" || !search.who || f.effective === search.who)).length })).filter((x) => x.count) : [];
   const chosen = shown.filter((f) => picked.has(f.id)).map((f) => f.id);
   // What is known about an article belongs with the article.
   const written = new Set(facts.filter((f) => f.relation === "wrote").map((f) => f.object));

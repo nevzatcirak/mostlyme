@@ -363,7 +363,7 @@
   "public.whose": "{person} asistanı",
   "assistant.person": "Kimin adına konuşuyor?",
   "assistant.personHint": "Ziyaretçilerin göreceği adın.",
-  "nav.open": "Asistanı aç",
+  "nav.openNamed": "{name} asistanını aç",
   "nav.rules": "Kurallar",
   "nav.privacy": "Gizlilik",
   "nav.account": "Hesap",

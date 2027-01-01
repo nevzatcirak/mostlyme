@@ -35,17 +35,19 @@ function Requests({ waiting, refresh }: { waiting: number; refresh(): Promise<vo
     const timer = setInterval(() => { if (!document.hidden) load(); }, 15_000);
     return () => clearInterval(timer);
   }, [load, waiting]);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<VisitorRequest | null>(null);
   const show = (r: VisitorRequest) => {
-    setOpen(r.id);
+    setOpen(r);
     // Not being able to note it is no reason to keep the request from being read.
-    if (!r.read) void api<VisitorRequest[]>(`/requests/${r.id}/seen`, "PUT").then((all) => { setData(all); return refresh(); }).catch(() => {});
+    if (!r.read) void api<VisitorRequest[]>(`/requests/${r.id}/seen`, "PUT").then(() => { load(); return refresh(); }).catch(() => {});
   };
   return (
     <Loaded of={loaded}>
       {(all) => {
-        if (!all.length) return <p className="empty">{t("requests.empty")}</p>;
-        const shown = all.find((r) => r.id === open);
+        const shown = open && (all.find((r) => r.id === open.id) ?? open);
+        if (!all.length && !shown) return <p className="empty">{t("requests.empty")}</p>;
+        // The server puts unread ones first, so that none is cut off. Here a request keeps its place when it is read.
+        const byTime = [...all].sort((a, b) => b.at.localeCompare(a.at));
         const list = (title: string, items: VisitorRequest[]) => items.length > 0 && (
           <section className="group">
             <h2>{title}<span className="count">{items.length}</span></h2>
@@ -60,8 +62,8 @@ function Requests({ waiting, refresh }: { waiting: number; refresh(): Promise<vo
         );
         return (
           <>
-            {list(t("requests.open"), all.filter((r) => r.status === "new"))}
-            {list(t("requests.finished"), all.filter((r) => r.status !== "new"))}
+            {list(t("requests.open"), byTime.filter((r) => r.status === "new"))}
+            {list(t("requests.finished"), byTime.filter((r) => r.status !== "new"))}
             {shown && <Sheet title={shown.name} onClose={() => setOpen(null)}><Details key={shown.id} request={shown} onChanged={async (next, close) => { if (close) setOpen(null); setData(next); await refresh(); }} /></Sheet>}
           </>
         );
@@ -80,18 +82,18 @@ function Details({ request: r, onChanged }: { request: VisitorRequest; onChanged
   if (answering) return (
     <>
       <p><button type="button" className="quiet back" onClick={() => setAnswering(null)}>← {t("links.back")}</button></p>
-      <h3>{t(answering === "accepted" ? "requests.accept" : "requests.decline")}</h3>
+      <h3>{t(answering === "accepted" ? "requests.accept" : answering === "declined" ? "requests.decline" : "requests.sendAnswer")}</h3>
       <AnswerForm request={r} status={answering} onSave={async (a) => { const next = await api<VisitorRequest[]>(`/requests/${r.id}`, "PUT", a); setAnswering(null); await onChanged(next, false); }} />
     </>
   );
-  const undecided = r.status === "new" || r.status === "done";
+  const undecided = r.status === "new" || (r.status === "done" && r.mail === "none");
   return (
     <div className="request">
       <p>{r.message}</p>
       <small>{t(r.kind === "meeting" ? "request.meeting" : "request.message")}{r.time && `: ${r.time}`}, {when(r.at)}</small>
       <small><a href={`mailto:${r.email}`}>{r.email}</a></small>
-      {r.status === "done" && <p className="notice">{t("requests.state.done")}{r.reply && `. ${r.reply}`}</p>}
-      {(r.status === "accepted" || r.status === "declined") && <p className="notice">{t(`requests.state.${r.status}`)}{r.meeting && `, ${when(r.meeting.start)}`}{r.reply && `. ${r.reply}`}<small className={r.mail === "failed" ? "bad" : undefined}>{t(`requests.mail.${r.mail}`)}</small></p>}
+      {r.status === "done" && r.mail === "none" && <p className="notice">{t("requests.state.done")}{r.reply && `. ${r.reply}`}</p>}
+      {(r.status === "accepted" || r.status === "declined" || (r.status === "done" && r.mail !== "none")) && <p className="notice">{t(`requests.state.${r.status}`)}{r.meeting && `, ${when(r.meeting.start)}`}{r.reply && `. ${r.reply}`}<small className={r.mail === "failed" ? "bad" : undefined}>{t(`requests.mail.${r.mail}`)}</small></p>}
       <Notice code={action.error} />
       <div className="row">
         {undecided ? <>

@@ -298,12 +298,15 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   // ---- Repositories ----
   // Without zeros in front, because secrets and refreshes are named after it.
   const rowId = (c: Ctx) => String(BigInt(z.string().regex(/^\d{1,18}$/).parse(c.req.param("id"))));
-  app.get("/api/repos", owner, async (c) => c.json(await github.list()));
+  // The name may have changed at GitHub, and the button that adds repositories needs it.
+  const repoList = async () => {
+    const [list, app] = await Promise.all([github.list(), github.app()]);
+    return { ...list, slug: app?.slug ?? null };
+  };
+  app.get("/api/repos", owner, async (c) => c.json(await repoList()));
   app.post("/api/repos/sync", owner, async (c) => {
     await github.sync();
-    // The name may have changed at GitHub, and the button that adds repositories needs it.
-    const [app] = await db.query("SELECT slug FROM github_app");
-    return c.json({ ...await github.list(), slug: app?.slug });
+    return c.json(await repoList());
   });
   app.put("/api/repos/:id", owner, async (c) => {
     const { visibility } = await read(c, z.strictObject({ visibility: z.enum(VISIBILITIES) }));
@@ -316,7 +319,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     const account = await github.setTrusted(rowId(c), trusted);
     await store.audit((await actor(c)).label, "installation.trust", { account, trusted });
     if (trusted) await github.sync();
-    return c.json(await github.list());
+    return c.json(await repoList());
   });
 
   // ---- Knowledge ----

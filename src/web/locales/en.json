@@ -363,7 +363,7 @@
   "public.whose": "{person}'s assistant",
   "assistant.person": "Whom does it speak for?",
   "assistant.personHint": "Your name, as visitors should read it.",
-  "nav.open": "Open assistant",
+  "nav.openNamed": "Open {name}, the assistant",
   "nav.rules": "Rules",
   "nav.privacy": "Privacy",
   "nav.account": "Account",

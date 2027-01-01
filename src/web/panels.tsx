@@ -237,7 +237,7 @@ export function ReposPanel({ status }: { status: Status }) {
   if (!status.githubApp) return <><p>{t("repos.connect")}</p><CreateGitHubApp /></>;
   return <RepoList slug={status.githubApp.slug} />;
 }
-type RepoData = { installations: Installation[]; repos: Repo[]; slug?: string };
+type RepoData = { installations: Installation[]; repos: Repo[]; slug: string | null };
 function RepoList({ slug }: { slug: string }) {
   const t = useT();
   const loaded = useLoad<RepoData>("/repos");
