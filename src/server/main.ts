@@ -7,9 +7,10 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createApp } from "./app.js";
 import { openDb } from "./db.js";
-import { loadEnv } from "./env.js";
+import { loadEnv, readSecretFiles } from "./env.js";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
+readSecretFiles();
 const env = loadEnv();
 const db = await openDb(env.databaseUrl, env.dataDir);
 const { app, auth, knowledge, conversations, notifier, refresh } = createApp(env, db, fetch, (c) => {

@@ -1,6 +1,6 @@
 {
   "name": "mostlyme",
-  "version": "0.20.1",
+  "version": "0.21.0",
   "description": "Build a self-hosted AI agent that represents you.",
   "license": "Apache-2.0",
   "type": "module",
@@ -16,6 +16,7 @@
     "dev": "PUBLIC_URL=http://localhost:5173 tsx watch src/server/main.ts & vite",
     "build": "vite build && tsc -p tsconfig.server.json",
     "start": "node dist/server/main.js",
+    "data": "node dist/server/move.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

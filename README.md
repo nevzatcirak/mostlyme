@@ -43,7 +43,7 @@ docker compose up -d --build
 docker compose logs app     # shows the setup code
 ```
 
-On a server, add `PUBLIC_URL=https://your.domain` to `.env` and put an HTTPS proxy in front of port 3000. To keep the dashboard off the internet, see [Only the assistant in public](#only-the-assistant-in-public).
+On a server, add `PUBLIC_URL=https://your.domain` to `.env` and put an HTTPS proxy in front of port 3000, which is open to that machine only. Every release is also an image for amd64 and arm64, `ghcr.io/nevzatcirak/mostlyme`; on Swarm or Kubernetes hand it its secrets as files with `MOSTLYME_SECRET_FILE`, `PGPASSWORD_FILE` or `DATABASE_URL_FILE`. To keep the dashboard off the internet, see [Only the assistant in public](#only-the-assistant-in-public).
 </details>
 
 <details>
@@ -106,6 +106,18 @@ ADMIN_URL=http://localhost:3001
 ```
 
 Publish port 3000 and keep 3001 to yourself, for example through an SSH tunnel: `ssh -L 3001:localhost:3001 your.server`. Docker Compose already binds it to the server itself only. Set this before you create the GitHub App, or add `<ADMIN_URL>/api/auth/github/callback` to its callback addresses.
+
+## Move to another server
+
+Stop the old one first, and run the same version on both sides:
+
+```bash
+npm run -s data export mostlyme.gz                                        # where it runs now
+docker compose exec -T app node dist/server/move.js import - < mostlyme.gz # on the new one
+docker compose restart app
+```
+
+The new one needs the old `MOSTLYME_SECRET` (without one in your settings, it is in `data/secret.key`) and must not have an owner yet. Everything comes along except sign-ins. Add the new address to the callback addresses of your GitHub App and change its setup address. The file holds personal data in readable form: delete it afterwards.
 
 ## Let people reach you
 

@@ -2,7 +2,8 @@ services:
   app:
     build: .
     restart: unless-stopped
-    ports: ["3000:3000", "127.0.0.1:${ADMIN_PORT:-3001}:${ADMIN_PORT:-3001}"]
+    # Only for this machine: an HTTPS proxy on it passes visitors on.
+    ports: ["127.0.0.1:3000:3000", "127.0.0.1:${ADMIN_PORT:-3001}:${ADMIN_PORT:-3001}"]
     environment:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
       # Set it to move the dashboard to its own port, reachable from this machine only.
