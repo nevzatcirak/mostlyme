@@ -212,6 +212,8 @@ function Account({ link, refresh }: { link: ProfileLink; refresh(): Promise<void
       <Notice code={action.error ?? a.error} />
       {numbers.length > 0 && <dl className="numbers">{numbers.map(([name, n]) => <div key={name}><dt>{t(`account.${name}`)}</dt><dd>{n!.toLocaleString(locale)}</dd></div>)}</dl>}
       {!a.insights && <p className="notice">{t("account.noInsights")}</p>}
+      {a.comments === false && <p className="notice">{t("account.noComments")}</p>}
+      <p>{t("account.analysis")}</p>
       <h3>{t("account.who")}</h3>
       {(["visibility", "posts", "stats"] as const).map((part) => (
         <Field key={part} label={t(`account.part.${part}`)} hint={t(`account.part.${part}Hint`)}>

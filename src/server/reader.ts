@@ -1,3 +1,4 @@
+import { analyze, type DayRow, type PostRow } from "./analysis.js";
 import type { Statement } from "../shared/schema.js";
 import { visibleLinks } from "./links.js";
 import type { Store } from "./store.js";
@@ -61,6 +62,29 @@ export class Reader {
        WHERE x.posts_rank <= $1 AND ($2::bigint IS NULL OR l.id = $2::bigint)
        ORDER BY CASE WHEN $3 AND x.stats_rank <= $1 THEN (p.stats->>'views')::bigint END DESC NULLS LAST, p.at DESC LIMIT $4`, [this.viewer, account, sort === "views", limit]);
     return rows.map((r) => ({ account: r.account as string, site: r.site as string, address: r.url as string, kind: r.kind as string, text: r.caption as string, shared: new Date(r.at).toISOString(), ...(r.stats && { numbers: r.stats as Record<string, number> }) }));
+  }
+
+  /** How the owner's account does. For the owner alone, whatever is shared. */
+  async analysis(account: string | null, span: number, zone: string) {
+    if (this.viewer !== 9) return null;
+    const db = this.store.db;
+    const accounts = await db.query("SELECT l.id::text, l.site, l.url, a.audience, a.read_at, a.insights FROM accounts a JOIN links l ON l.id = a.link_id WHERE $1::bigint IS NULL OR l.id = $1::bigint ORDER BY l.id", [account]);
+    return Promise.all(accounts.map(async (a) => {
+      const posts = await db.query(
+        `SELECT p.url, p.kind, p.caption, p.at, p.stats, p.detail, (SELECT (d.stats->>'views')::float8 FROM post_days d WHERE d.link_id = p.link_id AND d.post_id = p.post_id AND d.day BETWEEN current_date - 10 AND current_date - 6 ORDER BY d.day DESC LIMIT 1) AS before
+         FROM posts p WHERE p.link_id = $1 ORDER BY p.at DESC`, [a.id]) as PostRow[];
+      const days = await db.query("SELECT day::text, followers, numbers FROM account_days WHERE link_id = $1 AND day >= current_date - $2::int ORDER BY account_days.day", [a.id, span * 2 + 1]) as DayRow[];
+      return { account: a.id as string, site: a.site as string, address: a.url as string, asOf: a.read_at && new Date(a.read_at).toISOString(), mayReadNumbers: a.insights as boolean, ...analyze({ posts, days, audience: a.audience, now: new Date(), span, zone }) };
+    }));
+  }
+
+  /** What people wrote under the owner's posts. Other people's words, so for the owner alone. */
+  async comments(account: string | null, limit: number) {
+    if (this.viewer !== 9) return null;
+    const rows = await this.store.db.query(
+      `SELECT c.text, c.likes, c.at, p.url, p.caption FROM comments c JOIN posts p ON p.link_id = c.link_id AND p.post_id = c.post_id
+       WHERE $1::bigint IS NULL OR c.link_id = $1::bigint ORDER BY c.at DESC NULLS LAST LIMIT $2`, [account, limit]);
+    return rows.map((r) => ({ text: r.text as string, likes: r.likes as number | null, written: r.at && new Date(r.at).toISOString(), post: r.url as string, postText: (r.caption as string).slice(0, 120) }));
   }
 
   async experience() {

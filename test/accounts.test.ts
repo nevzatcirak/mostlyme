@@ -138,6 +138,24 @@ test("texts stay when Instagram does not give them, and one broken token does no
   expect(await w.api.store.secret("instagram.2")).toBe(TOKEN + "-new");
 });
 
+test("a token of a business works too, for the account the link names", async () => {
+  const { connect, link } = await site();
+  const business = "EAA" + "b".repeat(40), accounts = (...names: string[]) => Response.json({ data: names.map((username, i) => ({ id: String(17 + i), username, followers_count: 7 })) });
+  w.insta = (path, q) => (path === "/me/assigned_instagram_accounts" ? accounts("WovenRoads", "another") : path === "/me" ? refuse(100) : travel()(path, q));
+  expect(await (await connect(business)).json()).toMatchObject({ changed: 3, error: null });
+  expect((await link()).account).toMatchObject({ followers: 7 });
+  expect(w.calls.filter((c) => c.url.includes("graph.")).every((c) => c.url.startsWith("https://graph.facebook.com/v26.0/"))).toBe(true);
+  await w.db.query("UPDATE accounts SET renew_at = now() - interval '1 minute'");
+  await w.api.refresh.tick();
+  expect(w.calls.some((c) => c.url.includes("refresh_access_token"))).toBe(false);
+  w.insta = (path) => (path === "/me/assigned_instagram_accounts" ? accounts("another") : refuse(100));
+  expect(await (await connect(business)).json()).toEqual({ error: "instagram_other_account" });
+  w.insta = (path) => (path === "/me/accounts" ? Response.json({ data: [{ instagram_business_account: { id: "17", username: "wovenroads" } }] }) : path.startsWith("/me") ? refuse(100) : travel()(path, new URLSearchParams()));
+  expect((await connect(business)).status).toBe(200);
+  w.insta = () => refuse(200);
+  expect(await (await connect(business)).json()).toEqual({ error: "instagram_permission" });
+});
+
 test("the token is renewed before it ends, without a schedule, and goes with the link", async () => {
   const { b, connect } = await site();
   w.insta = travel();

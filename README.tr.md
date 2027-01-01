@@ -53,7 +53,7 @@ Hepsini sonradan yönetim panelinden değiştirebilirsin.
 
 **Bağlantılarını** da ekle: LinkedIn, GitHub, X, Medium ya da kendi siten. Her birini kimin göreceğini ayrı seçersin. Ziyaretçiler bunları asistan sayfasında görür, asistan da soran olduğunda verir. Medium profilinde tek bir işaretle son yazıların da okunur: başlık, tarih ve adres Medium'dan gelir, modelin her yazının ne hakkında olduğunu ekler ([ADR 0008](docs/adr/0008-links-and-articles.md)).
 
-**Sosyal medya hesapları.** Profesyonel bir Instagram hesabını kendi anahtarınla bağlayabilirsin. Hesabın varlığını, paylaşımlarını ve sayılarını kimin göreceğine ayrı ayrı karar verirsin. MCP anahtarınla gizli olanlar dahil hepsini sorabilirsin. Ayrıntılar: [ADR 0011](docs/adr/0011-accounts.md).
+**Sosyal medya hesapları.** Profesyonel bir Instagram hesabını kendi anahtarınla bağlayabilirsin. Hesabın varlığını, paylaşımlarını ve sayılarını kimin göreceğine ayrı ayrı karar verirsin. MCP anahtarınla gizli olanlar dahil hepsini sorabilirsin. Ayrıntılar: [ADR 0011](docs/adr/0011-accounts.md). Hesap her gün okunur; `analyze_account` bağladığın yapay zekâ asistanına neyin, ne zaman ve kimde işe yaradığını verir, o da sana öneride bulunur ([ADR 0012](docs/adr/0012-account-analysis.md)).
 
 Bir repoyu sonradan gizlersen yalnızca ona dayanan her şey de kaybolur. Başka bir kaynağın da desteklediği bilgi kalır; onu kaldırmak için bilginin kendisini gizle.
 

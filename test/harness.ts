@@ -47,7 +47,7 @@ export const http: typeof fetch = async (input, init = {}) => {
     return json({ content: [{ type: "text", text: typeof answer === "string" ? answer : JSON.stringify(answer) }], usage: { input_tokens: 700, output_tokens: 300 } });
   }
   if (url.startsWith("https://medium.com/feed/")) return w.feed(url);
-  if (url.startsWith("https://graph.instagram.com/")) { const u = new URL(url); return w.insta(u.pathname.replace("/v26.0", ""), u.searchParams); }
+  if (/^https:\/\/graph\.(instagram|facebook)\.com\//.test(url)) { const u = new URL(url); return w.insta(u.pathname.replace("/v26.0", ""), u.searchParams); }
   const repo = /^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)(\/\w+)?$/.exec(url);
   if (repo) {
     const found = w.details[repo[1]!] ?? {};

@@ -79,7 +79,7 @@ Everything can be changed later in the dashboard.
 
 Add your **links** as well: LinkedIn, GitHub, X, Medium or your own site, each with its own visibility. Visitors see them on the assistant's page, and it gives them when asked. For a Medium profile, one tick also reads your latest articles: title, date and address come from Medium, and your model adds what each one is about ([ADR 0008](docs/adr/0008-links-and-articles.md)).
 
-**Social media accounts.** A professional Instagram account can be connected with a token of your own. Decide one by one who learns that it exists, who sees its posts and who sees its numbers. With your MCP key you can ask about all of them, private ones included. See [ADR 0011](docs/adr/0011-accounts.md).
+**Social media accounts.** A professional Instagram account can be connected with a token of your own. Decide one by one who learns that it exists, who sees its posts and who sees its numbers. With your MCP key you can ask about all of them, private ones included. See [ADR 0011](docs/adr/0011-accounts.md). The account is read every day, and `analyze_account` tells your AI assistant what works, when and for whom, so that it can advise you ([ADR 0012](docs/adr/0012-account-analysis.md)).
 
 Hide a repository later and everything that rests only on it disappears with it. A fact that another source also backs stays, so hide the fact itself to withdraw it.
 

@@ -22,9 +22,10 @@ The assistant that talks to visitors gets `list_posts` only when this visitor ma
 ### Instagram through its official API
 The owner makes a token for their own professional account and pastes it. For an account one owns or manages this needs no app review. A login flow would need an app secret and a redirect address on every installation, for one login every few years.
 
+- Two kinds of token work: one of the Instagram account (`graph.instagram.com`), and one of a business the account belongs to (`graph.facebook.com`), which Meta gives to newer apps.
 - The token must belong to the account that the link names.
 - It is stored encrypted, never returned and never logged. Instagram takes it only in the address, so failures of a request carry no address.
-- It is renewed every 30 days, whether or not a refresh schedule is set. It ends after 60 days without that.
+- The first kind is renewed every 30 days, whether or not a refresh schedule is set. It ends after 60 days without that.
 - We only read. Nothing is posted, liked or answered.
 
 Each refresh reads the newest 300 posts and looks up the numbers of the newest 50. Older ones that are known already stay as they were. Posts are not turned into facts and no model reads them on import.
@@ -32,5 +33,5 @@ Each refresh reads the newest 300 posts and looks up the numbers of the newest 5
 ## Consequences
 
 - Personal Instagram accounts cannot be connected, because Instagram offers no API for them. They stay links, which is enough to keep them for the owner alone.
-- Only the latest numbers are kept, no history.
+- What the owner needs to learn from the numbers, such as history, is in ADR 0012.
 - Every other site needs a reader of its own. The three visibilities and the two tools stay the same.
