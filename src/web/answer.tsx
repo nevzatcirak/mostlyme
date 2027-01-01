@@ -14,7 +14,11 @@ export function Answer({ message, links = [], send, busy, proof = false }: { mes
   const base = useId();
   const number = new Map(message.facts.map((f, i) => [f.id, i + 1]));
   // Only addresses the owner gave can be opened. A model can be talked into writing any other.
-  const known = new Map([...links.map((l) => l.url), ...message.facts.flatMap((f) => [...(f.relation === "link" && f.detail ? [f.detail] : []), ...(f.evidence.basis === "private_source" ? [] : (f.evidence.sources ?? []).map((s) => s.url))])].map((url) => [same(url), url]));
+  const known = new Map([...links.map((l) => l.url), ...message.facts.flatMap((f) => [...(f.relation === "link" && f.detail ? [f.detail] : []), ...(f.evidence.basis === "private_source" ? [] : (f.evidence.sources ?? []).map((s) => s.url))])].map((url) => [same(url), same(url)]));
+  // "ada.example" in a sentence opens too, when it is one of those.
+  const spoken = [...known.keys()].map(short).filter((x) => x.includes(".")).sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const bareOnes = spoken.length ? new RegExp(`(?<![\\w@./-])((?:www\\.)?(?:${spoken.join("|")}))(?![\\w/@-]|\\.\\w)`, "gi") : null;
+  const words = (text: string): ReactNode => bareOnes ? text.split(bareOnes).map((x, i) => { const to = i % 2 ? leadsTo(`https://${x}`) : undefined; return to ? <a key={i} href={to} target="_blank" rel="noreferrer">{x}</a> : x; }) : text;
   const more = proof ? [] : addresses(message);
   const leadsTo = (url: string | undefined) => url && known.get(same(url));
   const inline = (text: string): ReactNode => text.split(/(\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/(?:[^\s()]|\([^\s()]*\))+\)|https?:\/\/(?:[^\s<>"()[\]]|\([^\s()]*\))+|\s?\[f\d+\])/g).map((part, i) => {
@@ -22,9 +26,9 @@ export function Answer({ message, links = [], send, busy, proof = false }: { mes
     const to = leadsTo(named?.[2] ?? bare?.[1]);
     if (named) return to ? <a key={i} href={to} target="_blank" rel="noreferrer">{named[1]}</a> : <Fragment key={i}>{named[1]}</Fragment>;
     if (bare) return to ? <Fragment key={i}><a href={to} target="_blank" rel="noreferrer">{bare[1]!.replace(/^https?:\/\//, "")}</a>{bare[2]}</Fragment> : <Fragment key={i}>{part}</Fragment>;
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return <b key={i}>{part.slice(2, -2)}</b>;
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return <b key={i}>{words(part.slice(2, -2))}</b>;
     const id = /^\s?\[(f\d+)\]$/.exec(part)?.[1];
-    if (!id) return <Fragment key={i}>{part}</Fragment>;
+    if (!id) return <Fragment key={i}>{words(part)}</Fragment>;
     return number.has(id) ? <Cite key={i} ids={[id]} /> : null;
   });
   return (
@@ -56,8 +60,11 @@ function addresses({ facts, content }: ChatMessage) {
     if (url) { if (content.includes(`"${f.id}"`)) given.add(same(url)); else found.set(same(url), { url, title: f.subject }); }
     if (f.evidence.basis !== "private_source") for (const s of f.evidence.sources ?? []) { const to = safeUrl(s.url); if (to && !found.has(same(to))) found.set(same(to), { url: to, title: s.title }); }
   }
-  return [...found].filter(([key, l]) => !given.has(key) && !content.includes(l.url)).map(([, l]) => l).slice(0, MAX_LINKS);
+  return [...found].filter(([key, l]) => !given.has(key) && !content.includes(short(l.url))).map(([, l]) => l).slice(0, MAX_LINKS);
 }
+
+/** An address as people say it. */
+const short = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "");
 
 /** One spelling for an address, whether or not it ends in a slash. */
 const same = (url: string) => readLink(url)?.url ?? url;

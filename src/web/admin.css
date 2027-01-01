@@ -87,16 +87,38 @@
 .group { margin-bottom: 28px; }
 .group-head { align-items: center; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--edge); }
 .group-head h2 { margin: 0; font-size: 18px; }
-.facts { list-style: none; margin: 0; padding: 0; }
-.facts > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; padding: 6px 0; border-bottom: 1px solid var(--hair); }
-.facts .check { margin: 0; padding: 6px 0; overflow-wrap: anywhere; }
-.facts .check span { font-weight: 400; }
-.facts details { display: contents; }
-.facts summary { padding: 6px 0; font-size: 15px; list-style: none; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
-.facts summary::-webkit-details-marker { display: none; }
-.facts details::details-content { grid-column: 1 / -1; }
-.facts blockquote { margin: 2px 0 10px 34px; padding: 10px 14px; border-radius: 8px; background: var(--panel); font-size: 15px; overflow-wrap: anywhere; }
-.facts cite { display: block; margin-top: 4px; color: var(--soft); font-style: normal; }
+.kinds { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
+.kinds button { min-height: 38px; padding: 4px 14px; border-color: var(--hair); border-radius: 19px; color: var(--soft); font-weight: 500; }
+.kinds button[aria-pressed="true"] { border-color: var(--action); background: var(--action); color: var(--on-action); }
+.kinds .count { margin-left: 6px; color: inherit; font-size: 14px; opacity: .8; }
+.view > .aside { display: block; margin-bottom: 16px; }
+.facts { margin-bottom: 36px; }
+.about { padding: 12px 0; border-bottom: 1px solid var(--hair); }
+.about h3 { margin: 0 0 4px; font-size: 16px; }
+.told { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px 16px; padding: 4px 0; }
+.relation { padding-top: 6px; color: var(--soft); font-size: 14px; }
+.facts ul { list-style: none; margin: 0; padding: 0; }
+.tokens { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0; }
+.token { position: relative; display: inline-flex; max-width: 100%; margin: 0; cursor: pointer; font-weight: 500; }
+.token input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.token > span { padding: 4px 12px; border: 1px solid transparent; border-radius: 8px; background: var(--tint); overflow-wrap: anywhere; line-height: 1.4; }
+.token input:checked + span { background: var(--action); color: var(--on-action); }
+.token input:checked + span .seen { background: none; color: inherit; }
+.token input:focus-visible + span { outline: 2px solid var(--action); outline-offset: 2px; }
+.seen { display: inline-block; margin: 0; padding: 0 8px; border-radius: 6px; background: var(--panel); color: var(--soft); font-size: 13px; font-weight: 500; line-height: 20px; white-space: nowrap; }
+.seen.hidden { box-shadow: inset 0 0 0 1px var(--edge); }
+.fact:not(.token) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; }
+.facts .fact .check { margin: 0; padding: 5px 0; overflow-wrap: anywhere; }
+.facts .fact .check > span { font-weight: 400; }
+.fact details { display: contents; }
+.fact summary, .decide summary { padding: 5px 0; color: var(--soft); font-size: 14px; list-style: none; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
+.fact summary::-webkit-details-marker, .decide summary::-webkit-details-marker { display: none; }
+.fact details::details-content { grid-column: 1 / -1; }
+.facts blockquote, .decide blockquote { margin: 2px 0 10px 34px; padding: 10px 14px; border-radius: 8px; background: var(--panel); font-size: 15px; overflow-wrap: anywhere; }
+.facts details small { display: block; margin: 0 0 10px 34px; }
+.facts cite, .decide cite { display: block; margin-top: 4px; color: var(--soft); font-style: normal; }
+.decide details { order: 1; width: 100%; }
+.decide blockquote { margin-left: 0; }
 .decide { position: sticky; bottom: 20px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 10px 10px 18px; border: 1px solid var(--edge); border-radius: 14px; background: var(--bg); box-shadow: var(--lift); }
 .view > .decide { max-width: none; }
 .decide strong { margin-right: auto; }
@@ -222,9 +244,10 @@
   .menu .icon { display: block; width: 22px; height: 22px; }
   .menu .badge { position: absolute; left: 12px; top: -9px; min-width: 18px; height: 18px; margin: 0; padding: 0 5px; font-size: 12px; box-shadow: 0 0 0 2px var(--float); }
   .menu a[aria-current] .badge { box-shadow: 0 0 0 2px var(--action); }
-  .facts > li { grid-template-columns: minmax(0, 1fr); }
-  .facts summary { margin-left: 34px; padding: 0 0 8px; }
-  .facts blockquote { margin-left: 34px; }
+  .kinds { flex-wrap: nowrap; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); overflow-x: auto; scrollbar-width: none; }
+  .kinds button { flex: none; }
+  .told { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .relation { padding-top: 2px; }
   .decide { bottom: calc(86px + env(safe-area-inset-bottom)); padding: 12px; }
   .decide strong { width: 100%; }
   .decide select { flex: 1 1 100%; }

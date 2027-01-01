@@ -209,3 +209,9 @@ test("a visitor gets the answer and its addresses, never what it rests on", () =
   expect(show(block, facts)).toContain("Engineer");
   expect(drawBlocks(block, facts)).toContain("Astronaut");
 });
+
+test("an address said without https opens when it is the owner's, and no other does", () => {
+  const show = (content: string) => renderToStaticMarkup(createElement(Answer, { message: { role: "assistant", content, facts: [fact("f1", { relation: "link", object: undefined, detail: "ada.example" })] } }));
+  expect(show("Find her at ada.example. Or ask me.")).toContain('at <a href="https://ada.example" target="_blank" rel="noreferrer">ada.example</a>. Or');
+  for (const text of ["me@ada.example", "evil.com", "ada.example.evil.com", "ada.example/login", "notada.example"]) expect(show(text), text).not.toMatch(/<p>[^]*<a /);
+});
