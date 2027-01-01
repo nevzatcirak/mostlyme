@@ -1,3 +1,4 @@
+import { finder } from "../src/shared/find.js";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { expect, test } from "vitest";
 import { CORE_ENTITY_TYPES, CORE_RELATIONS, type Knowledge, type Visibility } from "../src/shared/schema.js";
@@ -286,6 +287,27 @@ test("a corrected end date comes back for review", async () => {
   w.answer = () => [fact({ ended: "2025-12" })];
   await upload(CV, "new.txt");
   expect((await see()).facts.map((f) => [f.ended, f.status]).sort()).toEqual([[null, "approved"], ["2025-12", "proposed"]]);
+});
+
+test("an entry with a new name is the same one in the next document", async () => {
+  const { b, upload, see, approve } = await setup();
+  w.answer = () => [fact({})];
+  await upload(CV);
+  await approve("public");
+  const acme = (await see()).entities.find((e) => e.name === "Babbage & Co")!;
+  await b.put(`/api/knowledge/entities/${acme.id}`, { name: "Babbage (TUSAŞ)" });
+  w.answer = () => [fact({ object: "Babbage (TUSAŞ)", value: "Adviser", quote: "Adviser at Babbage (TUSAŞ)" })];
+  await upload("Adviser at Babbage (TUSAŞ)", "new.txt");
+  const k = await see();
+  expect(k.entities.filter((e) => !e.owner).map((e) => e.name)).toEqual(["Babbage (TUSAŞ)"]);
+  expect(k.facts.map((f) => f.objectId)).toEqual([acme.id, acme.id]);
+});
+
+test("the search finds words in any order, whatever their marks", () => {
+  const has = finder("tusas staj");
+  expect(has("Avionik stajı", null, "TUSAŞ")).toBe(true);
+  expect(has("TUSAŞ")).toBe(false);
+  expect([finder("istanbul")("İSTANBUL"), finder("ISPARTA")("ısparta"), finder("  ")("anything"), finder("ç")("c")]).toEqual([true, true, true, true]);
 });
 
 test("a project that only comes up with one of the owner's is not listed as theirs", async () => {

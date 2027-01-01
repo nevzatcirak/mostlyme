@@ -175,6 +175,12 @@ export class Knowledge {
           const [same] = await q.query("SELECT id::text FROM entities WHERE key = $1 AND type = ANY($2::text[]) ORDER BY (status = 'approved') DESC, (type = $3) DESC, entities.id LIMIT 1", [nameKey(name), familyOf(type), type]);
           if (same) return same.id as string;
         }
+        // The owner may have given an entry another name, and the next document uses that one.
+        if (!own) {
+          const known = await q.query("SELECT id::text, key, name FROM entities WHERE type = ANY($1::text[]) AND NOT is_owner", [familyOf(type)]);
+          const renamed = known.filter((e) => nameKey(e.name) === nameKey(name));
+          if (renamed.length === 1 && !known.some((e) => e.key === nameKey(name))) return renamed[0]!.id as string;
+        }
         const [row] = await q.query(
           `INSERT INTO entities (type, key, name, repo_id) VALUES ($1, $2, $3, $4)
            ON CONFLICT (type, key) DO UPDATE SET type = excluded.type RETURNING id::text`,

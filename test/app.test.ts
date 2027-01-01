@@ -19,7 +19,7 @@ test("an App that was renamed at GitHub is found again", async () => {
   await b.post("/api/repos/sync");
   expect((await b.json("/api/status")).githubApp).toEqual({ slug: "cirak-x" });
   w.gh.slug = "talk-with-me";
-  await b.post("/api/repos/sync");
+  expect((await (await b.post("/api/repos/sync")).json() as any).slug).toBe("talk-with-me");
   expect((await b.json("/api/status")).githubApp).toEqual({ slug: "talk-with-me" });
 });
 
@@ -219,7 +219,7 @@ test("repositories start hidden, keep the owner's choice, and leave when GitHub 
   await b.put("/api/installations/2", { trusted: true });
   expect(w.calls.some((c) => c.url.includes("/installations/2/access_tokens"))).toBe(true);
   w.gh.installations = [];
-  expect(await sync()).toEqual({ installations: [], repos: [] });
+  expect(await sync()).toMatchObject({ installations: [], repos: [] });
 });
 
 test("bad settings are rejected and unknown API paths are JSON 404s", async () => {

@@ -3,6 +3,7 @@ import {
   MAX_DOCUMENT_BYTES, VISIBILITIES,
   type FactStatus, type Feed, type Knowledge, type KnowledgeEntity, type KnowledgeFact, type ProfileLink, type RefreshPlan, type Status, type Visibility,
 } from "../shared/schema.js";
+import { finder } from "../shared/find.js";
 import { instagramAccount, mediumAccount, readLink } from "../shared/links.js";
 import { api, ApiError } from "./api.js";
 import { period } from "./dates.js";
@@ -13,7 +14,7 @@ import { KnowledgeMap, typesFor } from "./map.js";
 import { useNames } from "./names.js";
 import { Field, Form, Loaded, Notice, Sheet, useAction, useLoad, Views } from "./ui.js";
 
-const VIEWS = ["review", "approved", "rejected", "sources", "links", "names", "map"] as const;
+const VIEWS = ["names", "review", "map", "approved", "rejected", "sources", "links"] as const;
 
 export function KnowledgePage({ status, view, focus }: { status: Status; view?: string; focus?: string }) {
   const t = useT();
@@ -21,6 +22,8 @@ export function KnowledgePage({ status, view, focus }: { status: Status; view?: 
   const reading = loaded.data?.sources.some((s) => s.status === "reading");
   const { setData } = loaded;
   const [adding, setAdding] = useState(false);
+  // Kept while the owner moves between the lists.
+  const [search, setSearch] = useState<Search>({ text: "", who: "" });
   // An older answer that arrives late must not replace a newer one.
   const asked = useRef(0), shown = useRef(0);
   const refresh = useCallback(async () => {
@@ -42,23 +45,24 @@ export function KnowledgePage({ status, view, focus }: { status: Status; view?: 
       <Loaded of={loaded}>
         {(k) => {
           if (!k.sources.length && !k.facts.length && !k.links.length) return <><p className="lead">{t("knowledge.text")}</p><Import status={status} onAdded={added} /></>;
-          const at = VIEWS.find((x) => x === view) ?? "review";
+          // The names are the overview. Until there are some, the first thing to do is to review.
+          const at = VIEWS.find((x) => x === view) ?? (k.entities.some((e) => e.status === "approved" && !e.owner) ? "names" : "review");
           const count = (s: FactStatus) => k.facts.filter((f) => f.status === s).length;
           const props = { k, refresh };
           return (
             <Views label={t("nav.knowledge")} at={at} items={[
+              { id: "names", label: t("knowledge.entities"), href: "#knowledge/names" },
               { id: "review", label: t("knowledge.proposed"), href: "#knowledge/review", count: count("proposed") },
               { id: "map", label: t("map.title"), href: "#knowledge/map" },
               { id: "approved", label: t("knowledge.approved"), href: "#knowledge/approved", count: count("approved") },
               { id: "rejected", label: t("knowledge.rejected"), href: "#knowledge/rejected", count: count("rejected") },
               { id: "sources", label: t("knowledge.sources"), href: "#knowledge/sources", count: k.sources.length },
               { id: "links", label: t("links.title"), href: "#knowledge/links", count: k.links.length },
-              { id: "names", label: t("knowledge.entities"), href: "#knowledge/names" },
             ]}>
               {reading && at !== "sources" && <p role="status" className="mark wait">{t("knowledge.reading")}</p>}
               {at === "sources" ? <Sources {...props} /> : at === "links" ? <LinkList {...props} />
                 : at === "names" ? <Entities {...props} /> : at === "map" ? <KnowledgeMap k={k} focus={focus} refresh={refresh} />
-                : <>{at !== "approved" && <Proposals {...props} rejected={at === "rejected"} />}<Facts key={at} status={at === "review" ? "proposed" : at} facts={k.facts} refresh={refresh} /></>}
+                : <>{at !== "approved" && <Proposals {...props} rejected={at === "rejected"} />}<Facts key={at} status={at === "review" ? "proposed" : at} facts={k.facts} refresh={refresh} search={search} onSearch={setSearch} /></>}
             </Views>
           );
         }}
@@ -69,6 +73,8 @@ export function KnowledgePage({ status, view, focus }: { status: Status; view?: 
 }
 
 type Props = { k: Knowledge; refresh(): Promise<void> };
+type Search = { text: string; who: Visibility | "" };
+const LISTS = { proposed: "review", approved: "approved", rejected: "rejected" } as const satisfies Record<FactStatus, string>;
 
 /** One box for everything: a file, an address, or a few words. What it is shows from what was put in. */
 function Import({ status, onAdded }: { status: Status; onAdded(view?: string): Promise<void> }) {
@@ -336,14 +342,19 @@ function Examples({ facts }: { facts: KnowledgeFact[] }) {
 }
 
 /** Facts of one status, in groups, so similar ones can be decided together. */
-function Facts({ facts, status, refresh }: { facts: KnowledgeFact[]; status: FactStatus; refresh(): Promise<void> }) {
+function Facts({ facts, status, refresh, search, onSearch }: { facts: KnowledgeFact[]; status: FactStatus; refresh(): Promise<void>; search: Search; onSearch(s: Search): void }) {
   const t = useT();
   const { locale } = useLocale();
   const names = useNames();
   const action = useAction();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [visibility, setVisibility] = useState<Visibility | "">("");
-  const shown = facts.filter((f) => f.status === status);
+  const has = finder(search.text), who = status === "approved" ? search.who : "";
+  const fits = (f: KnowledgeFact) => has(f.subject, names.relation(f.relation), f.object, f.value, f.started, f.ended, ...f.evidence.flatMap((e) => [e.quote, e.title]));
+  const all = facts.filter((f) => f.status === status);
+  const shown = all.filter((f) => (!who || f.effective === who) && fits(f));
+  // What is looked for may be in another list.
+  const elsewhere = search.text.trim() ? (["proposed", "approved", "rejected"] as const).filter((s) => s !== status).map((s) => ({ s, count: facts.filter((f) => f.status === s && fits(f)).length })).filter((x) => x.count) : [];
   const chosen = shown.filter((f) => picked.has(f.id)).map((f) => f.id);
   // What is known about an article belongs with the article.
   const written = new Set(facts.filter((f) => f.relation === "wrote").map((f) => f.object));
@@ -351,15 +362,20 @@ function Facts({ facts, status, refresh }: { facts: KnowledgeFact[]; status: Fac
     .sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b));
   const pick = (ids: string[], on: boolean) => { action.clear(); setPicked((now) => { const next = new Set(now); for (const id of ids) if (on) next.add(id); else next.delete(id); return next; }); };
   const send = (body: object) => action.run(async () => { await api("/knowledge/review", "POST", { ids: chosen, ...body }); setPicked(new Set()); await refresh(); });
-  if (!shown.length) return <p className="empty">{t(status === "proposed" ? "knowledge.allDone" : "knowledge.nothing")}</p>;
+  if (!all.length && !elsewhere.length) return <p className="empty">{t(status === "proposed" ? "knowledge.allDone" : "knowledge.nothing")}</p>;
   return (
     <>
-      {status === "proposed" && <p className="lead">{t("knowledge.reviewText")}</p>}
+      {status === "proposed" && all.length > 0 && <p className="lead">{t("knowledge.reviewText")}</p>}
+      <div className="finder">
+        <input type="search" aria-label={t("knowledge.find")} placeholder={t("knowledge.find")} value={search.text} onChange={(e) => onSearch({ ...search, text: e.target.value })} />
+        {status === "approved" && <select aria-label={t("names.filter")} value={search.who} onChange={(e) => onSearch({ ...search, who: e.target.value as Search["who"] })}><option value="">{t("names.all")}</option>{VISIBILITIES.map((v) => <option key={v} value={v}>{t(`visibility.${v}`)}</option>)}</select>}
+      </div>
+      {(search.text.trim() || who) && <p role="status" className="found">{shown.length ? t("knowledge.matches", { count: shown.length }) : t("knowledge.noMatch")}{elsewhere.map(({ s, count }) => <a key={s} href={`#knowledge/${LISTS[s]}`}>{t(`knowledge.${s}`)} ({count})</a>)}</p>}
       {groups.map(([group, items]) => {
-        const all = items.every((f) => picked.has(f.id)), some = items.some((f) => picked.has(f.id));
+        const every = items.every((f) => picked.has(f.id)), some = items.some((f) => picked.has(f.id));
         return (
           <section key={group} className="group">
-            <label className="check group-head"><input type="checkbox" checked={all} ref={(el) => { if (el) el.indeterminate = some && !all; }} onChange={() => pick(items.map((f) => f.id), !all)} /><h2>{t(`group.${group}`)}<span className="count">{items.length}</span></h2></label>
+            <label className="check group-head"><input type="checkbox" checked={every} ref={(el) => { if (el) el.indeterminate = some && !every; }} onChange={() => pick(items.map((f) => f.id), !every)} /><h2>{t(`group.${group}`)}<span className="count">{items.length}</span></h2></label>
             <ul className="facts">
               {items.map((f) => (
                 <li key={f.id}>
@@ -412,8 +428,8 @@ function Entities({ k, refresh }: Props) {
   const [gone, setGone] = useState<KnowledgeEntity | null>(null);
   const entities = k.entities.filter((e) => e.status === "approved" || e.owner);
   if (!entities.length && !gone) return <p className="empty">{t("knowledge.nothing")}</p>;
-  const word = find.trim().toLocaleLowerCase(locale);
-  const found = entities.filter((e) => (!who || e.visibility === who) && e.name.toLocaleLowerCase(locale).includes(word));
+  const has = finder(find);
+  const found = entities.filter((e) => (!who || e.visibility === who) && has(e.name));
   const groups = [...new Set(found.filter((e) => !e.owner).map((e) => e.type))].map((type) => ({ type, title: names.type(type), all: found.filter((e) => !e.owner && e.type === type).sort((a, b) => a.name.localeCompare(b.name, locale)) })).sort((a, b) => a.title.localeCompare(b.title, locale));
   const you = found.filter((e) => e.owner), shown = entities.find((e) => e.id === open);
   const row = (e: KnowledgeEntity) => <Row key={e.id} title={e.name} side={e.visibility === "public" ? undefined : t(`visibility.${e.visibility}`)} onOpen={() => setOpen(e.id)} />;

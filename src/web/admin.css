@@ -68,6 +68,8 @@
 .group:has(> .items) h2 .count { margin: 0; }
 .finder { display: flex; gap: 8px; margin-bottom: 24px; }
 .finder input { flex: 1; }
+.found { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--soft); }
+.finder:has(+ .found) { margin-bottom: 12px; }
 .finder select { flex: none; width: auto; max-width: 45%; }
 .with-button { display: flex; gap: 8px; }
 .with-button input { flex: 1; }
@@ -121,19 +123,16 @@
 .segments { display: inline-flex; gap: 4px; margin: 0 0 24px; padding: 4px; border-radius: 12px; background: var(--panel); }
 .segments a { display: inline-flex; align-items: center; min-height: 40px; padding: 4px 16px; border-radius: 9px; color: var(--soft); text-decoration: none; }
 .segments a[aria-current] { background: var(--bg); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgb(8 20 23 / .14); }
-.waiting-for { margin: 0 0 24px; padding: 2px 0 2px 14px; border-left: 4px solid var(--attention); }
-.waiting-for h1 { margin: 0; }
-.waiting-for p { margin: 4px 0 0; color: var(--soft); }
 .avatar { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--face); font-weight: 700; }
-.requests { list-style: none; margin: 0; padding: 0; max-width: 760px; }
-.requests > li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 14px; padding: 16px 0; border-bottom: 1px solid var(--hair); overflow-wrap: anywhere; }
-.request-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.request-head time { flex: none; color: var(--soft); font-size: 14px; }
-.requests p { margin: 2px 0; white-space: pre-wrap; }
-.requests small + small { margin-top: 2px; }
-.requests small.ink { color: var(--ink); }
-.requests .row { margin: 12px 0 0; gap: 8px; }
-.requests .row .quiet { padding-inline: 8px; }
+.requests { max-width: 760px; }
+.requests .item { align-items: flex-start; }
+.requests small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.requests .item-side { text-align: right; }
+.requests time { display: block; }
+.unread .item-name b, .unread time { font-weight: 700; color: var(--ink); }
+.unread .item-name b::before { content: ""; display: inline-block; width: 9px; height: 9px; margin: 0 8px 1px 0; border-radius: 50%; background: var(--attention); }
+.request > p:first-child { white-space: pre-wrap; overflow-wrap: anywhere; }
+.request .row { margin-top: 16px; }
 
 /* Conversations: the list beside the one that is open */
 .inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 48px; align-items: start; }

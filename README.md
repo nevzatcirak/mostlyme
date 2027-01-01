@@ -121,7 +121,7 @@ The new one needs the old `MOSTLYME_SECRET` (without one in your settings, it is
 
 ## Let people reach you
 
-When a visitor wants to meet you or leave a message, your assistant shows a short form for their name, email address and subject, filled in with what they already said. The request waits for you under **Inbox** and reaches you by email or Telegram. Accept it, pick a time, and the visitor gets a mail with a calendar entry. Nothing is agreed without you.
+When a visitor wants to meet you or leave a message, your assistant shows a short form for their name, email address and subject, filled in with what they already said. The request waits for you under **Inbox** and reaches you by email or Telegram. Accept it, pick a time, and the visitor gets a mail with a calendar entry. Or mark it as done, or delete it: neither sends a mail. Nothing is agreed without you.
 
 ## Let AI assistants ask about you
 

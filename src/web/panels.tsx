@@ -237,7 +237,7 @@ export function ReposPanel({ status }: { status: Status }) {
   if (!status.githubApp) return <><p>{t("repos.connect")}</p><CreateGitHubApp /></>;
   return <RepoList slug={status.githubApp.slug} />;
 }
-type RepoData = { installations: Installation[]; repos: Repo[] };
+type RepoData = { installations: Installation[]; repos: Repo[]; slug?: string };
 function RepoList({ slug }: { slug: string }) {
   const t = useT();
   const loaded = useLoad<RepoData>("/repos");
@@ -253,7 +253,7 @@ function RepoList({ slug }: { slug: string }) {
   return (
     <>
       <div className="row">
-        <a className="button" href={`https://github.com/apps/${slug}/installations/new`}>{t("repos.install")}</a>
+        <a className="button" href={`https://github.com/apps/${loaded.data?.slug ?? slug}/installations/new`}>{t("repos.install")}</a>
         <button type="button" disabled={action.busy} onClick={() => action.run(async () => loaded.setData(await api("/repos/sync", "POST")))}>{t("repos.refresh")}</button>
       </div>
       <Notice code={action.error} />

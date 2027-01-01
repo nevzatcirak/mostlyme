@@ -8,6 +8,7 @@ import { Mark } from "./logo.js";
 import { RequestForm, Sent } from "./request-form.js";
 import { SignInButton } from "./signin.js";
 import { LanguagePicker, ThemePicker, Notice, REPO_URL, useAction, useMedia } from "./ui.js";
+import { linkNames } from "../shared/links.js";
 import { whose } from "./whose.js";
 import "./assistant.css";
 
@@ -59,7 +60,7 @@ function Elsewhere({ status }: { status: Status }) {
   const t = useT();
   const { links } = status.visitor;
   if (!links.length) return null;
-  return <ul className="elsewhere" aria-label={t("public.elsewhere")}>{links.map((l) => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer me">{l.site}</a></li>)}</ul>;
+  return <ul className="elsewhere" aria-label={t("public.elsewhere")}>{linkNames(links).map((l) => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer me">{l.name}</a></li>)}</ul>;
 }
 
 function Bar({ status, refresh, onNew }: { status: Status; refresh(): Promise<void>; onNew?: () => void }) {

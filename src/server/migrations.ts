@@ -352,4 +352,9 @@ export const migrations: string[][] = [
       FOREIGN KEY (link_id, post_id) REFERENCES posts(link_id, post_id) ON DELETE CASCADE
     )`,
   ],
+  [
+    // Whether the owner has opened a request. One that was answered has been read.
+    `ALTER TABLE requests ADD COLUMN seen_at timestamptz`,
+    `UPDATE requests SET seen_at = coalesce(answered_at, now()) WHERE status <> 'new'`,
+  ],
 ];
