@@ -76,6 +76,7 @@ export class Browser {
   }
   put = (path: string, body: unknown) => this.go(path, { method: "PUT", body });
   post = (path: string, body: unknown = {}) => this.go(path, { method: "POST", body });
+  del = (path: string) => this.go(path, { method: "DELETE" });
   async json(path: string) { return (await this.go(path)).json() as Promise<any>; }
   async unlock() { return this.post("/api/setup/unlock", { code: (await w.api.auth.issueSetupCode())! }); }
   async createApp() {

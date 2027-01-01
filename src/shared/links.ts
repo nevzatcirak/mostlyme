@@ -25,6 +25,15 @@ export function readLink(text: string): Link | null {
   return { url: url.origin + url.pathname.replace(/\/+$/, "") + url.search, site: known ? SITES[known]! : host };
 }
 
+/** What to call each link. Two accounts at one site also get their own names, so nobody has to guess which is which. */
+export function linkNames<T extends Link>(links: T[]): (T & { name: string })[] {
+  return links.map((l) => {
+    if (links.filter((x) => x.site === l.site).length < 2) return { ...l, name: l.site };
+    const own = (l.site === "Medium" ? mediumAccount(l.url) : null) ?? new URL(l.url).pathname.split("/").filter(Boolean).at(-1);
+    return { ...l, name: own ? `${l.site} (${own.replace(/^@/, "")})` : l.site };
+  });
+}
+
 /** The account behind an Instagram profile. A post or a reel is not one. */
 export function instagramAccount(address: string): string | null {
   const link = readLink(address);

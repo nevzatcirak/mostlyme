@@ -71,6 +71,33 @@ test("the assistant only offers a form; the visitor sends it, the owner hears of
   expect((await owner.json("/api/audit")).map((e: any) => e.action)).toContain("request.answered");
 });
 
+test("the owner reads, closes and deletes requests, and the visitor gets no mail for it", async () => {
+  const owner = await site();
+  offers();
+  const visitor = new Browser();
+  const { id } = await chat(visitor);
+  await visitor.post("/api/requests", input(id)); await visitor.post("/api/requests", input(id, { message: "Another" }));
+  await settle(); mails.length = 0;
+  const count = async () => (await owner.json("/api/status")).newRequests;
+  expect([await count(), (await owner.json("/api/requests")).map((r: any) => [r.id, r.read])]).toEqual([2, [["2", false], ["1", false]]]);
+  // Reading the newer one takes it off the badge. The older unread one is listed first and still waits for an answer.
+  expect(await (await owner.put("/api/requests/2/seen", {})).json()).toMatchObject([{ id: "1", read: false }, { id: "2", read: true, status: "new" }]);
+  expect(await count()).toBe(1);
+  expect(await (await owner.put("/api/requests/2/closed", {})).json()).toMatchObject([{ id: "1" }, { id: "2", read: true, status: "done" }]);
+  expect(await (await owner.del("/api/requests/2")).json()).toMatchObject([{ id: "1" }]);
+  await settle(); expect(mails).toEqual([]);
+  await owner.put("/api/requests/1", { status: "declined", reply: "Sorry" });
+  mails.length = 0;
+  await owner.put("/api/requests/1/closed", {});
+  expect((await owner.json("/api/requests"))[0]).toMatchObject({ status: "declined", reply: "Sorry" });
+  expect([mails, await count()]).toEqual([[], 0]);
+  expect((await visitor.json("/api/chat")).requests).toHaveLength(1);
+  for (const [method, path] of [["PUT", "/1/seen"], ["PUT", "/1/closed"], ["DELETE", "/1"]] as const) {
+    expect((method === "PUT" ? await visitor.put(`/api/requests${path}`, {}) : await visitor.del(`/api/requests${path}`)).status).toBeGreaterThanOrEqual(401);
+  }
+  expect([(await owner.put("/api/requests/9/seen", {})).status, (await owner.put("/api/requests/9/closed", {})).status, (await owner.del("/api/requests/9")).status]).toEqual([404, 404, 404]);
+});
+
 test("a request needs a real address, its own conversation, and stays within a small number", async () => {
   const owner = await site();
   offers();

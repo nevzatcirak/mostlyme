@@ -1,6 +1,6 @@
 import { AIMessage } from "@langchain/core/messages";
 import { expect, test } from "vitest";
-import { mediumAccount, readLink } from "../src/shared/links.js";
+import { linkNames, mediumAccount, readLink } from "../src/shared/links.js";
 import type { Knowledge } from "../src/shared/schema.js";
 import { parseFeed, toText } from "../src/server/articles.js";
 import { Reader } from "../src/server/reader.js";
@@ -190,4 +190,11 @@ test("sources elsewhere are read again by hand, on schedule and only when they c
   expect((await again()).map((r: any) => [r.changed, r.error])).toEqual([[0, "medium_not_found"], [0, null]]);
   expect(await again("link:999")).toEqual({ error: "not_found" });
   expect((await new Browser().post("/api/knowledge/refresh", { id: null })).status).toBe(401);
+});
+
+test("two accounts at one site are told apart", () => {
+  const links = ["https://instagram.com/ada", "https://instagram.com/engine.travels", "https://medium.com/@ada"].map((u) => readLink(u)!);
+  expect(linkNames(links).map((l) => l.name)).toEqual(["Instagram (ada)", "Instagram (engine.travels)", "Medium"]);
+  const medium = ["https://ada.medium.com", "https://grace.medium.com"].map((u) => readLink(u)!);
+  expect(linkNames(medium).map((l) => l.name)).toEqual(["Medium (ada)", "Medium (grace)"]);
 });

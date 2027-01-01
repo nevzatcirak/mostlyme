@@ -149,7 +149,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     const rank = c.get("visitor")?.rank ?? 1;
     const visitorLogins = logins.filter((p) => p !== "github" || ghApp?.open);
     return c.json<Status>({
-      dashboard: atDashboard(c), publicUrl: env.publicUrl, newRequests: session === "owner" ? await requests.waiting() : 0,
+      dashboard: atDashboard(c), publicUrl: env.publicUrl, newRequests: session === "owner" ? await requests.unread() : 0,
       assistant, claimed: !!who, session: session ?? "none",
       owner: session === "owner" && who ? { label: who.label, provider: who.provider } : null,
       logins: who ? logins.filter((p) => p === who.provider) : logins,
@@ -298,10 +298,15 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   // ---- Repositories ----
   // Without zeros in front, because secrets and refreshes are named after it.
   const rowId = (c: Ctx) => String(BigInt(z.string().regex(/^\d{1,18}$/).parse(c.req.param("id"))));
-  app.get("/api/repos", owner, async (c) => c.json(await github.list()));
+  // The name may have changed at GitHub, and the button that adds repositories needs it.
+  const repoList = async () => {
+    const [list, app] = await Promise.all([github.list(), github.app()]);
+    return { ...list, slug: app?.slug ?? null };
+  };
+  app.get("/api/repos", owner, async (c) => c.json(await repoList()));
   app.post("/api/repos/sync", owner, async (c) => {
     await github.sync();
-    return c.json(await github.list());
+    return c.json(await repoList());
   });
   app.put("/api/repos/:id", owner, async (c) => {
     const { visibility } = await read(c, z.strictObject({ visibility: z.enum(VISIBILITIES) }));
@@ -314,7 +319,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     const account = await github.setTrusted(rowId(c), trusted);
     await store.audit((await actor(c)).label, "installation.trust", { account, trusted });
     if (trusted) await github.sync();
-    return c.json(await github.list());
+    return c.json(await repoList());
   });
 
   // ---- Knowledge ----
@@ -456,6 +461,9 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     return c.json(await requests.create(visitor, sha256(`${env.secret}:${clientIp(c)}`), input));
   });
   app.get("/api/requests", owner, async (c) => c.json(await requests.list()));
+  app.put("/api/requests/:id/seen", owner, async (c) => { await requests.seen(rowId(c)); return c.json(await requests.list()); });
+  app.put("/api/requests/:id/closed", owner, async (c) => { await requests.close(rowId(c), (await actor(c)).label); return c.json(await requests.list()); });
+  app.delete("/api/requests/:id", owner, async (c) => { await requests.remove(rowId(c), (await actor(c)).label); return c.json(await requests.list()); });
   app.put("/api/requests/:id", owner, async (c) => {
     await requests.answer(rowId(c), await read(c, RequestAnswer), (await actor(c)).label);
     return c.json(await requests.list());
@@ -527,7 +535,7 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.21.1";
+const VERSION = "0.22.0";
 /** What the public address answers when the dashboard has its own. */
 const VISITOR_API = /^\/api\/(health|status|chat|requests|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
 const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;

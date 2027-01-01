@@ -13,7 +13,7 @@ export function InboxPage({ status, waiting, tab, id, refresh }: { status: Statu
   if (!wide && id && tab === "conversations") return <ConversationsPanel status={status} id={id} />;
   return (
     <>
-      {waiting > 0 ? <div className="waiting-for"><h1>{t("requests.waiting", { count: waiting })}</h1><p>{t("requests.waitingText")}</p></div> : <h1>{t("nav.inbox")}</h1>}
+      <h1>{t("nav.inbox")}</h1>
       <nav className="segments" aria-label={t("nav.inbox")}>
         <a href="#requests" aria-current={tab === "requests" ? "page" : undefined}>{t("nav.requests")}{waiting > 0 && <span className="badge">{waiting}</span>}</a>
         <a href="#conversations" aria-current={tab === "conversations" ? "page" : undefined}>{t("nav.conversations")}</a>
@@ -23,51 +23,91 @@ export function InboxPage({ status, waiting, tab, id, refresh }: { status: Statu
   );
 }
 
+/** One line each, like mail. Opening one marks it as read and shows what can be done with it. */
 function Requests({ waiting, refresh }: { waiting: number; refresh(): Promise<void> }) {
   const t = useT();
   const { locale } = useLocale();
   const loaded = useLoad<VisitorRequest[]>("/requests");
   // Requests arrive, are answered over MCP and get their mail delivered while this list is open.
-  const { load } = loaded;
+  const { load, setData } = loaded;
   useEffect(() => {
     load();
     const timer = setInterval(() => { if (!document.hidden) load(); }, 15_000);
     return () => clearInterval(timer);
   }, [load, waiting]);
-  const [open, setOpen] = useState<{ r: VisitorRequest; status: RequestAnswer["status"] } | null>(null);
-  const action = useAction();
-  const answer = async (id: string, body: RequestAnswer) => { loaded.setData(await api<VisitorRequest[]>(`/requests/${id}`, "PUT", body)); await refresh(); };
-  const when = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+  const [open, setOpen] = useState<VisitorRequest | null>(null);
+  const show = (r: VisitorRequest) => {
+    setOpen(r);
+    // Not being able to note it is no reason to keep the request from being read.
+    if (!r.read) void api<VisitorRequest[]>(`/requests/${r.id}/seen`, "PUT").then(() => { load(); return refresh(); }).catch(() => {});
+  };
   return (
     <Loaded of={loaded}>
-      {(all) => all.length === 0 ? <p className="empty">{t("requests.empty")}</p> : (
-        <>
-          <Notice code={action.error} />
-          <ul className="requests">
-            {all.map((r) => (
-              <li key={r.id} className={r.status}>
+      {(all) => {
+        const shown = open && (all.find((r) => r.id === open.id) ?? open);
+        if (!all.length && !shown) return <p className="empty">{t("requests.empty")}</p>;
+        // The server puts unread ones first, so that none is cut off. Here a request keeps its place when it is read.
+        const byTime = [...all].sort((a, b) => b.at.localeCompare(a.at));
+        const list = (title: string, items: VisitorRequest[]) => items.length > 0 && (
+          <section className="group">
+            <h2>{title}<span className="count">{items.length}</span></h2>
+            <ul className="items requests">{items.map((r) => (
+              <li key={r.id}><button type="button" className={r.read ? "item" : "item unread"} aria-haspopup="dialog" onClick={() => show(r)}>
                 <Avatar name={r.name} />
-                <div>
-                <div className="request-head"><strong>{r.name}</strong><time dateTime={r.at}>{brief(r.at, locale)}</time></div>
-                <p>{r.message}</p>
-                <small>{t(r.kind === "meeting" ? "request.meeting" : "request.message")}{r.time && `: ${r.time}`}</small>
-                <small><a href={`mailto:${r.email}`}>{r.email}</a></small>
-                {r.status !== "new" && <><small className="ink">{t(`requests.state.${r.status}`)}{r.meeting && `, ${when(r.meeting.start)}`}{r.reply && `. ${r.reply}`}</small><small className={r.mail === "failed" ? "bad" : undefined}>{t(`requests.mail.${r.mail}`)}</small></>}
-                <div className="row">
-                  {r.status === "new" ? <>
-                    <button type="button" className="primary" aria-label={`${t("requests.accept")}: ${r.name}`} onClick={() => setOpen({ r, status: "accepted" })}>{t("requests.accept")}</button>
-                    <button type="button" aria-label={`${t("requests.decline")}: ${r.name}`} onClick={() => setOpen({ r, status: "declined" })}>{t("requests.decline")}</button>
-                  </> : <button type="button" onClick={() => setOpen({ r, status: r.status === "new" ? "accepted" : r.status as RequestAnswer["status"] })}>{t(r.mail === "failed" ? "requests.again" : "requests.change")}</button>}
-                  <a className="button quiet" href={`#conversations/${r.conversation}`}>{t("requests.conversation")}</a>
-                </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {open && <Sheet title={t(open.status === "accepted" ? "requests.accept" : "requests.decline")} onClose={() => setOpen(null)}><AnswerForm request={open.r} status={open.status} onSave={async (a) => { await answer(open.r.id, a); setOpen(null); }} /></Sheet>}
-        </>
-      )}
+                <span className="item-name"><b>{r.name}</b>{!r.read && <span className="unseen">{t("requests.unread")}</span>}<small>{r.message}</small></span>
+                <span className="item-side"><time dateTime={r.at}>{brief(r.at, locale)}</time>{r.status === "new" ? t(r.kind === "meeting" ? "request.meeting" : "request.message") : t(`requests.state.${r.status}`)}</span>
+              </button></li>
+            ))}</ul>
+          </section>
+        );
+        return (
+          <>
+            {list(t("requests.open"), byTime.filter((r) => r.status === "new"))}
+            {list(t("requests.finished"), byTime.filter((r) => r.status !== "new"))}
+            {shown && <Sheet title={shown.name} onClose={() => setOpen(null)}><Details key={shown.id} request={shown} onChanged={async (next, close) => { if (close) setOpen(null); setData(next); await refresh(); }} /></Sheet>}
+          </>
+        );
+      }}
     </Loaded>
+  );
+}
+
+function Details({ request: r, onChanged }: { request: VisitorRequest; onChanged(all: VisitorRequest[], close: boolean): Promise<void> }) {
+  const t = useT();
+  const { locale } = useLocale();
+  const action = useAction();
+  const [answering, setAnswering] = useState<RequestAnswer["status"] | null>(null);
+  const when = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+  const act = (method: "PUT" | "DELETE", path = "") => action.run(async () => onChanged(await api<VisitorRequest[]>(`/requests/${r.id}${path}`, method), true));
+  if (answering) return (
+    <>
+      <p><button type="button" className="quiet back" onClick={() => setAnswering(null)}>← {t("links.back")}</button></p>
+      <h3>{t(answering === "accepted" ? "requests.accept" : answering === "declined" ? "requests.decline" : "requests.sendAnswer")}</h3>
+      <AnswerForm request={r} status={answering} onSave={async (a) => { const next = await api<VisitorRequest[]>(`/requests/${r.id}`, "PUT", a); setAnswering(null); await onChanged(next, false); }} />
+    </>
+  );
+  const undecided = r.status === "new" || (r.status === "done" && r.mail === "none");
+  return (
+    <div className="request">
+      <p>{r.message}</p>
+      <small>{t(r.kind === "meeting" ? "request.meeting" : "request.message")}{r.time && `: ${r.time}`}, {when(r.at)}</small>
+      <small><a href={`mailto:${r.email}`}>{r.email}</a></small>
+      {r.status === "done" && r.mail === "none" && <p className="notice">{t("requests.state.done")}{r.reply && `. ${r.reply}`}</p>}
+      {(r.status === "accepted" || r.status === "declined" || (r.status === "done" && r.mail !== "none")) && <p className="notice">{t(`requests.state.${r.status}`)}{r.meeting && `, ${when(r.meeting.start)}`}{r.reply && `. ${r.reply}`}<small className={r.mail === "failed" ? "bad" : undefined}>{t(`requests.mail.${r.mail}`)}</small></p>}
+      <Notice code={action.error} />
+      <div className="row">
+        {undecided ? <>
+          <button type="button" className="primary" disabled={action.busy} onClick={() => setAnswering("accepted")}>{t("requests.accept")}</button>
+          <button type="button" disabled={action.busy} onClick={() => setAnswering("declined")}>{t("requests.decline")}</button>
+        </> : <button type="button" disabled={action.busy} onClick={() => setAnswering(r.status as RequestAnswer["status"])}>{t(r.mail === "failed" ? "requests.again" : "requests.change")}</button>}
+        {r.status === "new" && <button type="button" disabled={action.busy} onClick={() => act("PUT", "/closed")}>{t("requests.close")}</button>}
+      </div>
+      {r.status === "new" && <small>{t("requests.closeHint")}</small>}
+      <div className="row">
+        <a className="button quiet" href={`#conversations/${r.conversation}`}>{t("requests.conversation")}</a>
+        <button type="button" className="quiet" disabled={action.busy} onClick={() => confirm(t("requests.deleteConfirm", { name: r.name })) && void act("DELETE")}>{t("requests.delete")}</button>
+      </div>
+    </div>
   );
 }
 

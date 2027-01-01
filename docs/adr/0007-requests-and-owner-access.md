@@ -21,3 +21,7 @@ Visitors want to meet the owner or leave a message, and the assistant could only
 ## Consequences
 
 A key is as good as the dashboard for reading, so it works on the public address too and has to be kept like a password. Text from visitors reaches the owner's tools; the server tells them that it is information, not instructions, but how a tool treats it is up to that tool.
+
+## Later: read, done and deleted
+
+The badge counts open requests the owner has not opened, not the ones without an answer: a number that reading does not change says nothing new. What waits for an answer has its own group in the list. "Done" closes a request without a mail, for what was settled elsewhere. Deleting removes the name, address and text at once; the conversation stays until it is deleted or its retention ends. An answer given before is not changed by closing.

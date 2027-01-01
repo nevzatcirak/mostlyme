@@ -132,12 +132,12 @@ export type RequestAnswer = z.infer<typeof RequestAnswer>;
 export type RequestStatus = "new" | RequestAnswer["status"];
 /** What the visitor sees of it afterwards. */
 export type SentRequest = { id: string; kind: RequestDraft["kind"]; time: string; status: RequestStatus; reply: string; meeting: Meeting | null };
-export type VisitorRequest = RequestDraft & { id: string; conversation: string; status: RequestStatus; reply: string; meeting: Meeting | null; /** Whether the answer went out by email. `off` when no mail server is set up. */ mail: "none" | "sent" | "failed" | "off"; at: string; access: "public" | "known" | "invited" };
+export type VisitorRequest = RequestDraft & { id: string; conversation: string; status: RequestStatus; reply: string; meeting: Meeting | null; /** Whether the answer went out by email. `off` when no mail server is set up. */ mail: "none" | "sent" | "failed" | "off"; at: string; /** Whether the owner has opened it. */ read: boolean; access: "public" | "known" | "invited" };
 export type AccessKey = { id: string; label: string; createdAt: string; lastUsedAt: string | null };
 export type ChatState = { id: string; messages: ChatMessage[]; requests: SentRequest[] };
 
 export type Status = {
-  /** Requests the owner has not answered. Zero for everybody else. */
+  /** Open requests the owner has not read. Zero for everybody else. */
   newRequests: number;
   /** Whether this address has the dashboard. False on the public address when the two are separate. */
   dashboard: boolean;
