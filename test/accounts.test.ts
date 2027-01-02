@@ -46,6 +46,10 @@ test("that an account exists, its posts and its numbers are decided on one by on
   // The owner sees everything, private or not. Everybody else nothing.
   expect(await as(9).accounts()).toMatchObject([{ connected: true, visibleTo: { account: "hidden", posts: "hidden", numbers: "hidden" }, numbers: { followers: 1200, viewsLast30Days: 5000 } }]);
   expect((await as(9).posts({ sort: "views" })).map((p) => p.numbers!.views)).toEqual([900, 400, 50]);
+  const all = (await as(9).posts()).map((p) => p.address);
+  expect([...(await as(9).posts({ limit: 2 })), ...(await as(9).posts({ limit: 2, skip: 2 }))].map((p) => p.address)).toEqual(all);
+  const likes = (await as(9).posts({ sort: "likes" })).map((p) => p.numbers!.likes ?? -1);
+  expect(likes).toEqual([...likes].sort((a, b) => b - a));
   for (const rank of [1, 2, 3] as const) expect([await as(rank).accounts(), await as(rank).posts()]).toEqual([[], []]);
 
   // A part is never more open than the account.
