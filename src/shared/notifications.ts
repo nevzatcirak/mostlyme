@@ -37,7 +37,7 @@ export const Schedule = z.strictObject({
   /** `known`: only visitors who are signed in or invited. */
   who: z.enum(["everyone", "known"]),
   /** Of the messages to the owner. Without one, the assistant's own. */
-  language: z.enum(["en", "tr"]).optional(),
+  language: z.enum(["en", "tr"]).nullable().optional(),
 });
 
 export const Notifications = z.strictObject({ email: EmailChannel, telegram: TelegramChannel, ...Schedule.shape });

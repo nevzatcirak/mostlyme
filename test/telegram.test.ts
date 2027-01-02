@@ -125,6 +125,13 @@ test("an answer given in the dashboard meanwhile is kept, and a deleted request 
   await b.put(`/api/requests/${id}`, { status: "declined", reply: "Sorry" });
   expect((await press(buttons(preview)[0]))[0].text).toContain("artık açık değil");
   expect(await request(b, id)).toMatchObject({ status: "declined", reply: "Sorry" });
+  // An answer that comes while the model is still writing counts too, and a closed request is not closed again.
+  w.answer = () => accept();
+  w.during = async (url) => { if (url.endsWith("/v1/messages")) { w.during = () => {}; await b.put(`/api/requests/${id}`, { status: "declined", reply: "Sorry again" }); } };
+  const [late] = await write("yine de olur", message);
+  expect((await press(buttons(late)[0]))[0].text).toContain("artık açık değil");
+  expect((await press(`done:${id}`))[0].text).toContain("artık açık değil");
+  expect(await request(b, id)).toMatchObject({ status: "declined", reply: "Sorry again" });
   await b.del(`/api/requests/${id}`);
   expect([await w.db.query("SELECT 1 FROM telegram_drafts"), await w.db.query("SELECT 1 FROM telegram_messages")]).toEqual([[], []]);
 });
@@ -133,12 +140,28 @@ test("a model that fails sends nothing, each update is handled once, and the tok
   const b = await site();
   const { id, message } = await ask();
   w.answer = () => "no json here";
-  expect((await write("olur", message))[0].text).toContain("şu an yazamadım");
+  expect((await write("salı olur", message))[0].text).toContain("şu an yazamadım");
+  // What was asked for is not lost.
+  let prompt = "";
+  w.answer = (p) => { prompt = p; return "still no json"; };
+  await write("tekrar dene", next - 1);
+  expect(JSON.parse(prompt).owner).toBe("salı olur\ntekrar dene");
   const before = updates;
   calls.length = 0; updates = before; await w.api.telegram.poll();
   expect(calls.filter((c) => c.method === "sendMessage")).toEqual([]);
   expect((await request(b, id)).status).toBe("new");
   expect(logs.join("\n")).not.toContain(TOKEN.split(":")[1]);
+  // Switched to another chat while Telegram kept us waiting: the old one is not heard any more.
+  updates = [{ update_id: update++, message: { message_id: 1, ...chat(), text: "olur" } }]; calls.length = 0;
+  const slow = w.api.notifier.bot.bind(w.api.notifier);
+  let asked = 0;
+  vi.spyOn(w.api.notifier, "bot").mockImplementation(async () => { const now = await slow(); return asked++ ? { ...now!, chat: "777" } : now; });
+  await w.api.telegram.poll();
+  expect(calls.map((c) => c.method)).toEqual(["getUpdates"]);
+  vi.mocked(w.api.notifier.bot).mockRestore();
+  // Choosing the assistant's language again clears the one that was set.
+  await b.put("/api/notifications", { schedule: { ...schedule, language: null } });
+  expect((await b.json("/api/notifications")).config.language).toBeNull();
   // Off means that Telegram is not asked at all.
   await b.put("/api/notifications", { telegram: { enabled: true, chatId: String(ME), replies: false } });
   calls.length = 0;

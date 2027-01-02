@@ -1,6 +1,6 @@
 import { RequestAnswer, type VisitorRequest } from "../shared/schema.js";
 import type { Llm } from "./llm.js";
-import { botCall, clean, shorten, type Bot, type Notifier } from "./notify.js";
+import { botCall, clean, place, shorten, type Bot, type Notifier } from "./notify.js";
 import { Problem } from "./problem.js";
 import type { Requests } from "./requests.js";
 import type { Store } from "./store.js";
@@ -60,6 +60,8 @@ export class TelegramReplies {
     for (const u of Array.isArray(updates) ? updates : []) {
       // Noted before it is handled, so nothing is done twice after a crash.
       await db.query("INSERT INTO notify_state (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [key, String(Number(u.update_id) + 1)]);
+      // The settings may have changed while Telegram kept us waiting.
+      if (!(await this.still(bot))) return true;
       try { await this.handle(bot, u); } catch (e) {
         console.error(`A Telegram message could not be handled (${e instanceof Problem ? e.code : "notify_failed"}).`);
         await this.say(bot, TEXT[bot.locale].failed).catch(() => {});
@@ -67,6 +69,8 @@ export class TelegramReplies {
     }
     return true;
   }
+
+  private async still(bot: Bot) { const now = await this.notifier.bot(); return !!now && place(now) === place(bot) && now.token === bot.token; }
 
   private async handle(bot: Bot, u: any) {
     const press = u.callback_query, message = press?.message ?? u.message, from = press?.from ?? u.message?.from;
@@ -80,7 +84,7 @@ export class TelegramReplies {
     if (!text) return void (await this.say(bot, t.onlyText));
     if (text.startsWith("/")) return void (await this.say(bot, t.help));
     const [about] = message.reply_to_message ? await this.store.db.query(
-      "SELECT m.request_id::text AS request, d.id::text, d.instruction, d.answer FROM telegram_messages m LEFT JOIN telegram_drafts d ON d.id = m.draft_id WHERE m.message_id = $1", [message.reply_to_message.message_id]) : [];
+      "SELECT m.request_id::text AS request, d.id::text, d.instruction, d.answer FROM telegram_messages m LEFT JOIN telegram_drafts d ON d.id = m.draft_id WHERE m.chat = $1 AND m.message_id = $2", [place(bot), message.reply_to_message.message_id]) : [];
     if (about) return this.write(bot, about.request, text, about.id ? { id: about.id, instruction: about.instruction, answer: about.answer } : null);
     const open = await this.requests.list(true);
     if (!open.length) return void (await this.say(bot, t.none));
@@ -96,8 +100,8 @@ export class TelegramReplies {
     // The buttons have done their work, whatever comes of it.
     await botCall(this.http, bot.token, "editMessageReplyMarkup", { chat_id: bot.chat, message_id: message }).catch(() => {});
     if (what === "done") {
-      try { await this.requests.close(id!, BY); } catch (e) { if (e instanceof Problem && e.status === 404) return void (await this.say(bot, t.stale)); throw e; }
-      await this.say(bot, t.closed);
+      const closed = await this.requests.close(id!, BY).catch((e) => { if (e instanceof Problem && e.status === 404) return false; throw e; });
+      await this.say(bot, closed ? t.closed : t.stale);
     } else if (what === "pick") {
       const [draft] = await db.query("UPDATE telegram_drafts SET state = 'old' WHERE id = $1 AND state = 'pick' RETURNING instruction", [id]);
       if (!draft || !request) return void (await this.say(bot, t.stale));
@@ -106,32 +110,46 @@ export class TelegramReplies {
       await db.query("UPDATE telegram_drafts SET state = 'old' WHERE id = $1 AND state = 'ready'", [id]);
       await this.say(bot, t.dropped);
     } else {
-      // Claimed in one step, so pressing twice sends once. An answer given in the dashboard since then is not written over.
-      const [draft] = await db.query(
-        `UPDATE telegram_drafts d SET state = 'used' FROM requests r WHERE d.id = $1 AND d.state = 'ready' AND r.id = d.request_id AND (r.answered_at IS NULL OR r.answered_at < d.created_at)
-         RETURNING d.request_id::text AS request, d.answer`, [id]);
+      const [draft] = await db.query("SELECT request_id::text AS request, answer FROM telegram_drafts WHERE id = $1 AND state = 'ready'", [id]);
       if (!draft) return void (await this.say(bot, t.stale));
-      await this.say(bot, t.sent[await this.requests.answer(draft.request, RequestAnswer.parse(draft.answer), BY)]);
+      try {
+        const mail = await this.requests.answer(draft.request, RequestAnswer.parse(draft.answer), BY, async (q) => {
+          // Claimed together with the answer, so pressing twice sends once and an answer given in the dashboard is not written over.
+          const claimed = await q.query(
+            `UPDATE telegram_drafts d SET state = 'used' FROM requests r
+             WHERE d.id = $1 AND d.state = 'ready' AND r.id = d.request_id AND r.answered_at IS NOT DISTINCT FROM d.answered_before RETURNING 1`, [id]);
+          if (!claimed.length) throw new Problem(409, "request_changed");
+        });
+        await this.say(bot, t.sent[mail]);
+      } catch (e) {
+        if (e instanceof Problem && (e.code === "request_changed" || e.status === 404)) return void (await this.say(bot, t.stale));
+        throw e;
+      }
     }
   }
 
   /** Turns the owner's words into an answer and shows it to them. Nothing is sent to the visitor here. */
   private async write(bot: Bot, id: string, words: string, before: Saved | null) {
     const t = TEXT[bot.locale], { db } = this.store;
+    const [seen] = await db.query("SELECT answered_at::text AS at FROM requests WHERE id = $1", [id]);
     const [request] = await this.requests.list(false, id);
-    if (!request) return void (await this.say(bot, t.stale));
+    if (!seen || !request) return void (await this.say(bot, t.stale));
     await botCall(this.http, bot.token, "sendChatAction", { chat_id: bot.chat, action: "typing" }).catch(() => {});
     const instruction = before ? `${before.instruction}\n${words}`.slice(-4000) : words;
     let answer: RequestAnswer;
     try { answer = await this.compose(request, instruction, before?.answer ?? null, bot.zone); } catch (e) {
       console.error(`An answer could not be written (${e instanceof Problem ? e.code : "notify_failed"}).`);
-      return void (await this.say(bot, t.unwritten, { request: id }));
+      // What was asked for so far is kept, so "try again" is enough.
+      const [kept] = await db.query("INSERT INTO telegram_drafts (request_id, instruction, answer, state) SELECT id, $2, $3::jsonb, 'old' FROM requests WHERE id = $1 RETURNING id::text", [id, instruction, before?.answer ? JSON.stringify(before.answer) : null]);
+      return void (await this.say(bot, t.unwritten, { request: id, draft: kept?.id }));
     }
+    if (!(await this.still(bot))) return;
     const draft = await db.tx(async (q) => {
       await q.query("UPDATE telegram_drafts SET state = 'old' WHERE request_id = $1 AND state = 'ready'", [id]);
-      const [row] = await q.query("INSERT INTO telegram_drafts (request_id, instruction, answer, state) VALUES ($1, $2, $3::jsonb, 'ready') RETURNING id::text", [id, instruction, JSON.stringify(answer)]);
-      return row!.id as string;
+      const [row] = await q.query("INSERT INTO telegram_drafts (request_id, instruction, answer, answered_before, state) SELECT id, $2, $3::jsonb, $4::timestamptz, 'ready' FROM requests WHERE id = $1 RETURNING id::text", [id, instruction, JSON.stringify(answer), seen.at]);
+      return row?.id as string | undefined;
     });
+    if (!draft) return void (await this.say(bot, t.stale));
     const { meeting } = answer;
     const when = meeting && new Intl.DateTimeFormat(bot.locale, { dateStyle: "full", timeStyle: "short", timeZone: meeting.zone }).format(new Date(meeting.start));
     await this.say(bot, [
@@ -167,7 +185,7 @@ Return only JSON: {"status": "accepted" | "declined" | "done", "reply": string, 
   /** Writes to the owner, and remembers what the message is about so that a reply to it is understood. */
   private async say(bot: Bot, text: string, { buttons, request, draft }: { buttons?: Button[][]; request?: string; draft?: string } = {}) {
     const sent = await botCall(this.http, bot.token, "sendMessage", { chat_id: bot.chat, text, link_preview_options: { is_disabled: true }, ...(buttons && { reply_markup: { inline_keyboard: buttons } }) });
-    if (request) await this.notifier.remember(sent?.message_id, request, draft);
+    if (request) await this.notifier.remember(bot, sent?.message_id, request, draft);
   }
 }
 

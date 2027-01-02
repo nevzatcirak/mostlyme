@@ -331,6 +331,7 @@
   "notify.replies": "İstekleri Telegram'dan yanıtla",
   "notify.repliesHint": "Bildirimi yanıtlayıp ne demek istediğini yazarsın. Asistan cevabı yazar ve önce sana gösterir.",
   "notify.repliesPrivate": "Bunun için botla kendi özel sohbetini seç. Grup ya da kanal olmaz.",
+  "notify.repliesZone": "Gün ve saatler {zone} saatine göre anlaşılır. “Ne zaman” bölümünden değiştirebilirsin.",
   "notify.languageSame": "Asistanla aynı",
   "notify.test": "Deneme gönder",
   "notify.testHint": "Deneme, kayıtlı ayarları kullanır. Önce kaydet.",

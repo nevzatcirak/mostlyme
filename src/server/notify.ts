@@ -187,7 +187,7 @@ export class Notifier {
       const asked = kind === "event" && events[0]!.kind === "request" && channel === "telegram" && answers(snap.config) ? events[0]!.ref : null;
       const sent = await within(60_000, channel === "email" ? this.sendEmail(snap.config, snap.smtp, message).then(() => undefined)
         : this.sendTelegram(snap.config, snap.telegram, message.text, asked === null ? null : { inline_keyboard: [[{ text: text(language(snap.config, (await this.store.get("assistant")).locale)).handled, callback_data: `done:${asked}` }]] }));
-      if (asked) await this.remember(sent, asked).catch(() => {});
+      if (asked && snap.telegram) await this.remember({ token: snap.telegram, chat: snap.config.telegram.chatId }, sent, asked).catch(() => {});
       await db.query("UPDATE notify_outbox SET state = 'sent', attempts = $2, error = NULL, done_at = $3 WHERE id = $1", [id, attempts + 1, this.clock(from)]);
     } catch (e) {
       // Only a short code is kept. What the server said may carry anything, so it is dropped here.
@@ -294,11 +294,11 @@ export class Notifier {
     return answers(config) && telegram ? { token: telegram, chat: config.telegram.chatId, zone: config.timeZone, locale: language(config, (await this.store.get("assistant")).locale) } : null;
   }
   /** Which request a message in Telegram is about, so that a reply to it is understood. */
-  async remember(message: unknown, request: string, draft?: string) {
+  async remember(where: Pick<Bot, "token" | "chat">, message: unknown, request: string, draft?: string) {
     if (!Number.isSafeInteger(message)) return;
     await this.store.db.query(
-      `INSERT INTO telegram_messages (message_id, request_id, draft_id) SELECT $1, id, $3 FROM requests WHERE id = $2
-       ON CONFLICT (message_id) DO UPDATE SET request_id = excluded.request_id, draft_id = excluded.draft_id`, [message, request, draft ?? null]);
+      `INSERT INTO telegram_messages (chat, message_id, request_id, draft_id) SELECT $4, $1, id, $3 FROM requests WHERE id = $2
+       ON CONFLICT (chat, message_id) DO UPDATE SET request_id = excluded.request_id, draft_id = excluded.draft_id`, [message, request, draft ?? null, place(where)]);
   }
   /** Who wrote to the bot lately, so the owner can pick themselves instead of looking for a number. */
   async chats(): Promise<TelegramChat[]> {
@@ -309,7 +309,10 @@ export class Notifier {
     const found = new Map<string, string>();
     for (const u of Array.isArray(updates) ? updates : []) {
       const c = u?.message?.chat;
-      if (c?.type === "private") found.set(String(c.id), shorten([c.first_name, c.last_name, c.username && `(@${c.username})`].filter(Boolean).join(" "), 80) || String(c.id));
+      if (c?.type !== "private") continue;
+      // The latest to write comes last.
+      found.delete(String(c.id));
+      found.set(String(c.id), shorten([c.first_name, c.last_name, c.username && `(@${c.username})`].filter(Boolean).join(" "), 80) || String(c.id));
     }
     return [...found].map(([id, name]) => ({ id, name })).reverse().slice(0, 10);
   }
@@ -404,6 +407,9 @@ export const enabled = (c: Config): NotifyChannel[] =>
 /** Whether the owner answers requests from their own chat with the bot. */
 const answers = (c: Config) => c.telegram.enabled && c.telegram.replies && PRIVATE_CHAT.test(c.telegram.chatId);
 const language = (c: Config, own: "en" | "tr") => c.language ?? own;
+
+/** Messages are numbered anew in each chat of each bot. */
+export const place = ({ token, chat }: Pick<Bot, "token" | "chat">) => `${token.split(":")[0]}:${chat}`;
 
 /** One call to Telegram. The token is part of the address, so no error from here is ever passed on as it is. */
 export async function botCall(http: typeof fetch, token: string, method: string, body: object, signal = AbortSignal.timeout(15_000)): Promise<any> {

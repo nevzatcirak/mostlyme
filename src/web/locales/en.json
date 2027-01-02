@@ -331,6 +331,7 @@
   "notify.replies": "Answer requests from Telegram",
   "notify.repliesHint": "Reply to the notification with what you want to say. The assistant writes the answer and shows it to you first.",
   "notify.repliesPrivate": "Choose your own private chat with the bot for this. A group or channel does not work.",
+  "notify.repliesZone": "Days and hours are read as {zone} time. You can change it under “When”.",
   "notify.languageSame": "Same as the assistant",
   "notify.test": "Send a test",
   "notify.testHint": "The test uses the saved settings. Save first.",

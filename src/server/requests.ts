@@ -1,6 +1,7 @@
 import { REQUESTS_PAGE, type RequestAnswer, type RequestInput, type SentRequest, type VisitorRequest } from "../shared/schema.js";
 import { calendarEntry, replyMail, type Reply } from "./invite.js";
 import type { Notifier } from "./notify.js";
+import type { Queryable } from "./db.js";
 import { Problem } from "./problem.js";
 import type { Store } from "./store.js";
 import type { Visitor, Visitors } from "./visitors.js";
@@ -51,14 +52,15 @@ export class Requests {
     const found = await this.store.db.query("UPDATE requests SET seen_at = coalesce(seen_at, now()) WHERE id = $1 RETURNING 1", [id]);
     if (!found.length) throw new Problem(404, "not_found");
   }
-  /** Settled some other way, or nothing to answer. No mail goes out. An answer that was given stays as it is. */
-  async close(id: string, by: string) {
-    await this.store.db.tx(async (q) => {
+  /** Settled some other way, or nothing to answer. No mail goes out. An answer that was given stays as it is, and then this is false. */
+  async close(id: string, by: string): Promise<boolean> {
+    return this.store.db.tx(async (q) => {
       const [found] = await q.query("SELECT status FROM requests WHERE id = $1 FOR UPDATE", [id]);
       if (!found) throw new Problem(404, "not_found");
-      if (found.status !== "new") return;
+      if (found.status !== "new") return false;
       await q.query("UPDATE requests SET status = 'done', seen_at = coalesce(seen_at, now()), answered_at = now() WHERE id = $1", [id]);
       await this.store.audit(by, "request.closed", {}, q);
+      return true;
     });
   }
   /** Removes the request with its name, address and text. The conversation it came from stays. */
@@ -70,13 +72,14 @@ export class Requests {
       await this.store.audit(by, "request.deleted", {}, q);
     });
   }
-  /** Keeps the owner's answer and mails it to the visitor. A mail that fails does not undo the answer; giving it again sends it again. */
-  async answer(id: string, answer: RequestAnswer, by: string): Promise<VisitorRequest["mail"]> {
+  /** Keeps the owner's answer and mails it to the visitor. A mail that fails does not undo the answer; giving it again sends it again. `check` runs while the request is held, and stops everything when it throws. */
+  async answer(id: string, answer: RequestAnswer, by: string, check?: (q: Queryable) => Promise<void>): Promise<VisitorRequest["mail"]> {
     const { store } = this;
     const row = await store.db.tx(async (q) => {
       const [found] = await q.query("SELECT kind, name, email, locale FROM requests WHERE id = $1 FOR UPDATE", [id]);
       if (!found) throw new Problem(404, "not_found");
       if (answer.meeting && (found.kind !== "meeting" || answer.status !== "accepted")) throw new Problem(400, "invalid_input");
+      await check?.(q);
       await q.query("UPDATE requests SET status = $2, reply = $3, meeting = $4::jsonb, mail = 'none', answered_at = now(), seen_at = coalesce(seen_at, now()) WHERE id = $1",
         [id, answer.status, answer.reply, answer.meeting && JSON.stringify(answer.meeting)]);
       await store.audit(by, "request.answered", { status: answer.status }, q);

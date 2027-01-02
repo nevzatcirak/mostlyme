@@ -366,10 +366,13 @@ export const migrations: string[][] = [
     // Answers the owner is working on in Telegram, and which request a message there is about.
     `CREATE TABLE telegram_drafts (
       id bigserial PRIMARY KEY, request_id bigint REFERENCES requests(id) ON DELETE CASCADE, instruction text NOT NULL, answer jsonb,
+      -- When the request had been answered as the draft was begun. Another answer since then makes the draft useless.
+      answered_before timestamptz,
       state text NOT NULL CHECK (state IN ('pick', 'ready', 'used', 'old')), created_at timestamptz NOT NULL DEFAULT now()
     )`,
     `CREATE TABLE telegram_messages (
-      message_id bigint PRIMARY KEY, request_id bigint NOT NULL REFERENCES requests(id) ON DELETE CASCADE, draft_id bigint REFERENCES telegram_drafts(id) ON DELETE SET NULL
+      chat text NOT NULL, message_id bigint NOT NULL, request_id bigint NOT NULL REFERENCES requests(id) ON DELETE CASCADE, draft_id bigint REFERENCES telegram_drafts(id) ON DELETE SET NULL,
+      PRIMARY KEY (chat, message_id)
     )`,
   ],
 ];
