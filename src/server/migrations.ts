@@ -400,4 +400,17 @@ export const migrations: string[][] = [
     // Older summaries were written from cut messages. Those of the last month are written once more.
     `UPDATE conversations SET summary_upto = 0, summary_retry_at = NULL WHERE updated_at > now() - interval '30 days'`,
   ],
+  [
+    // How an answer came about: names, numbers and ids, never words of anybody. It goes with the conversation.
+    `CREATE TABLE traces (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, message_id bigint NOT NULL UNIQUE REFERENCES messages(id) ON DELETE CASCADE,
+      version text NOT NULL, outcome text NOT NULL CHECK (outcome IN ('ok', 'limit', 'stopped', 'error')),
+      duration_ms int NOT NULL, first_ms int, created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE TABLE trace_steps (
+      trace_id bigint NOT NULL REFERENCES traces(id) ON DELETE CASCADE, seq int NOT NULL,
+      kind text NOT NULL CHECK (kind IN ('small', 'main', 'backup', 'tool')), name text NOT NULL,
+      duration_ms int NOT NULL, tokens int, fact_ids bigint[] NOT NULL DEFAULT '{}', error text, PRIMARY KEY (trace_id, seq)
+    )`,
+  ],
 ];

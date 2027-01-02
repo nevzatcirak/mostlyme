@@ -39,6 +39,7 @@ import type { Get } from "./pages.js";
 import { Requests } from "./requests.js";
 import { TelegramReplies } from "./telegram.js";
 import { Store, type Actor } from "./store.js";
+import { VERSION } from "./version.js";
 import { TodayPage } from "./today.js";
 import { VISITOR_DAYS, Visitors, type Visitor } from "./visitors.js";
 
@@ -71,7 +72,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   const telegram = new TelegramReplies(store, notifier, requests, llm, http);
   const keys = new AccessKeys(store);
   const oauth = new OAuth(store, vault, env.publicUrl, env.adminUrl ?? env.publicUrl);
-  const chat = new Chat(store, visitors, new Agent(store, llm, models ?? openModel(providers)), requests, (event) => notifier.notify(event), pages);
+  const chat = new Chat(store, visitors, new Agent(store, llm, models ?? openModel(providers)), requests, (event) => notifier.notify(event), pages, VERSION);
   // The dashboard's own port marks its requests, see main.ts. A header could be forged, a port cannot.
   const atDashboard = (c: Context) => !env.adminUrl || (c.env as { dashboard?: boolean } | undefined)?.dashboard === true;
   const base = (c: Context) => (env.adminUrl && atDashboard(c) ? env.adminUrl : env.publicUrl);
@@ -592,7 +593,6 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.28.0";
 /** What the public address answers when the dashboard has its own. */
 const VISITOR_API = /^\/api\/(health|status|chat|requests|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
 const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;

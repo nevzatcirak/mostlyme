@@ -101,6 +101,18 @@ Only you can open the dashboard. Everyone else gets the assistant, also after si
 
 Visitors get a plain answer and the public links that belong to it. What each claim rests on is for you: open the conversation in the dashboard and every claim carries a numbered note. The model picks the notes, and code removes any that point to a fact it was not given. For GitHub sign-in by visitors, tick "Let other people's accounts use this app" when you create the GitHub App.
 
+## See how well it answers
+
+Open a conversation and choose **How this answer came about** under an answer: which model wrote it, what it looked up, how long it took and what it cost. Nothing that was said is kept there.
+
+Before you change a model, ask it sixty questions with known answers, about two people who do not exist:
+
+```bash
+docker compose run --rm -T --no-deps app node dist/server/eval/main.js > answers.md
+```
+
+It runs beside the assistant, in a container of its own, and needs about 900 MB of memory. It uses your models and costs up to three million tokens with your provider, apart from the assistant's daily limit. `--times 1` is a cheaper first look, `--group privacy` asks only one kind. When a single answer tells something private, the round does not pass ([ADR 0019](docs/adr/0019-questions-with-known-answers.md)).
+
 ## Only the assistant in public
 
 The dashboard can live on its own port, so the public address has no sign-in page and no administration at all:

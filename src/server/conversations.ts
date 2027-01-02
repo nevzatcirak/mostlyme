@@ -5,6 +5,7 @@ import type { Llm } from "./llm.js";
 import { Problem } from "./problem.js";
 import { Reader, type Viewer } from "./reader.js";
 import type { Store } from "./store.js";
+import { readTraces } from "./trace.js";
 import { keepNotes, type Noted } from "./today.js";
 
 /** Where a page of conversations ends. */
@@ -91,14 +92,17 @@ export class Conversations {
     const [found] = await db.query(
       `SELECT ${COLUMNS} FROM conversations c WHERE c.id = $1`, [id]);
     if (!found) throw new Problem(404, "not_found");
-    const messages = await db.query("SELECT role, content, facts::text[], created_at FROM messages WHERE conversation_id = $1 ORDER BY id", [id]);
+    const messages = await db.query("SELECT id::text, role, content, facts::text[], created_at FROM messages WHERE conversation_id = $1 ORDER BY messages.id", [id]);
+    const traces = await readTraces(db, id);
+    // Under the answer, or under the question when none came.
+    const how = (i: number) => { const { id: own, role } = messages[i]!; return role === "assistant" ? traces.get(messages[i - 1]?.id) : messages[i + 1]?.role === "assistant" ? undefined : traces.get(own); };
     // Notes look as they did for the visitor: only facts this visitor's access allowed.
     const known = new Map((await new Reader(this.store, found.rank as Viewer).byIds(messages.flatMap((m) => m.facts.map((f: string) => `f${f}`)))).map((f) => [f.id, f]));
     return {
       ...row(found),
-      thread: messages.map((m) => ({
+      thread: messages.map((m, i) => ({
         role: m.role, content: m.content, at: new Date(m.created_at).toISOString(),
-        facts: m.facts.flatMap((f: string) => known.get(`f${f}`) ?? []),
+        facts: m.facts.flatMap((f: string) => known.get(`f${f}`) ?? []), ...(how(i) && { how: how(i) }),
       })),
     };
   }

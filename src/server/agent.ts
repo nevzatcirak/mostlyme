@@ -10,6 +10,8 @@ import { makeLibrary, FENCE } from "../shared/answer.js";
 import { createLibrary, defineComponent } from "@openuidev/lang-core";
 import { pageUrl, type Page } from "./pages.js";
 import { Problem } from "./problem.js";
+import { Missing, toolsFor } from "./tools.js";
+import { factIds, Trace } from "./trace.js";
 import type { Reader } from "./reader.js";
 import type { Store } from "./store.js";
 
@@ -27,7 +29,8 @@ const HAND_OVER = "HANDOVER";
 export class Agent {
   constructor(private store: Store, private llm: Llm, private open: OpenModel) {}
 
-  async *answer(history: Turn[], reader: Reader, signal: AbortSignal, about: { more?: boolean; sent?: SentRequest[]; /** Opens a page for this visitor. */ open?: (url: URL) => Promise<Page> } = {}): AsyncGenerator<AgentEvent> {
+  async *answer(history: Turn[], reader: Reader, signal: AbortSignal, about: { more?: boolean; sent?: SentRequest[]; /** Opens a page for this visitor. */ open?: (url: URL) => Promise<Page>; /** Notes how the answer comes about. */ trace?: Trace } = {}): AsyncGenerator<AgentEvent> {
+    const trace = about.trace ?? new Trace();
     const { main, fast, fallback } = await this.store.get("models");
     if (!main) throw new Problem(409, "model_missing");
     const messages = history.map((t) => (t.role === "visitor" ? new HumanMessage(t.content) : new AIMessage(t.content)));
@@ -43,7 +46,7 @@ export class Agent {
       const card = await give({ profile, projects: await reader.projects() }, reader, cited);
       let spoke = false;
       try {
-        for await (const event of this.quick(await this.open(fast), fast.model, system, card, messages, cited, signal)) {
+        for await (const event of this.quick(await this.open(fast), fast.model, system, card, messages, cited, signal, trace)) {
           if (event === HAND_OVER) break;
           spoke = true;
           yield event;
@@ -58,7 +61,7 @@ export class Agent {
     cited.reset();
     let spoke = false;
     try {
-      for await (const event of this.research(await this.open(main), main.model, system, messages, reader, cited, signal, pages)) {
+      for await (const event of this.research(await this.open(main), main.model, "main", trace, system, messages, reader, cited, signal, pages)) {
         if (event.type === "text") spoke = true;
         else if (event.type === "redo") spoke = false;
         yield event;
@@ -68,18 +71,19 @@ export class Agent {
       if (signal.aborted || e instanceof Problem || spoke || !fallback) throw e;
       console.error(`Main model failed, using the backup: ${(e as Error).message}`);
       cited.reset();
-      yield* this.research(await this.open(fallback), fallback.model, system, messages, reader, cited, signal, pages);
+      yield* this.research(await this.open(fallback), fallback.model, "backup", trace, system, messages, reader, cited, signal, pages);
     }
   }
 
-  private async *quick(model: BaseChatModel, name: string, system: string, card: string, messages: BaseMessage[], cited: Citations, signal: AbortSignal): AsyncGenerator<AgentEvent | typeof HAND_OVER> {
+  private async *quick(model: BaseChatModel, name: string, system: string, card: string, messages: BaseMessage[], cited: Citations, signal: AbortSignal, trace: Trace): AsyncGenerator<AgentEvent | typeof HAND_OVER> {
     await this.llm.checkBudget();
     const prompt = new SystemMessage(`${system}
 
 You have one card with a short profile. If it does not fully answer the question, or the question needs comparison, judgement or detail, or a component (timeline, project cards, table, grouped skills) would help, or it is about a job or a role somebody wants to fill, or the visitor wants to meet, be contacted or leave a message, reply with the single word ${HAND_OVER}.
 <card>${card}</card>`);
     let whole: AIMessageChunk | undefined, held = "", open = false;
-    let tokens = 0;
+    let tokens = 0, error: unknown;
+    const end = trace.begin("small", name);
     try {
       for await (const chunk of await model.stream([prompt, ...messages], { signal })) {
         whole = whole ? whole.concat(chunk) : chunk;
@@ -91,16 +95,17 @@ You have one card with a short profile. If it does not fully answer the question
         open = true;
         yield* cited.write(held.trimStart());
       }
-    } finally {
+    } catch (e) { error = e; throw e; } finally {
       // An answer that was stopped halfway has been paid for too.
       tokens = await this.count(whole, [prompt, ...messages]);
+      end({ tokens, error });
     }
     if (!open) { yield HAND_OVER; return; }
     yield* cited.flush();
     yield { type: "end", model: name, tokens, facts: cited.used() };
   }
 
-  private async *research(model: BaseChatModel, name: string, system: string, messages: BaseMessage[], reader: Reader, cited: Citations, signal: AbortSignal, pages: Pages | null): AsyncGenerator<AgentEvent> {
+  private async *research(model: BaseChatModel, name: string, role: "main" | "backup", trace: Trace, system: string, messages: BaseMessage[], reader: Reader, cited: Citations, signal: AbortSignal, pages: Pages | null): AsyncGenerator<AgentEvent> {
     const { modelCallsPerTurn } = await this.store.get("limits");
     let tokens = 0, calls = 0;
     const meter = createMiddleware({
@@ -108,15 +113,24 @@ You have one card with a short profile. If it does not fully answer the question
       wrapModelCall: async (request, handler) => {
         await this.llm.checkBudget();
         // The last allowed call has to be an answer, not another search.
-        const reply = await this.paid(request.messages, async () => handler(++calls < modelCallsPerTurn ? request : { ...request, toolChoice: "none" }));
-        if (AIMessage.isInstance(reply)) tokens += await this.count(reply, request.messages);
-        return reply;
+        const end = trace.begin(role, name);
+        try {
+          const reply = await handler(++calls < modelCallsPerTurn ? request : { ...request, toolChoice: "none" });
+          const used = AIMessage.isInstance(reply) ? await this.count(reply, request.messages) : 0;
+          tokens += used;
+          end({ tokens: used });
+          return reply;
+        } catch (error) {
+          // A call that was stopped or failed is counted by the size of what was sent, because no usage arrives for it.
+          end({ tokens: await this.count(undefined, request.messages), error });
+          throw error;
+        }
       },
     });
     const drafts: RequestDraft[] = [], unread: LinkKind[] = [];
     const { requests } = await this.store.get("sharing");
     const agent = createAgent({
-      model, tools: [...await tools(reader, cited), ...(requests ? [requestForm(drafts)] : []), ...(pages ? [pageTool(pages, unread)] : [])], systemPrompt: system,
+      model, tools: [...await tools(reader, cited, trace), ...(requests ? [requestForm(drafts, trace)] : []), ...(pages ? [pageTool(pages, unread, trace)] : [])], systemPrompt: system,
       middleware: [modelCallLimitMiddleware({ runLimit: modelCallsPerTurn, exitBehavior: "end" }), meter],
     });
     const stream = await agent.stream({ messages }, { streamMode: ["messages", "updates"], signal, recursionLimit: modelCallsPerTurn * 6 + 10 });
@@ -150,10 +164,6 @@ You have one card with a short profile. If it does not fully answer the question
     yield { type: "end", model: name, tokens, facts: cited.used() };
   }
 
-  /** Counts a call that was stopped or failed by the size of what was sent, because no usage arrives for it. */
-  private async paid<T>(sent: BaseMessage[], call: () => Promise<T>) {
-    try { return await call(); } catch (e) { await this.count(undefined, sent); throw e; }
-  }
   private async count(reply: AIMessage | AIMessageChunk | undefined, sent: BaseMessage[]) {
     const tokens = reply?.usage_metadata?.total_tokens ?? Math.ceil((sent.reduce((n, m) => n + m.text.length, 0) + (reply?.text.length ?? 0)) / 4);
     await this.llm.record(tokens);
@@ -213,8 +223,8 @@ const LINK_KINDS = ["job_ad", "post", "article", "project", "profile", "other"] 
 type LinkKind = (typeof LINK_KINDS)[number];
 
 /** The model has to say what it understood before it may open anything. Writing it down first keeps it from jumping at a word. */
-function pageTool({ given, open }: Pages, unread: LinkKind[]) {
-  return tool(async ({ url, kind }) => {
+function pageTool({ given, open }: Pages, unread: LinkKind[], trace: Trace) {
+  return tool(trace.tool("read_page", async ({ url, kind }: { url: string; kind: LinkKind }) => {
     const wanted = given.get(pageUrl(url)?.href ?? "");
     if (!wanted) return "Only an address that the visitor wrote can be opened.";
     const page = await open(wanted);
@@ -223,7 +233,7 @@ function pageTool({ given, open }: Pages, unread: LinkKind[]) {
     const why = page.why === "closed" ? "This site does not let assistants read its pages." : "There was nothing readable at this address.";
     return kind !== "job_ad" ? `${why} Say so in one friendly sentence and ask them to tell you what it says or to paste the text. Do not call it a job ad and do not guess what it says.`
       : `${why} A box for the text is now in front of the visitor. Tell them so in one or two friendly sentences, and that you will go through it at once when they paste the text there. Do not apologise at length and do not guess what the page says.`;
-  }, { name: "read_page", description: "Reads the page at an address the visitor wrote.", schema: z.object({
+  }), { name: "read_page", description: "Reads the page at an address the visitor wrote.", schema: z.object({
     wants: z.string().describe("First: what the visitor wants to know, in one sentence, as they mean it"),
     kind: z.enum(LINK_KINDS).describe("What is at the address, judged by the address and by what they say about it. `job_ad` only when one of them clearly points to a vacancy, such as a careers page. `post` for social media. `other` when you cannot tell"),
     url: z.string().describe("Exactly as the visitor wrote it"),
@@ -238,40 +248,22 @@ async function* unwrapped<T>(stream: AsyncIterable<T>) {
 /** What the model gets to read. Every fact id in it may be cited from then on. */
 async function give(value: unknown, reader: Reader, cited: Citations) {
   const json = JSON.stringify(value);
-  // Quotes inside texts are escaped, so a document cannot smuggle in an id.
-  cited.offer(await reader.byIds([...json.matchAll(/"id":"(f\d+)"/g)].map((m) => m[1]!)));
+  cited.offer(await reader.byIds(factIds(json)));
   return json;
 }
 
-async function tools(reader: Reader, cited: Citations) {
-  const show = (value: unknown) => give(value, reader, cited);
-  const accounts = await reader.accounts();
-  return [
-    ...(accounts.some((a) => a.postsInListPosts || a.numbers) ? [tool(async ({ sort }) => show({ accounts: await reader.accounts(), posts: await reader.posts({ sort, limit: 15 }) }),
-      { name: "list_posts", description: "What they shared on their social media accounts, with the address of each post, and the accounts' numbers where this visitor may see them. Nothing here has an id to cite. If a number is not there, you do not share it.", schema: z.object({ sort: z.enum(["newest", "views"]).default("newest") }) })] : []),
-    tool(async () => show(await reader.profile()),
-      { name: "get_profile", description: "Name, summary, skills, personal side (interests, teams, pages they run), contact, and links to profiles elsewhere.", schema: z.object({}) }),
-    tool(async () => show(await reader.experience()),
-      { name: "get_experience", description: "Work, volunteering, education, memberships, certifications, awards, talks and publications, newest first.", schema: z.object({}) }),
-    tool(async () => show(await reader.projects()),
-      { name: "list_projects", description: "All projects with a short description and the technologies they use.", schema: z.object({}) }),
-    tool(async () => show(await reader.publications()),
-      { name: "list_publications", description: "Articles and other things they wrote, newest first, with a summary, topics and address. In a component, show them as Projects.", schema: z.object({}) }),
-    tool(async ({ id }) => show((await reader.project(id)) ?? "No such project."),
-      { name: "get_project", description: "Everything about one project.", schema: z.object({ id: z.string().describe("id from list_projects") }) }),
-    tool(async ({ query }) => show(await reader.search(query, 30)),
-      { name: "search_facts", description: "Search facts by keyword. Try synonyms before concluding that something is unknown.", schema: z.object({ query: z.string() }) }),
-    tool(async ({ requirements }) => show(await Promise.all(requirements.map(async ({ name, words }) => ({ requirement: name, found: await reader.searchEach([name, ...words], Math.max(8, words.length + 1)) })))),
-      { name: "match_requirements", description: "Looks up what is known about each requirement of a job, all in one call.", schema: z.object({
-        requirements: z.array(z.object({ name: z.string(), words: z.array(z.string()).min(1).max(8).describe("Terms to look for, one name each: every product, standard or skill in the requirement, then synonyms and closely related things. Never general words like \"experience\".") })).min(1).max(12),
-      }) }),
-  ];
+async function tools(reader: Reader, cited: Citations, trace: Trace) {
+  const offered = await Promise.all(toolsFor("chat").map(async (t) => ({ t, here: !t.offered || (await t.offered(reader)) })));
+  return offered.filter((x) => x.here).map(({ t }) => tool(trace.tool(t.name, async (input: unknown) => {
+    const value = await t.run(input, reader, undefined);
+    return give(value instanceof Missing ? value.text : value, reader, cited);
+  }), { name: t.name, description: t.on.chat!, schema: t.input ?? z.object({}) }));
 }
 
 /** Puts a form in front of the visitor. Nothing is stored or sent here: that takes the visitor's own click. */
-function requestForm(drafts: RequestDraft[]) {
+function requestForm(drafts: RequestDraft[], trace: Trace) {
   const line = (max: number, about: string) => z.string().default("").describe(about).transform((s) => s.trim().slice(0, max));
-  return tool(async (draft) => { drafts.splice(0, drafts.length, draft); return "The form is now in front of the visitor, filled in with this. Nothing has been sent. Ask them, in one sentence, to complete and send it, without naming a button."; }, {
+  return tool(trace.tool("offer_request", async (draft: RequestDraft) => { drafts.splice(0, drafts.length, draft); return "The form is now in front of the visitor, filled in with this. Nothing has been sent. Ask them, in one sentence, to complete and send it, without naming a button."; }), {
     name: "offer_request", description: "Shows the visitor a form to ask for a meeting or leave a message. Use only what the visitor told you.",
     schema: z.object({
       kind: z.enum(["meeting", "message"]), name: line(80, "The visitor's name alone, without words like \"I am\". Empty when they did not say it"), email: line(254, "The visitor's email address. Empty when they did not say it"),
