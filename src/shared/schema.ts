@@ -262,4 +262,11 @@ export type ConversationFilter = (typeof CONVERSATION_FILTERS)[number];
 export const ConversationAction = z.strictObject({ ids: z.array(z.uuid()).min(1).max(500), action: z.enum(["star", "unstar", "read", "unread", "delete"]), /** With "read": the time of the last message that was shown. */ until: z.iso.datetime().optional() });
 export type ConversationAction = z.infer<typeof ConversationAction>;
 export type ConversationPage = { items: ConversationRow[]; next: string | null };
-export type ConversationDetail = ConversationRow & { thread: (ChatMessage & { at: string })[] };
+export type ConversationDetail = ConversationRow & { thread: (ChatMessage & { at: string; how?: Answered })[] };
+export const TRACE_ROLES = ["small", "main", "backup", "tool"] as const;
+export type TraceRole = (typeof TRACE_ROLES)[number];
+/** How an answer came about, for the owner. `facts` counts what a tool found, and `firstMs` is when the words began. */
+export type Answered = {
+  version: string; outcome: "ok" | "limit" | "stopped" | "error"; ms: number; firstMs: number | null;
+  steps: { kind: TraceRole; name: string; ms: number; tokens: number | null; facts: number; error: string | null }[];
+};

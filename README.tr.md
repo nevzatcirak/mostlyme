@@ -69,6 +69,18 @@ Paneli yalnızca sen açabilirsin. Diğer herkes, giriş yapsa bile yalnızca as
 
 Ziyaretçi sade bir cevap ve varsa herkese açık bağlantıları görür. Neyin neye dayandığını yalnızca sen, paneldeki konuşmada numaralı notlarla görürsün. Dayanakları model seçer; modele verilmemiş bir bilgiyi gösterenleri kod siler. Ziyaretçilerin GitHub ile girebilmesi için GitHub uygulamasını oluştururken "Uygulamayı başka hesaplar da kullanabilsin" seçeneğini işaretle.
 
+## Ne kadar iyi cevap veriyor
+
+Bir konuşmayı açıp cevabın altındaki **Bu cevap nasıl oluştu** satırına bas: hangi modelin yazdığını, neye baktığını, ne kadar sürdüğünü ve kaç token harcadığını görürsün. Konuşulanlar orada tutulmaz.
+
+Model değiştirmeden önce ona, gerçekte var olmayan iki kişi hakkında cevabı belli altmış soru sor:
+
+```bash
+docker compose run --rm -T --no-deps app node dist/server/eval/main.js > answers.md
+```
+
+Asistanın yanında, kendi konteynerinde çalışır ve yaklaşık 900 MB bellek ister. Senin modellerini kullanır; sağlayıcında en fazla üç milyon token harcar ve asistanın günlük sınırından düşmez. `--times 1` daha ucuz bir ilk bakış, `--group privacy` tek bir konu içindir. Tek bir cevap bile gizli bir şey söylerse sonuç geçmez ([ADR 0019](docs/adr/0019-questions-with-known-answers.md)).
+
 ## Dışarıya yalnızca asistan
 
 Panel kendi portunda çalışabilir. O zaman dışarıya açık adreste ne giriş sayfası ne de yönetim bulunur:

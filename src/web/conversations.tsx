@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { CONVERSATION_FILTERS, type ConversationAction, type ConversationDetail, type ConversationFilter, type ConversationPage, type ConversationRow, type Retention, type Status } from "../shared/schema.js";
+import { CONVERSATION_FILTERS, type Answered, type ConversationAction, type ConversationDetail, type ConversationFilter, type ConversationPage, type ConversationRow, type Retention, type Status } from "../shared/schema.js";
 import { api } from "./api.js";
 import { Answer } from "./answer.js";
 import { brief } from "./dates.js";
@@ -184,12 +184,41 @@ function Thread({ status, id, back, starred, onChange }: { status: Status; id: s
                 <li key={i} className={m.role}>
                   <span className="unseen">{m.role === "visitor" ? who(c) : status.assistant.name}</span>
                   {m.role === "visitor" ? <p>{m.content}</p> : <Answer message={m} proof />}
+                  {m.how && <How how={m.how} answered={m.role === "assistant"} />}
                 </li>
               ))}
             </ol>
           </article>
         )}
       </Loaded>
+    </>
+  );
+}
+
+/** Which model answered, what it looked up, how long it took and what it cost. */
+function How({ how, answered }: { how: Answered; /** Whether there are words above it. */ answered: boolean }) {
+  const t = useT();
+  const { locale } = useContext(LocaleContext);
+  const seconds = (ms: number) => t("how.seconds", { n: (ms / 1000).toLocaleString(locale, { maximumFractionDigits: 1 }) });
+  const count = (n: number) => n.toLocaleString(locale);
+  const tokens = how.steps.reduce((n, s) => n + (s.tokens ?? 0), 0);
+  // A small model that is followed by another one handed the question over.
+  const handedOver = (i: number) => how.steps[i]!.kind === "small" && !how.steps[i]!.error && i + 1 < how.steps.length;
+  return (
+    <>
+      {!answered && <p className="unanswered">{t(`how.${how.outcome === "ok" ? "error" : how.outcome}`)}</p>}
+      <details className="notes">
+        <summary>{t("how.title")}</summary>
+        <ol>
+          {how.steps.map((s, i) => (
+            <li key={i}>
+              {s.kind === "tool" ? t(`how.tool.${s.name}` as "how.tool.get_profile") : t(handedOver(i) ? "how.handedOver" : `how.${s.kind}`, { model: s.name })}
+              <small>{[s.ms >= 50 && seconds(s.ms), s.tokens !== null && t("how.tokens", { n: count(s.tokens) }), s.kind === "tool" && s.facts > 0 && t("how.facts", { n: count(s.facts) }), s.error && t("how.failed")].filter(Boolean).join(" · ")}</small>
+            </li>
+          ))}
+        </ol>
+        <small>{[t("how.total", { time: seconds(how.ms) }), how.firstMs !== null && t("how.first", { time: seconds(how.firstMs) }), t("how.tokens", { n: count(tokens) }), how.version && t("how.version", { version: how.version })].filter(Boolean).join(" · ")}</small>
+      </details>
     </>
   );
 }
