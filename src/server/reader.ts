@@ -9,6 +9,11 @@ export type Viewer = 1 | 2 | 3 | 9;
 type Row = Statement & { subjectId: string; objectId: string | null; subjectIsOwner: boolean; subjectType: string; objectType: string | null };
 
 /** The only way the graph leaves this instance. Every query is limited to what this viewer may see. */
+export const POST_ORDERS = ["newest", "views", "likes", "comments"] as const;
+type PostOrder = (typeof POST_ORDERS)[number];
+/** Told to the owner's AI tool, so it can tell them what to do instead of guessing. */
+const NO_NUMBERS = "The account's token may not read views, reach, saves, shares, watch time and audience. They are missing, or old if an earlier token could read them. This is not a privacy setting. The user has to make a new token that includes the insights permission (instagram_manage_insights, or instagram_business_manage_insights for a token of the Instagram account itself) and connect the account again in the dashboard, under the account's settings.";
+
 export class Reader {
   constructor(private store: Store, private viewer: Viewer) {}
 
@@ -55,12 +60,12 @@ export class Reader {
   }
 
   /** What was shared on connected accounts. Sorting by views says something about views, so it works only where those may be seen. */
-  async posts({ account = null, sort = "newest", limit = 20 }: { account?: string | null; sort?: "newest" | "views"; limit?: number } = {}) {
+  async posts({ account = null, sort = "newest", limit = 20, skip = 0 }: { account?: string | null; sort?: PostOrder; limit?: number; skip?: number } = {}) {
     const rows = await this.store.db.query(
       `SELECT l.id::text AS account, l.site, p.url, p.kind, p.caption, p.at, CASE WHEN x.stats_rank <= $1 THEN p.stats END AS stats
        FROM posts p JOIN links l ON l.id = p.link_id JOIN account_access x ON x.id = l.id
        WHERE x.posts_rank <= $1 AND ($2::bigint IS NULL OR l.id = $2::bigint)
-       ORDER BY CASE WHEN $3 AND x.stats_rank <= $1 THEN (p.stats->>'views')::bigint END DESC NULLS LAST, p.at DESC LIMIT $4`, [this.viewer, account, sort === "views", limit]);
+       ORDER BY CASE WHEN x.stats_rank <= $1 THEN (p.stats->>$3::text)::bigint END DESC NULLS LAST, p.at DESC, p.post_id LIMIT $4 OFFSET $5`, [this.viewer, account, sort === "newest" ? null : sort, limit, skip]);
     return rows.map((r) => ({ account: r.account as string, site: r.site as string, address: r.url as string, kind: r.kind as string, text: r.caption as string, shared: new Date(r.at).toISOString(), ...(r.stats && { numbers: r.stats as Record<string, number> }) }));
   }
 
@@ -74,7 +79,7 @@ export class Reader {
         `SELECT p.url, p.kind, p.caption, p.at, p.stats, p.detail, (SELECT (d.stats->>'views')::float8 FROM post_days d WHERE d.link_id = p.link_id AND d.post_id = p.post_id AND d.day BETWEEN current_date - 10 AND current_date - 6 ORDER BY d.day DESC LIMIT 1) AS before
          FROM posts p WHERE p.link_id = $1 ORDER BY p.at DESC`, [a.id]) as PostRow[];
       const days = await db.query("SELECT day::text, followers, numbers FROM account_days WHERE link_id = $1 AND day >= current_date - $2::int ORDER BY account_days.day", [a.id, span * 2 + 1]) as DayRow[];
-      return { account: a.id as string, site: a.site as string, address: a.url as string, asOf: a.read_at && new Date(a.read_at).toISOString(), mayReadNumbers: a.insights as boolean, ...analyze({ posts, days, audience: a.audience, now: new Date(), span, zone }) };
+      return { account: a.id as string, site: a.site as string, address: a.url as string, asOf: a.read_at && new Date(a.read_at).toISOString(), mayReadNumbers: a.insights as boolean, ...(!a.insights && { missing: NO_NUMBERS }), ...analyze({ posts, days, audience: a.audience, now: new Date(), span, zone }) };
     }));
   }
 

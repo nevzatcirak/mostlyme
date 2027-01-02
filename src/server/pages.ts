@@ -70,6 +70,10 @@ export function allowed(robots: string, path: string) {
       if (!naming) groups.push({ names: [], rules: [] });
       groups.at(-1)!.names.push(value.toLowerCase());
       naming = true;
+    } else if (key === "content-signal") {
+      // The newer way to say that a page is not meant for an AI to read.
+      naming = false;
+      if (/\bai-input\s*=\s*no\b/i.test(value) && groups.length) groups.at(-1)!.rules.push([false, "/"]);
     } else if (key === "allow" || key === "disallow") {
       naming = false;
       if (value && groups.length) groups.at(-1)!.rules.push([key === "allow", value]);
@@ -98,6 +102,8 @@ export async function readPage(start: URL, get: Get, signal?: AbortSignal): Prom
   const stop = signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS);
   let url: URL | null = start;
   try {
+    const post = postAddress(start);
+    if (post) return await readPost(post, get, stop);
     for (let hop = 0; url && hop < MAX_HOPS; hop++) {
       const robots = await get(new URL("/robots.txt", url), stop);
       // No such file means no wishes. A server in trouble cannot say, and then the answer is no.
@@ -112,6 +118,19 @@ export async function readPage(start: URL, get: Get, signal?: AbortSignal): Prom
     }
   } catch { /* Whatever went wrong, there is nothing to read. */ }
   return { ok: false, why: "failed" };
+}
+
+/** X closes its pages to programs, but has an open service for quoting a public post elsewhere, which needs no account. */
+function postAddress(url: URL) {
+  const id = /^(?:www\.|mobile\.)?(?:x|twitter)\.com$/.test(url.hostname) && /^\/(\w{1,20})\/status\/(\d{1,20})/.exec(url.pathname);
+  return id ? `https://x.com/${id[1]}/status/${id[2]}` : null;
+}
+async function readPost(address: string, get: Get, stop: AbortSignal): Promise<Page> {
+  const res = await get(new URL(`https://publish.x.com/oembed?${new URLSearchParams({ url: address, omit_script: "true", dnt: "true" })}`), stop);
+  if (res.status === 403) return { ok: false, why: "closed" };
+  const { html, author_name: author } = res.status === 200 ? JSON.parse(res.body) : {};
+  const text = typeof html === "string" ? readable(html).text : "";
+  return text ? { ok: true, title: `Post on X by ${typeof author === "string" ? author.slice(0, 100) : "somebody"}`, text: text.slice(0, MAX_TEXT) } : { ok: false, why: "failed" };
 }
 
 // ---- From a page to its words ----

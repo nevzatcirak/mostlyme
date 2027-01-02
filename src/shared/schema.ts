@@ -209,7 +209,7 @@ export type ChatEvent =
   | { type: "text"; text: string }
   /** The visitor wants something from the owner. The form is drawn from this, and only the visitor can send it. */
   | { type: "request"; draft: RequestDraft }
-  /** A page could not be read, so the visitor gets a box to paste its text into. */
+  /** A job ad could not be read, so the visitor gets a box to paste its text into. */
   | { type: "paste" }
   /** What was said so far led to a search, so the answer starts over. */
   | { type: "redo" }
