@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { VISIBILITIES, type AccessKey, type Invite, type Sharing, type Status, type Visibility } from "../shared/schema.js";
 import { api } from "./api.js";
+import { GoogleClient } from "./google-client.js";
 import { useLocale, useT } from "./i18n.js";
 import { Icon } from "./icons.js";
 import { Copy, Field, Form, Loaded, Notice, Sheet, useAction, useLoad, Views } from "./ui.js";
@@ -18,7 +19,7 @@ export function SharingPage({ status, view, onSaved }: { status: Status; view?: 
       <h1>{t("nav.sharing")}</h1>
       <Views label={t("nav.sharing")} at={at} items={VIEWS.map((x) => ({ id: x, label: t(`sharing.${x}`), href: `#sharing/${x === "mcpView" ? "mcp" : x}` }))}>
         <Loaded of={loaded}>
-          {(value) => at === "access" ? <Access value={value} status={status} save={save} />
+          {(value) => at === "access" ? <Access value={value} status={status} save={save} onSaved={onSaved} />
             : at === "invites" ? <Invites open={value.chat} />
             : at === "mcpView" ? <Mcp value={value} status={status} save={save} />
             : <Contact value={value} save={save} />}
@@ -30,7 +31,7 @@ export function SharingPage({ status, view, onSaved }: { status: Status; view?: 
 
 type Props = { value: Sharing; save(next: Sharing): Promise<void> };
 
-type Toggle = "chat" | "mcp" | "requests";
+type Toggle = "chat" | "mcp" | "requests" | "pages";
 /** A switch that is saved at once. It moves right away and returns if the server refuses. */
 function useSwitches({ value, save }: Props) {
   const t = useT();
@@ -43,8 +44,10 @@ function useSwitches({ value, save }: Props) {
   return { toggle, action };
 }
 
-function Access({ value, status, save }: Props & { status: Status }) {
+function Access({ value, status, save, onSaved }: Props & { status: Status; onSaved(): void }) {
   const t = useT();
+  const [google, setGoogle] = useState(false);
+  const on = (p: "github" | "google") => status.visitor.logins.includes(p);
   const { toggle, action } = useSwitches({ value, save });
   return (
     <>
@@ -54,7 +57,16 @@ function Access({ value, status, save }: Props & { status: Status }) {
           {(p) => <select {...p} value={value.chatFor} disabled={action.busy} onChange={(e) => { const chatFor = e.target.value as Sharing["chatFor"]; void action.run(() => save({ ...value, chatFor })); }}>{(["everyone", "known"] as const).map((x) => <option key={x} value={x}>{t(`sharing.chatFor.${x}`)}</option>)}</select>}
         </Field>}
         {value.chat && value.chatFor === "known" && !status.visitor.logins.length && <Notice>{t("sharing.noLogin")}</Notice>}</section>
+      {value.chat && <section className="share"><strong>{t("sharing.signIn")}</strong><small>{t("sharing.signInHint")}</small>
+        <ul className="list">
+          <li><div><strong>GitHub</strong><small>{t(on("github") ? "sharing.signInOn" : "sharing.signInNoGithub")}</small></div></li>
+          <li><div><strong>Google</strong><small>{t(on("google") ? "sharing.signInOn" : "sharing.signInOff")}</small></div><button type="button" onClick={() => setGoogle(true)}>{t(on("google") ? "change" : "sharing.signInSetUp")}</button></li>
+        </ul></section>}
       {value.chat && <section className="share">{toggle("requests")}</section>}
+      {value.chat && <section className="share">{toggle("pages")}</section>}
+      {google && <Sheet title={t("sharing.googleTitle")} onClose={() => setGoogle(false)}>
+        <GoogleClient addresses={[status.publicUrl, ...(status.owner?.provider === "google" ? [location.origin] : [])]} submit={t("save")} onSaved={async () => { setGoogle(false); onSaved(); }} />
+      </Sheet>}
     </>
   );
 }

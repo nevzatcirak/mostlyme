@@ -1,6 +1,7 @@
 import type { ChatEvent, ChatState } from "../shared/schema.js";
 import type { Agent, Turn } from "./agent.js";
 import type { NotifyEvent } from "./notify.js";
+import { openPage, readPage, type Get, type Page } from "./pages.js";
 import { Problem } from "./problem.js";
 import { Reader } from "./reader.js";
 import type { Requests } from "./requests.js";
@@ -10,11 +11,16 @@ import type { Visitor, Visitors } from "./visitors.js";
 const HISTORY = 20;
 /** Several people can share one address, so it gets more room than one visitor. */
 const PER_ADDRESS = 5;
+/** Pages opened for one visitor a day, so nobody uses this server to call on others. */
+export const PAGES_A_DAY = 10;
+const KEEP_PAGE_MS = 15 * 60_000;
 
 /** Conversations: who may write, what is kept, and the stream of an answer. */
 export class Chat {
   private busy = new Set<string>();
-  constructor(private store: Store, private visitors: Visitors, private agent: Agent, private requests: Requests, private notify: (event: NotifyEvent) => void = () => {}) {}
+  /** Lately read pages, so that a second question about one does not open it again. */
+  private pages = new Map<string, { page: Page; until: number }>();
+  constructor(private store: Store, private visitors: Visitors, private agent: Agent, private requests: Requests, private notify: (event: NotifyEvent) => void = () => {}, private get: Get = openPage) {}
 
   /** Turns away an address that is over its limit before anything is stored for it. */
   async admit(address: string) {
@@ -44,14 +50,14 @@ export class Chat {
         await q.query("INSERT INTO messages (conversation_id, role, content) VALUES ($1, 'visitor', $2)", [id, text]);
       });
       if (!conversationId) this.notify({ kind: "conversation", ref: id, rank: visitor.rank, label: visitor.label, text });
-      return { id, run: (signal: AbortSignal) => this.run(id, visitor, signal) };
+      return { id, run: (signal: AbortSignal) => this.run(id, visitor, address, signal) };
     } catch (e) {
       this.busy.delete(visitor.id);
       throw e;
     }
   }
 
-  private async *run(id: string, visitor: Visitor & { more?: boolean }, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+  private async *run(id: string, visitor: Visitor & { more?: boolean }, address: string, signal: AbortSignal): AsyncGenerator<ChatEvent> {
     const db = this.store.db;
     let said = "";
     let end: { model: string; tokens: number; facts: string[] } | null = null;
@@ -60,7 +66,7 @@ export class Chat {
       const history = (await db.query<Turn>("SELECT role, content FROM messages WHERE conversation_id = $1 ORDER BY id DESC LIMIT $2", [id, HISTORY])).reverse();
       while (history[0]?.role === "assistant") history.shift();
       const reader = new Reader(this.store, visitor.rank);
-      for await (const event of this.agent.answer(history, reader, signal, { more: !!visitor.more && (await reader.hasMore()), sent: await this.requests.sent(id)})) {
+      for await (const event of this.agent.answer(history, reader, signal, { more: !!visitor.more && (await reader.hasMore()), sent: await this.requests.sent(id), open: (url) => this.open(url, visitor, address, signal) })) {
         if (event.type === "end") {
           end = { model: event.model, tokens: event.tokens, facts: event.facts.map((f) => f.id) };
           yield { type: "facts", facts: event.facts };
@@ -87,6 +93,16 @@ export class Chat {
       }
       await db.query("UPDATE conversations SET updated_at = now(), rank = greatest(rank, $2) WHERE id = $1", [id, visitor.rank]);
     }
+  }
+
+  private async open(url: URL, visitor: Visitor, address: string, signal: AbortSignal): Promise<Page> {
+    const now = Date.now(), kept = this.pages.get(url.href);
+    if (kept && kept.until > now) return kept.page;
+    try { await this.visitors.count([[`pages:${visitor.id}`, PAGES_A_DAY], [`pages-address:${address}`, PAGES_A_DAY * PER_ADDRESS]]); } catch { return { ok: false, why: "failed" }; }
+    const page = await readPage(url, this.get, signal);
+    for (const [key, { until }] of this.pages) if (until <= now || this.pages.size > 50) this.pages.delete(key);
+    if (page.ok) this.pages.set(url.href, { page, until: now + KEEP_PAGE_MS });
+    return page;
   }
 
   /** The visitor's latest conversation, so a reload does not lose it. */

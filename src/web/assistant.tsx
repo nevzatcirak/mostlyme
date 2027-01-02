@@ -109,6 +109,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
   const [error, setError] = useState<string | null>(pageError);
   const [form, setForm] = useState<RequestDraft | null>(null);
   const [sent, setSent] = useState<ChatState["requests"]>([]);
+  const [paste, setPaste] = useState(false);
   const running = useRef<AbortController | null>(null);
   const stage = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -133,10 +134,10 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
     return () => { current = false; running.current?.abort(); };
   }, []);
   useEffect(() => { if (pageError) setError(pageError); }, [pageError]);
-  useLayoutEffect(() => { const s = stage.current; if (s && follow.current && messages.length) s.scrollTop = s.scrollHeight; }, [messages, state, form, sent]);
+  useLayoutEffect(() => { const s = stage.current; if (s && follow.current && messages.length) s.scrollTop = s.scrollHeight; }, [messages, state, form, sent, paste]);
   useLayoutEffect(() => { const b = box.current; if (b) { b.style.height = "auto"; b.style.height = `${b.scrollHeight}px`; } }, [draft]);
 
-  const fresh = () => { setMessages([]); setConversation(null); setError(null); setForm(null); setSent([]); clearError(); if (!touch) box.current?.focus(); };
+  const fresh = () => { setMessages([]); setConversation(null); setError(null); setForm(null); setSent([]); setPaste(false); clearError(); if (!touch) box.current?.focus(); };
   const send = async (text: string) => {
     if (busy || !text.trim()) return;
     const stop = (running.current = new AbortController());
@@ -144,7 +145,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
     const answer: ChatMessage = { role: "assistant", content: "", facts: [] };
     const show = () => setMessages([...before, { role: "visitor", content: text, facts: [] }, ...(answer.content ? [{ ...answer }] : [])]);
     follow.current = true;
-    setDraft(""); setError(null); clearError(); setState("thinking"); show();
+    setDraft(""); setPaste(false); setError(null); clearError(); setState("thinking"); show();
     let finished = false;
     try {
       for await (const e of ask(text, conversation, stop.signal)) {
@@ -152,6 +153,7 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
         else if (e.type === "looking") setState("looking");
         else if (e.type === "text") { answer.content += e.text; setState("writing"); show(); }
         else if (e.type === "request") setForm((old) => (old ? merged(old, e.draft) : e.draft));
+        else if (e.type === "paste") setPaste(true);
         else if (e.type === "redo") { answer.content = ""; setState("looking"); show(); }
         else if (e.type === "facts") { answer.facts = e.facts; show(); }
         else if (e.type === "error") throw new ApiError(e.error);
@@ -196,8 +198,9 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
             </ol>
           )}
           {!busy && form && conversation && <RequestForm draft={form} set={setForm} conversation={conversation} person={person} onCancel={() => setForm(null)} onSent={(all) => { setSent(all); setForm(null); }} />}
+          {!busy && paste && <Paste onSend={(text) => void send(`${t("chat.fitDraft")}\n\n${text}`)} onCancel={() => setPaste(false)} />}
           {sent.length > 0 && <Sent requests={sent} />}
-          {!busy && !form && messages.length > 0 && status.visitor.signIn === "more" && (
+          {!busy && !form && !paste && messages.length > 0 && status.visitor.signIn === "more" && (
             <aside className="more"><p>{t("chat.more")}</p><div className="row">{status.visitor.logins.map((p) => <SignInButton key={p} provider={p} visitor />)}</div></aside>
           )}
           <p role="status" className={waiting ? "waiting" : "unseen"}>{waiting}</p>
@@ -216,5 +219,20 @@ function Chat({ status, refresh, error: pageError, clearError }: Page) {
         {messages.length === 0 && <a className="made" href={REPO_URL} target="_blank" rel="noreferrer"><Mark size={14} />{t("builtWith")}</a>}
       </div>
     </div>
+  );
+}
+
+/** For an ad on a site that keeps assistants out. */
+function Paste({ onSend, onCancel }: { onSend(text: string): void; onCancel(): void }) {
+  const t = useT();
+  const id = useId();
+  const [text, setText] = useState("");
+  return (
+    <form className="request" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onSend(text.trim()); }}>
+      <h3><Icon name="clip" /><label htmlFor={id}>{t("paste.title")}</label></h3>
+      <p><small>{t("paste.hint")}</small></p>
+      <textarea id={id} rows={6} maxLength={MAX_MESSAGE - 200} value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="row"><button className="primary" disabled={!text.trim()}>{t("paste.send")}</button><button type="button" className="quiet" onClick={onCancel}>{t("request.cancel")}</button></div>
+    </form>
   );
 }
