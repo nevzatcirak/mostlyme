@@ -93,6 +93,10 @@ Turn on the assistant page under **Sharing**. The assistant answers only from fa
 - **Signed-in visitors** also see what you share with people who show who they are, through GitHub or Google.
 - **Invited people** open a link you create for them. You can withdraw it at any time.
 
+Visitors can give the address of a job ad. The assistant reads the page when the site allows that and compares it with what it knows. For sites that keep assistants out, such as LinkedIn, it shows a box to paste the text into.
+
+Google sign-in can be added at any time under **Sharing**.
+
 Only you can open the dashboard. Everyone else gets the assistant, also after signing in. Visitors are offered a sign-in when it would show them more, and you can require one before the first question.
 
 Visitors get a plain answer and the public links that belong to it. What each claim rests on is for you: open the conversation in the dashboard and every claim carries a numbered note. The model picks the notes, and code removes any that point to a fact it was not given. For GitHub sign-in by visitors, tick "Let other people's accounts use this app" when you create the GitHub App.

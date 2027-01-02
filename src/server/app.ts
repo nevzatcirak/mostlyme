@@ -34,6 +34,7 @@ import { Providers } from "./providers.js";
 import { AccessKeys } from "./keys.js";
 import { Reader } from "./reader.js";
 import { Refresh } from "./refresh.js";
+import type { Get } from "./pages.js";
 import { Requests } from "./requests.js";
 import { TelegramReplies } from "./telegram.js";
 import { Store, type Actor } from "./store.js";
@@ -48,7 +49,7 @@ async function postLinks(reader: Reader) {
   return [...new Map(posts.map((p) => [p.address, { site: p.site, url: p.address }])).values()];
 }
 
-export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, db: Db, http: typeof fetch = fetch, clientIp: (c: Context) => string = () => "local", models?: OpenModel, notifications?: Partial<NotifierDeps>) {
+export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, db: Db, http: typeof fetch = fetch, clientIp: (c: Context) => string = () => "local", models?: OpenModel, notifications?: Partial<NotifierDeps>, pages?: Get) {
   const store = new Store(db, new Vault(env.secret));
   const auth = new Auth(db);
   const github = new GitHub(store, env.publicUrl, http, env.adminUrl);
@@ -65,7 +66,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   const requests = new Requests(store, visitors, notifier);
   const telegram = new TelegramReplies(store, notifier, requests, llm, http);
   const keys = new AccessKeys(store);
-  const chat = new Chat(store, visitors, new Agent(store, llm, models ?? openModel(providers)), requests, (event) => notifier.notify(event));
+  const chat = new Chat(store, visitors, new Agent(store, llm, models ?? openModel(providers)), requests, (event) => notifier.notify(event), pages);
   // The dashboard's own port marks its requests, see main.ts. A header could be forged, a port cannot.
   const atDashboard = (c: Context) => !env.adminUrl || (c.env as { dashboard?: boolean } | undefined)?.dashboard === true;
   const base = (c: Context) => (env.adminUrl && atDashboard(c) ? env.adminUrl : env.publicUrl);

@@ -70,6 +70,8 @@ export const Sharing = z.strictObject({
   chatFor: z.enum(["everyone", "known"]).default("everyone"),
   /** Whether visitors may ask for a meeting or leave a message. */
   requests: z.boolean().default(true),
+  /** Whether the assistant opens a page a visitor gives the address of, such as a job ad. */
+  pages: z.boolean().default(true),
   contact: z.string().trim().max(200),
   contactVisibility: z.enum(["hidden", "public", "known", "invited"]),
 });
@@ -95,7 +97,7 @@ export const defaultSettings: Settings = {
   rules: { allowedTopics: [], blockedTopics: [], instructions: "" },
   models: { main: null, fast: null, fallback: null },
   limits: { dailyTokens: 200_000, dailyMessagesPerVisitor: 30, modelCallsPerTurn: 6 },
-  sharing: { chat: false, mcp: false, chatFor: "everyone", requests: true, contact: "", contactVisibility: "hidden" },
+  sharing: { chat: false, mcp: false, chatFor: "everyone", requests: true, pages: true, contact: "", contactVisibility: "hidden" },
   onboarding: { done: false },
   refresh: { every: "off" },
   retention: { days: 90 },
@@ -205,6 +207,8 @@ export type ChatEvent =
   | { type: "text"; text: string }
   /** The visitor wants something from the owner. The form is drawn from this, and only the visitor can send it. */
   | { type: "request"; draft: RequestDraft }
+  /** A page could not be read, so the visitor gets a box to paste its text into. */
+  | { type: "paste" }
   /** What was said so far led to a search, so the answer starts over. */
   | { type: "redo" }
   | { type: "facts"; facts: Statement[] }

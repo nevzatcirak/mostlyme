@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Status } from "../shared/schema.js";
 import { api } from "./api.js";
+import { GoogleClient } from "./google-client.js";
 import { useT, type Key } from "./i18n.js";
 import { SignInButton } from "./signin.js";
 import { AssistantPanel, CreateGitHubApp, LimitsPanel, MainModelPanel, ReposPanel } from "./panels.js";
@@ -78,21 +79,7 @@ function SignIn({ status, refresh }: { status: Status; refresh(): Promise<void> 
       </div>
       {choice && status.logins.includes(choice) ? <><p>{t("signin.ready")}</p><SignInButton provider={choice} /></>
         : choice === "github" ? <CreateGitHubApp />
-        : choice === "google" ? <GoogleClient refresh={refresh} /> : null}
+        : choice === "google" ? <GoogleClient addresses={[location.origin, status.publicUrl]} submit={t("continue")} onSaved={refresh} /> : null}
     </>
-  );
-}
-
-function GoogleClient({ refresh }: { refresh(): Promise<void> }) {
-  const t = useT();
-  const action = useAction();
-  const [v, set] = useState({ clientId: "", clientSecret: "" });
-  return (
-    <Form action={action} submit={t("continue")} onSave={async () => { await api("/setup/google", "PUT", v); await refresh(); }}
-      extra={<a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">{t("signin.googleConsole")}</a>}>
-      <p>{t("signin.googleSteps")}<code className="block">{location.origin}/api/auth/google/callback</code></p>
-      <Field label={t("signin.clientId")}>{(p) => <input {...p} required autoComplete="off" spellCheck={false} placeholder="….apps.googleusercontent.com" value={v.clientId} onChange={(e) => set({ ...v, clientId: e.target.value })} />}</Field>
-      <Field label={t("signin.clientSecret")}>{(p) => <input {...p} type="password" required autoComplete="off" value={v.clientSecret} onChange={(e) => set({ ...v, clientSecret: e.target.value })} />}</Field>
-    </Form>
   );
 }
