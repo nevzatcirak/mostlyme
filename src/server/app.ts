@@ -39,6 +39,7 @@ import type { Get } from "./pages.js";
 import { Requests } from "./requests.js";
 import { TelegramReplies } from "./telegram.js";
 import { Store, type Actor } from "./store.js";
+import { TodayPage } from "./today.js";
 import { VISITOR_DAYS, Visitors, type Visitor } from "./visitors.js";
 
 type Vars = { Variables: { session: SessionKind | null; visitor: Visitor | null } };
@@ -64,6 +65,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   const links = new Links(store);
   const visitors = new Visitors(db);
   const conversations = new Conversations(store, llm);
+  const today = new TodayPage(store);
   const notifier = new Notifier(store, `${env.adminUrl ?? env.publicUrl}/admin`, http, notifications);
   const requests = new Requests(store, visitors, notifier);
   const telegram = new TelegramReplies(store, notifier, requests, llm, http);
@@ -421,6 +423,18 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     await conversations.setRetention(value, (await actor(c)).label);
     return c.json(value);
   });
+  app.get("/api/today", owner, async (c) => c.json(await today.read(z.coerce.number().pipe(z.union([z.literal(1), z.literal(7), z.literal(30)])).parse(c.req.query("days") ?? 7))));
+  app.put("/api/today/gaps/:id/done", owner, async (c) => { await today.finishGap(rowId(c)); return c.json({ ok: true }); });
+  app.post("/api/today/gaps/:id/answer", owner, async (c) => {
+    const id = rowId(c), { text } = await read(c, z.strictObject({ text: z.string().trim().min(1).max(2000) }));
+    const [gap] = await db.query("SELECT question FROM gaps WHERE id = $1", [id]);
+    if (!gap) throw new Problem(404, "not_found");
+    // The question was written by a model from a visitor's words. Only the owner's answer becomes a source, the question is just its title.
+    await knowledge.addDocument(gap.question, text, (await actor(c)).label);
+    await today.finishGap(id);
+    return c.json({ ok: true }, 202);
+  });
+  app.put("/api/today/conversations/:id/done", owner, async (c) => { await today.finishNote(z.uuid().parse(c.req.param("id"))); return c.json({ ok: true }); });
   app.get("/api/conversations", owner, async (c) =>
     c.json(await conversations.list(z.string().regex(CURSOR).optional().parse(c.req.query("before")), {
       text: z.string().max(200).optional().parse(c.req.query("q")), only: z.enum(CONVERSATION_FILTERS).optional().parse(c.req.query("only")),
@@ -536,7 +550,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
       // A wrong key is refused rather than treated as a stranger, so a typing error never looks like missing data.
       const label = await keys.find(/^Bearer ((?:mme|owm|mma)_[\w-]{43})$/i.exec(auth.trim())?.[1] ?? "");
       if (label === null) { c.header("www-authenticate", oauth.challenge(path, true)); throw new Problem(401, "key_invalid"); }
-      return mcpHandler(store, VERSION, { by: `MCP: ${label}`, requests, conversations, refresh, knowledge }).fetch(c.req.raw);
+      return mcpHandler(store, VERSION, { by: `MCP: ${label}`, requests, conversations, today, refresh, knowledge }).fetch(c.req.raw);
     }
     return mcp.fetch(c.req.raw);
   });
@@ -578,7 +592,7 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.27.0";
+const VERSION = "0.28.0";
 /** What the public address answers when the dashboard has its own. */
 const VISITOR_API = /^\/api\/(health|status|chat|requests|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
 const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;

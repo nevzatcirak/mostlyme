@@ -387,4 +387,17 @@ export const migrations: string[][] = [
     )`,
     `CREATE INDEX oauth_tokens_key ON oauth_tokens (key_id)`,
   ],
+  [
+    // What was noted about a conversation, for the page "Today". It goes with the conversation.
+    `ALTER TABLE conversations ADD COLUMN topics text[] NOT NULL DEFAULT '{}', ADD COLUMN chance jsonb, ADD COLUMN odd text, ADD COLUMN noted_at timestamptz`,
+    `CREATE TABLE gaps (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      question text NOT NULL, done boolean NOT NULL DEFAULT false
+    )`,
+    `CREATE INDEX gaps_by_conversation ON gaps (conversation_id)`,
+    // The only thing that outlives a conversation: how often a topic came up on a day.
+    `CREATE TABLE topic_days (day date NOT NULL, topic text NOT NULL, count int NOT NULL, PRIMARY KEY (day, topic))`,
+    // Older summaries were written from cut messages. Those of the last month are written once more.
+    `UPDATE conversations SET summary_upto = 0, summary_retry_at = NULL WHERE updated_at > now() - interval '30 days'`,
+  ],
 ];

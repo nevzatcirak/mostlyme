@@ -12,13 +12,14 @@ import { NotificationsPanel } from "./notifications.js";
 import { AssistantPanel, AuditPanel, LimitsPanel, ModelsPanel, ReposPanel } from "./panels.js";
 import { Unlock, Wizard } from "./setup.js";
 import { SharingPage } from "./sharing.js";
+import { TodayPage } from "./today.js";
 import { SignInButton } from "./signin.js";
 import { LanguagePicker, ThemePicker, Notice, useAction, useMedia, Views, WIDE } from "./ui.js";
 import "./admin.css";
 
 const SETTINGS = ["assistant", "models", "limits", "rules", "notifications", "repos", "privacy", "audit", "account"] as const;
 type Setting = (typeof SETTINGS)[number];
-const MENU = [["inbox", "inbox"], ["knowledge", "knowledge"], ["sharing", "sharing"], ["settings", "settings"]] as const;
+const MENU = [["today", "today"], ["inbox", "inbox"], ["knowledge", "knowledge"], ["sharing", "sharing"], ["settings", "settings"]] as const;
 type Page = (typeof MENU)[number][0];
 
 type Props = { status: Status; refresh(): Promise<void>; error: string | null; clearError(): void };
@@ -33,7 +34,7 @@ export default function Admin({ status, refresh, error, clearError }: Props) {
   // The page is in the address, so a reload or a link leads back to the same place.
   const [first = "", ...rest] = hash.slice(1).split("/");
   const setting = SETTINGS.find((x) => x === first) ?? null;
-  const page: Page = setting ? "settings" : first === "requests" || first === "conversations" ? "inbox" : MENU.find(([x]) => x === first)?.[0] ?? "knowledge";
+  const page: Page = setting ? "settings" : first === "requests" || first === "conversations" ? "inbox" : MENU.find(([x]) => x === first)?.[0] ?? "today";
   // Requests arrive while the dashboard is open. A failed look changes nothing on the page.
   const [waiting, setWaiting] = useState(status.newRequests);
   useEffect(() => setWaiting(status.newRequests), [status]);
@@ -58,6 +59,7 @@ export default function Admin({ status, refresh, error, clearError }: Props) {
         {error && <div className="dismiss"><Notice code={error} /><button type="button" className="quiet square" aria-label={t("close")} onClick={clearError}><Icon name="close" /></button></div>}
         {dashboard ? (
           first === "connect" ? <ConnectPage request={rest[0] ?? ""} />
+          : page === "today" ? <TodayPage status={status} />
           : page === "inbox" ? <InboxPage status={status} waiting={waiting} refresh={refresh} tab={first === "conversations" ? "conversations" : "requests"} id={rest[0] ?? null} />
           : page === "knowledge" ? <KnowledgePage status={status} view={rest[0]} focus={rest[1]} />
           : page === "sharing" ? <SharingPage status={status} view={rest[0]} onSaved={() => void refresh()} />

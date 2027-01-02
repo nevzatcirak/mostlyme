@@ -59,7 +59,7 @@ export function Wizard({ status, refresh }: { status: Status; refresh(): Promise
       {step === "done" && (
         <><p>{t("done.text")}</p><Notice code={finish.error} /><div className="row">
           <a className="button" href={REPO_URL} target="_blank" rel="noreferrer">★ {t("done.star")}</a>
-          <button type="button" className="primary" disabled={finish.busy} onClick={() => finish.run(async () => { await api("/settings/onboarding", "PUT", { done: true }); sessionStorage.removeItem("mostlyme-step"); history.replaceState(null, "", "/admin"); await refresh(); })}>{t("done.dashboard")}</button>
+          <button type="button" className="primary" disabled={finish.busy} onClick={() => finish.run(async () => { await api("/settings/onboarding", "PUT", { done: true }); sessionStorage.removeItem("mostlyme-step"); history.replaceState(null, "", "/admin"); /* Nothing has happened yet, so the first thing to do comes first. */ location.hash = "knowledge"; await refresh(); })}>{t("done.dashboard")}</button>
         </div></>
       )}
     </>
