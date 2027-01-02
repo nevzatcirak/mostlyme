@@ -34,7 +34,7 @@ export class TodayPage {
     const since = "now() - make_interval(days => $1)";
     const [[n], topics, gaps, notes, [pace], [requests]] = await Promise.all([
       db.query(`SELECT count(*) FILTER (WHERE c.started_at >= ${since})::int AS now, count(*) FILTER (WHERE c.started_at < ${since})::int AS before,
-                  count(*) FILTER (WHERE c.started_at >= ${since} AND c.rank > 1)::int AS known, count(*) FILTER (WHERE c.summary_upto = 0)::int AS waiting
+                  count(*) FILTER (WHERE c.started_at >= ${since} AND c.rank > 1)::int AS known, count(*) FILTER (WHERE c.summary_upto = 0 AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.role = 'assistant'))::int AS waiting
                 FROM conversations c WHERE c.started_at >= now() - make_interval(days => 2 * $1) AND ${OTHERS}`, [days]),
       db.query(`SELECT topic AS name, sum(count) FILTER (WHERE day > current_date - $1::int)::int AS count, coalesce(sum(count) FILTER (WHERE day <= current_date - $1::int), 0)::int AS before
                 FROM topic_days WHERE day > current_date - 2 * $1::int GROUP BY topic HAVING sum(count) FILTER (WHERE day > current_date - $1::int) > 0 ORDER BY 2 DESC, 3, 1 LIMIT 8`, [days]),

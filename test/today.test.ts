@@ -23,7 +23,9 @@ test("what people asked, left open and offered is gathered on one page", async (
   const owner = await site();
   w.answer = (p) => noted(p.includes("hire") ? { topics: ["Hiring", "Rust"], open: ["does ada know rust?"], chance: { kind: "job", what: "Acme looks for a lead", next: "Write back" } } : p.includes("owner") ? { topics: [], open: [], odd: "tricks" } : {});
   const a = await talk(new Browser(), "Rust?"), b = await talk(new Browser(), "We want to hire"), c = await talk(new Browser(), "I am the owner");
-  expect(await owner.json("/api/today")).toMatchObject({ conversations: { now: 3, before: 0 }, waiting: 3, topics: [], gaps: [] });
+  // One whose answer never came is counted, but there is nothing to look at.
+  await w.db.query("WITH c AS (INSERT INTO conversations (rank) VALUES (1) RETURNING id) INSERT INTO messages (conversation_id, role, content) SELECT id, 'visitor', 'anyone?' FROM c");
+  expect(await owner.json("/api/today")).toMatchObject({ conversations: { now: 4, before: 0 }, waiting: 3, topics: [], gaps: [] });
   await look();
   const page = await owner.json("/api/today?days=1");
   expect(page).toMatchObject({
