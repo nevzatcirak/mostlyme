@@ -259,3 +259,4 @@
 .numbers dd { margin: 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .how { margin: 0 0 16px; padding-left: 22px; }
 .how li + li { margin-top: 6px; }
+.head.keys { margin-top: 32px; }

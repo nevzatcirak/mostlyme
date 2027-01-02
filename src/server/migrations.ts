@@ -375,4 +375,16 @@ export const migrations: string[][] = [
       PRIMARY KEY (chat, message_id)
     )`,
   ],
+  [
+    // Apps the owner connected by signing in. They stand beside the keys, without one of their own, and hold tokens that run out.
+    `ALTER TABLE access_keys ALTER COLUMN key_hash DROP NOT NULL, ADD COLUMN client_hash text, ADD CHECK ((key_hash IS NULL) <> (client_hash IS NULL))`,
+    `CREATE TABLE oauth_codes (
+      code_hash text PRIMARY KEY, client_hash text NOT NULL, redirect_uri text NOT NULL, challenge text NOT NULL, label text NOT NULL, expires_at timestamptz NOT NULL
+    )`,
+    `CREATE TABLE oauth_tokens (
+      token_hash text PRIMARY KEY, key_id bigint NOT NULL REFERENCES access_keys(id) ON DELETE CASCADE,
+      kind text NOT NULL CHECK (kind IN ('access', 'refresh')), expires_at timestamptz NOT NULL, used_at timestamptz
+    )`,
+    `CREATE INDEX oauth_tokens_key ON oauth_tokens (key_id)`,
+  ],
 ];

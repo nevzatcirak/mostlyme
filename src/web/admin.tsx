@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Status } from "../shared/schema.js";
 import { api } from "./api.js";
 import { useT, type Key } from "./i18n.js";
+import { ConnectPage } from "./connect.js";
 import { Icon } from "./icons.js";
 import { RetentionPanel } from "./conversations.js";
 import { InboxPage } from "./inbox.js";
@@ -47,7 +48,7 @@ export default function Admin({ status, refresh, error, clearError }: Props) {
     <div className="admin">
       <header className="top">
         <a className="brand" href="/admin" aria-label="MostlyMe"><Logo /></a>
-        {dashboard && <nav className="menu" aria-label={t("nav.label")}>{MENU.map(([x, icon]) => <a key={x} href={x === "inbox" ? "#requests" : `#${x}`} aria-current={x === page ? "page" : undefined}><span className="pill"><Icon name={icon} />{x === "inbox" && waiting > 0 && <span className="badge">{waiting}<span className="unseen"> {t("nav.waiting")}</span></span>}</span><span className="name">{t(`nav.${x}`)}</span></a>)}</nav>}
+        {dashboard && <nav className="menu" aria-label={t("nav.label")}>{MENU.map(([x, icon]) => <a key={x} href={x === "inbox" ? "#requests" : `#${x}`} aria-current={x === page && first !== "connect" ? "page" : undefined}><span className="pill"><Icon name={icon} />{x === "inbox" && waiting > 0 && <span className="badge">{waiting}<span className="unseen"> {t("nav.waiting")}</span></span>}</span><span className="name">{t(`nav.${x}`)}</span></a>)}</nav>}
         <div className="top-end">
           {dashboard ? status.visitor.chat && <a className="assistant-link" href={status.publicUrl} target="_blank" rel="noreferrer" aria-label={t("nav.openNamed", { name: status.assistant.name })} title={t("nav.openNamed", { name: status.assistant.name })}><span className="assistant-mark"><Mark size={18} /></span><span className="assistant-name">{status.assistant.name}</span><Icon name="open" /></a>
             : <><LanguagePicker />{status.session === "owner" && <SignOut refresh={refresh} />}</>}
@@ -56,7 +57,8 @@ export default function Admin({ status, refresh, error, clearError }: Props) {
       <main className={dashboard ? "page wide" : "page"}>
         {error && <div className="dismiss"><Notice code={error} /><button type="button" className="quiet square" aria-label={t("close")} onClick={clearError}><Icon name="close" /></button></div>}
         {dashboard ? (
-          page === "inbox" ? <InboxPage status={status} waiting={waiting} refresh={refresh} tab={first === "conversations" ? "conversations" : "requests"} id={rest[0] ?? null} />
+          first === "connect" ? <ConnectPage request={rest[0] ?? ""} />
+          : page === "inbox" ? <InboxPage status={status} waiting={waiting} refresh={refresh} tab={first === "conversations" ? "conversations" : "requests"} id={rest[0] ?? null} />
           : page === "knowledge" ? <KnowledgePage status={status} view={rest[0]} focus={rest[1]} />
           : page === "sharing" ? <SharingPage status={status} view={rest[0]} onSaved={() => void refresh()} />
           : <SettingsPage status={status} refresh={refresh} at={setting} />

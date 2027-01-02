@@ -34,6 +34,7 @@ import { Providers } from "./providers.js";
 import { AccessKeys } from "./keys.js";
 import { Reader } from "./reader.js";
 import { Refresh } from "./refresh.js";
+import { MCP_PATHS, OAuth, OAuthError } from "./oauth.js";
 import type { Get } from "./pages.js";
 import { Requests } from "./requests.js";
 import { TelegramReplies } from "./telegram.js";
@@ -50,7 +51,8 @@ async function postLinks(reader: Reader) {
 }
 
 export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, db: Db, http: typeof fetch = fetch, clientIp: (c: Context) => string = () => "local", models?: OpenModel, notifications?: Partial<NotifierDeps>, pages?: Get) {
-  const store = new Store(db, new Vault(env.secret));
+  const vault = new Vault(env.secret);
+  const store = new Store(db, vault);
   const auth = new Auth(db);
   const github = new GitHub(store, env.publicUrl, http, env.adminUrl);
   const google = new Google(store, http);
@@ -66,6 +68,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   const requests = new Requests(store, visitors, notifier);
   const telegram = new TelegramReplies(store, notifier, requests, llm, http);
   const keys = new AccessKeys(store);
+  const oauth = new OAuth(store, vault, env.publicUrl, env.adminUrl ?? env.publicUrl);
   const chat = new Chat(store, visitors, new Agent(store, llm, models ?? openModel(providers)), requests, (event) => notifier.notify(event), pages);
   // The dashboard's own port marks its requests, see main.ts. A header could be forged, a port cannot.
   const atDashboard = (c: Context) => !env.adminUrl || (c.env as { dashboard?: boolean } | undefined)?.dashboard === true;
@@ -112,6 +115,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     await next();
   });
   app.onError((e, c) => {
+    if (e instanceof OAuthError) return c.json({ error: e.code }, e.status);
     if (e instanceof Problem) {
       if (e.status >= 500) console.error(e.message);
       return c.json({ error: e.code }, e.status);
@@ -517,21 +521,51 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   // ---- MCP: without a key only what everyone may see, with one of the owner's keys everything. Cookies count for nothing here ----
   const mcp = mcpHandler(store, VERSION);
   const mcpCalls = new RateLimit(60, 60_000);
-  app.use("/mcp", cors({ origin: "*", exposeHeaders: ["retry-after"] }), small);
-  app.all("/mcp", async (c) => {
+  for (const path of MCP_PATHS) app.use(path, cors({ origin: "*", exposeHeaders: ["retry-after", "www-authenticate"] }), small);
+  for (const path of MCP_PATHS) app.all(path, async (c) => {
     const auth = c.req.header("authorization");
-    if (auth === undefined && !(await store.get("sharing")).mcp) throw new Problem(404, "not_found");
+    if (auth === undefined && (path === "/mcp/owner" || !(await store.get("sharing")).mcp)) {
+      c.header("www-authenticate", oauth.challenge(path, false));
+      throw new Problem(401, "key_required");
+    }
     if (!mcpCalls.take(clientIp(c))) {
       c.header("retry-after", "60");
       throw new Problem(429, "too_many_requests");
     }
     if (auth !== undefined) {
       // A wrong key is refused rather than treated as a stranger, so a typing error never looks like missing data.
-      const label = await keys.find(/^Bearer ((?:mme|owm)_[\w-]{43})$/i.exec(auth.trim())?.[1] ?? "");
-      if (label === null) throw new Problem(401, "key_invalid");
+      const label = await keys.find(/^Bearer ((?:mme|owm|mma)_[\w-]{43})$/i.exec(auth.trim())?.[1] ?? "");
+      if (label === null) { c.header("www-authenticate", oauth.challenge(path, true)); throw new Problem(401, "key_invalid"); }
       return mcpHandler(store, VERSION, { by: `MCP: ${label}`, requests, conversations, refresh, knowledge }).fetch(c.req.raw);
     }
     return mcp.fetch(c.req.raw);
+  });
+
+  // ---- Connecting apps such as ChatGPT, which cannot send a key. Programs ask at the public address, the owner agrees in the dashboard ----
+  const open = cors({ origin: "*" });
+  const oauthCalls = new RateLimit(60, 60_000);
+  const outside: MiddlewareHandler<Vars> = async (c, next) => {
+    c.header("cache-control", "no-store");
+    if (!oauthCalls.take(clientIp(c))) { c.header("retry-after", "60"); throw new OAuthError("temporarily_unavailable", 429); }
+    await next();
+  };
+  app.use("/.well-known/*", open);
+  for (const path of ["", ...MCP_PATHS] as const) app.get(`/.well-known/oauth-protected-resource${path}`, async (c) => c.json(oauth.resourceMetadata(path || "/mcp/owner", (await store.get("assistant")).name)));
+  app.get("/.well-known/oauth-authorization-server", (c) => c.json(oauth.serverMetadata()));
+  app.use("/oauth/register", open, small, outside);
+  app.post("/oauth/register", async (c) => c.json(oauth.register(await c.req.json().catch(() => null)), 201));
+  app.use("/oauth/token", open, small, outside);
+  app.post("/oauth/token", async (c) => c.json(await oauth.token(await c.req.parseBody().catch(() => { throw new OAuthError("invalid_request"); }))));
+  app.get("/oauth/authorize", (c) => {
+    if (!atDashboard(c)) throw new Problem(404, "not_found");
+    c.header("cache-control", "no-store");
+    try { return c.redirect(oauth.authorize(c.req.query())); } catch (e) { return back(c, false, failure(e)); }
+  });
+  const Connect = z.strictObject({ request: z.string().max(8000) });
+  app.post("/api/connect/look", owner, async (c) => c.json(oauth.look((await read(c, Connect)).request)));
+  app.post("/api/connect", owner, async (c) => {
+    const { request, allow } = await read(c, Connect.extend({ allow: z.boolean() }));
+    return c.json({ location: await oauth.decide(request, allow, (await actor(c)).label) });
   });
 
   app.all("/api/*", () => { throw new Problem(404, "not_found"); });
@@ -544,7 +578,7 @@ const failure = (e: unknown) => {
   return "internal";
 };
 
-const VERSION = "0.24.0";
+const VERSION = "0.26.0";
 /** What the public address answers when the dashboard has its own. */
 const VISITOR_API = /^\/api\/(health|status|chat|requests|invites\/redeem|visitor\/leave|auth\/(github|google)\/(start|callback))$/;
 const ACCESS = { 1: "public", 2: "known", 3: "invited" } as const;
