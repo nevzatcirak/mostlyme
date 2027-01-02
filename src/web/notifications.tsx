@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Delivery, NotificationsState, NotificationsUpdate } from "../shared/notifications.js";
+import { PRIVATE_CHAT, type Delivery, type NotificationsState, type NotificationsUpdate, type TelegramChat } from "../shared/notifications.js";
 import { api } from "./api.js";
 import { useLocale, useT } from "./i18n.js";
 import { Field, Form, Loaded, Notice, Sheet, useAction, useLoad } from "./ui.js";
@@ -81,17 +81,23 @@ function EmailForm({ state, set }: Props) {
 
 function TelegramForm({ state, set }: Props) {
   const t = useT();
-  const save = useAction(), test = useAction();
+  const { locale } = useLocale();
+  const save = useAction(), test = useAction(), find = useAction();
   const [v, setV] = useState(state.config.telegram);
+  const [chats, setChats] = useState<TelegramChat[] | null>(null);
+  const mine = PRIVATE_CHAT.test(v.chatId);
+  // Answers name days and hours, so they need the owner's own clock. The browser knows it.
+  const { email: _, telegram: before, ...schedule } = state.config;
+  const first = v.replies && !before.replies && { schedule: { ...schedule, language: schedule.language ?? locale, timeZone: schedule.timeZone === "UTC" ? Intl.DateTimeFormat().resolvedOptions().timeZone : schedule.timeZone } };
   const [token, setToken] = useState("");
   const dirty = token !== "" || !same(v, state.config.telegram);
   return (
     <section>
       <p>{t("notify.telegramText")}</p>
-      <Form action={save} onSave={async () => { const saved = await put({ telegram: v, ...(token && { telegramToken: token }) }, set); setV(stored(v, saved.telegram)); setToken((x) => (x === token ? "" : x)); }}
+      <Form action={save} onSave={async () => { const saved = await put({ telegram: v, ...(token && { telegramToken: token }), ...first }, set); setV(stored(v, saved.telegram)); setToken((x) => (x === token ? "" : x)); }}
         extra={<>
           <button type="button" disabled={dirty || test.busy || save.busy} onClick={() => test.run(() => api("/notifications/test/telegram", "POST"))}>{t("notify.test")}</button>
-          {state.telegramToken && <button type="button" className="quiet" disabled={save.busy} onClick={() => save.run(async () => { const off = { ...state.config.telegram, enabled: false }; await put({ telegram: off, telegramToken: null }, set); setV((now) => ({ ...now, enabled: false })); })}>{t("notify.tokenRemove")}</button>}
+          {state.telegramToken && <button type="button" className="quiet" disabled={save.busy} onClick={() => save.run(async () => { const off = { ...state.config.telegram, enabled: false, replies: false }; await put({ telegram: off, telegramToken: null }, set); setV((now) => ({ ...now, enabled: false, replies: false })); })}>{t("notify.tokenRemove")}</button>}
         </>}>
         <label className="check"><input type="checkbox" checked={v.enabled} onChange={(e) => setV({ ...v, enabled: e.target.checked })} /><span>{t("notify.enable")}</span></label>
         <div className="pair">
@@ -99,9 +105,16 @@ function TelegramForm({ state, set }: Props) {
             {(p) => <input {...p} type="password" autoComplete="new-password" maxLength={200} value={token} onChange={(e) => setToken(e.target.value)} />}
           </Field>
           <Field label={t("notify.chat")} hint={t("notify.chatHint")}>
-            {(p) => <input {...p} maxLength={40} autoComplete="off" spellCheck={false} value={v.chatId} onChange={(e) => setV({ ...v, chatId: e.target.value })} />}
+            {(p) => <input {...p} maxLength={40} autoComplete="off" spellCheck={false} value={v.chatId} onChange={(e) => setV({ ...v, chatId: e.target.value, replies: v.replies && PRIVATE_CHAT.test(e.target.value) })} />}
           </Field>
         </div>
+        {state.telegramToken && !token && !before.replies && <>
+          <p><button type="button" disabled={find.busy} onClick={() => find.run(async () => setChats(await api<TelegramChat[]>("/notifications/telegram/chats")))}>{t("notify.findChat")}</button></p>
+          <Notice code={find.error}>{chats && !chats.length ? t("notify.noChat") : null}</Notice>
+          {chats && chats.length > 0 && <div className="row">{chats.map((c) => <button key={c.id} type="button" aria-pressed={v.chatId === c.id} onClick={() => setV({ ...v, chatId: c.id })}>{c.name}</button>)}</div>}
+        </>}
+        <label className="check"><input type="checkbox" disabled={!mine} checked={v.replies} onChange={(e) => setV({ ...v, replies: e.target.checked, enabled: v.enabled || e.target.checked })} /><span>{t("notify.replies")}<small>{t(mine ? "notify.repliesHint" : "notify.repliesPrivate")}</small></span></label>
+        {v.replies && <small>{t("notify.repliesZone", { zone: first ? first.schedule.timeZone : schedule.timeZone })}</small>}
         <Notice code={test.error}>{test.done && !dirty ? t("notify.testSent") : null}</Notice>
         {dirty && <small>{t("notify.testHint")}</small>}
       </Form>
@@ -129,16 +142,17 @@ function ScheduleForm({ state, set }: Props) {
             </select>
           )}
         </Field>
-        {v.when === "digest" && (
-          <div className="pair">
-            <Field label={t("notify.hour")}>
+        <div className="pair">
+          {v.when === "digest" && <Field label={t("notify.hour")}>
               {(p) => <select {...p} value={v.hour} onChange={(e) => setV({ ...v, hour: Number(e.target.value) })}>{hours.map((h) => <option key={h} value={h}>{new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: "UTC" }).format(Date.UTC(2000, 0, 1, h))}</option>)}</select>}
-            </Field>
-            <Field label={t("notify.zone")}>
+          </Field>}
+          <Field label={t("notify.zone")}>
               {(p) => <select {...p} value={v.timeZone} onChange={(e) => setV({ ...v, timeZone: e.target.value })}>{zones.map((z) => <option key={z} value={z}>{z}</option>)}</select>}
-            </Field>
-          </div>
-        )}
+          </Field>
+          <Field label={t("languageLabel")}>
+            {(p) => <select {...p} value={v.language ?? ""} onChange={(e) => setV({ ...v, language: (e.target.value || null) as typeof v.language })}><option value="">{t("notify.languageSame")}</option><option value="en">English</option><option value="tr">Türkçe</option></select>}
+          </Field>
+        </div>
         <Field label={t("notify.who")} hint={t("notify.whoHint")}>
           {(p) => (
             <select {...p} value={v.who} onChange={(e) => setV({ ...v, who: e.target.value as typeof v.who })}>

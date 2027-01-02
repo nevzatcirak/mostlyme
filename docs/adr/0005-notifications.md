@@ -39,4 +39,15 @@ The messages are in `notify.ts`, in the assistant's language, because the server
 
 - Copies of the first question stay in `notify_events` for at most seven days. Deleting a conversation, by hand or through retention, deletes its copy too, and a message that was not sent yet is dropped. What already went out by email or Telegram stays there.
 - Two server processes would both run timers; claims keep them from sending twice, but the digest hour is checked by each.
-- Not built: replies from Telegram, per-visitor muting, and urgent events that skip the hourly limit.
+- Not built: per-visitor muting, and urgent events that skip the hourly limit.
+
+## Later: answering requests from Telegram
+
+The owner replies to the message about a request and says in their own words what to answer. The model writes it out, the bot shows it, and only the owner's Send gives the answer, through the same code as the dashboard. Off until switched on.
+
+- **Only the owner's private chat.** Chat and sender must both be the number that was set, so groups and channels are refused. Anybody else who finds the bot gets no reply.
+- **The bot asks Telegram for news** instead of offering an address for it, so nothing new is open to the internet. One bot belongs to one installation, because Telegram gives each message to one listener.
+- **Visitor text is data.** It is given to the model as such, and even a misled model only changes a text that the owner reads first. The answer is cut to what the schema allows: a time only for a meeting that is accepted.
+- **Times.** The model writes the time on the owner's clock and the code turns it into a moment, so the model never reckons with time zones. The message shows weekday, date and zone.
+- **Once.** An update is noted before it is handled, and a version is claimed when it is sent. A newer version, or an answer given in the dashboard, makes older ones unusable.
+- **WhatsApp** would need a business account, its own number and approved templates for the first message, so it is not built.

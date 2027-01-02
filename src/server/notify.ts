@@ -1,7 +1,7 @@
 import nodemailer, { type SendMailOptions } from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport/index.js";
 import {
-  ADDRESS, defaultNotifications, Notifications, type Delivery, type NotificationsState, type NotificationsUpdate, type NotifyChannel, NOTIFY_CHANNELS,
+  ADDRESS, defaultNotifications, Notifications, PRIVATE_CHAT, type TelegramChat, type Delivery, type NotificationsState, type NotificationsUpdate, type NotifyChannel, NOTIFY_CHANNELS,
 } from "../shared/notifications.js";
 import type { Queryable } from "./db.js";
 import { Problem } from "./problem.js";
@@ -45,6 +45,8 @@ export type NotifierDeps = {
 };
 type Config = Notifications;
 type Message = { subject: string; text: string };
+/** What is needed to talk with the owner in their own chat. */
+export type Bot = { token: string; chat: string; zone: string; locale: "en" | "tr" };
 
 /** Codes that no retry can fix. The rest are tried again after a pause. */
 const PERMANENT = new Set(["notify_email_incomplete", "notify_telegram_incomplete", "notify_password_missing", "notify_token_missing", "notify_token_rejected", "notify_smtp_tls"]);
@@ -182,7 +184,10 @@ export class Notifier {
         return;
       }
       const message = await this.compose(kind, events, snap.config, channel);
-      await within(60_000, channel === "email" ? this.sendEmail(snap.config, snap.smtp, message) : this.sendTelegram(snap.config, snap.telegram, message.text));
+      const asked = kind === "event" && events[0]!.kind === "request" && channel === "telegram" && answers(snap.config) ? events[0]!.ref : null;
+      const sent = await within(60_000, channel === "email" ? this.sendEmail(snap.config, snap.smtp, message).then(() => undefined)
+        : this.sendTelegram(snap.config, snap.telegram, message.text, asked === null ? null : { inline_keyboard: [[{ text: text(language(snap.config, (await this.store.get("assistant")).locale)).handled, callback_data: `done:${asked}` }]] }));
+      if (asked && snap.telegram) await this.remember({ token: snap.telegram, chat: snap.config.telegram.chatId }, sent, asked).catch(() => {});
       await db.query("UPDATE notify_outbox SET state = 'sent', attempts = $2, error = NULL, done_at = $3 WHERE id = $1", [id, attempts + 1, this.clock(from)]);
     } catch (e) {
       // Only a short code is kept. What the server said may carry anything, so it is dropped here.
@@ -244,6 +249,9 @@ export class Notifier {
       const has = new Set((await q.query("SELECT name FROM secrets WHERE name IN ($1, $2)", [SMTP_SECRET, TELEGRAM_SECRET])).map((r) => r.name));
       if (after.email.enabled) complete("email", after, has.has(SMTP_SECRET));
       if (after.telegram.enabled) complete("telegram", after, has.has(TELEGRAM_SECRET));
+      if (after.telegram.replies && !PRIVATE_CHAT.test(after.telegram.chatId)) throw new Problem(400, "notify_replies_private");
+      // Another chat or bot counts its messages anew, so the old numbers would point at the wrong request.
+      if (input.telegramToken !== undefined || after.telegram.chatId !== before.telegram.chatId) { await q.query("DELETE FROM telegram_messages"); await q.query("DELETE FROM telegram_drafts"); }
       await q.query(
         `INSERT INTO settings (key, value) VALUES ('notifications', $1::jsonb)
          ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`, [JSON.stringify(after)]);
@@ -261,7 +269,7 @@ export class Notifier {
   async test(channel: NotifyChannel, actor: Actor) {
     const snap = await this.snapshot();
     const { name } = await this.store.get("assistant");
-    const lang = text(await this.language());
+    const lang = text(language(snap.config, (await this.store.get("assistant")).locale));
     const message = { subject: `${clean(name)}: ${lang.testSubject}`, text: lang.test(clean(name)) };
     try {
       if (channel === "email") await within(30_000, this.sendEmail(snap.config, snap.smtp, message));
@@ -279,6 +287,34 @@ export class Notifier {
     const { config, smtp } = await this.snapshot();
     if (!ADDRESS.test(to)) throw new Problem(400, "invalid_input");
     await within(30_000, this.sendEmail({ ...config, email: { ...config.email, to } }, smtp, message));
+  }
+  /** The owner's bot, or null unless they answer requests from Telegram. */
+  async bot(): Promise<Bot | null> {
+    const { config, telegram } = await this.snapshot();
+    return answers(config) && telegram ? { token: telegram, chat: config.telegram.chatId, zone: config.timeZone, locale: language(config, (await this.store.get("assistant")).locale) } : null;
+  }
+  /** Which request a message in Telegram is about, so that a reply to it is understood. */
+  async remember(where: Pick<Bot, "token" | "chat">, message: unknown, request: string, draft?: string) {
+    if (!Number.isSafeInteger(message)) return;
+    await this.store.db.query(
+      `INSERT INTO telegram_messages (chat, message_id, request_id, draft_id) SELECT $4, $1, id, $3 FROM requests WHERE id = $2
+       ON CONFLICT (chat, message_id) DO UPDATE SET request_id = excluded.request_id, draft_id = excluded.draft_id`, [message, request, draft ?? null, place(where)]);
+  }
+  /** Who wrote to the bot lately, so the owner can pick themselves instead of looking for a number. */
+  async chats(): Promise<TelegramChat[]> {
+    const { config, telegram } = await this.snapshot();
+    if (!telegram) throw new Problem(400, "notify_token_missing");
+    if (answers(config)) return [];
+    const updates = await botCall(this.http, telegram, "getUpdates", { timeout: 0, allowed_updates: ["message", "callback_query"] });
+    const found = new Map<string, string>();
+    for (const u of Array.isArray(updates) ? updates : []) {
+      const c = u?.message?.chat;
+      if (c?.type !== "private") continue;
+      // The latest to write comes last.
+      found.delete(String(c.id));
+      found.set(String(c.id), shorten([c.first_name, c.last_name, c.username && `(@${c.username})`].filter(Boolean).join(" "), 80) || String(c.id));
+    }
+    return [...found].map(([id, name]) => ({ id, name })).reverse().slice(0, 10);
   }
   /** The address mail is sent from and the owner's own, or null when no mail server is set up. */
   async mailbox() {
@@ -304,31 +340,14 @@ export class Notifier {
     }
   }
 
-  private async sendTelegram(config: Config, token: string | null, body: string) {
+  private async sendTelegram(config: Config, token: string | null, body: string, buttons: object | null = null): Promise<unknown> {
     if (!config.telegram.chatId) throw new Problem(400, "notify_telegram_incomplete");
     if (!token) throw new Problem(400, "notify_token_missing");
-    let res: Response;
-    try {
-      // The token is part of this address, so no error from here is ever passed on as it is.
-      res = await this.http(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST", headers: { "content-type": "application/json" }, redirect: "error", signal: AbortSignal.timeout(15_000),
-        // No parse mode: a visitor's text stays text.
-        body: JSON.stringify({ chat_id: config.telegram.chatId, text: body, link_preview_options: { is_disabled: true } }),
-      });
-    } catch {
-      throw new Problem(502, "notify_unreachable");
-    }
-    if (res.ok) return;
-    const said = String(((await res.json().catch(() => null)) as any)?.description ?? "").toLowerCase();
-    if (res.status === 401 || res.status === 404) throw new Problem(502, "notify_token_rejected");
-    if (res.status === 403) throw new Problem(502, "notify_chat_forbidden");
-    if (res.status === 400 && said.includes("chat not found")) throw new Problem(502, "notify_chat_not_found");
-    throw new Problem(502, "notify_telegram_failed");
+    // No parse mode: a visitor's text stays text.
+    return (await botCall(this.http, token, "sendMessage", { chat_id: config.telegram.chatId, text: body, link_preview_options: { is_disabled: true }, ...(buttons && { reply_markup: buttons }) }))?.message_id;
   }
 
   // ---- Wording ----
-
-  private async language() { return (await this.store.get("assistant")).locale; }
 
   private async events(ids: string[]): Promise<Stored[]> {
     const rows = await this.store.db.query("SELECT kind, ref, payload, created_at FROM notify_events WHERE id = ANY($1::bigint[]) ORDER BY id", [ids]);
@@ -336,7 +355,7 @@ export class Notifier {
   }
 
   private async compose(kind: Delivery["kind"], events: Stored[], config: Config, channel: NotifyChannel): Promise<Message> {
-    const { name, locale } = await this.store.get("assistant");
+    const { name, locale: own } = await this.store.get("assistant"), locale = language(config, own);
     const t = text(locale), who = clean(name), zone = config.timeZone;
     const stamp = (d: Date, long: boolean) => new Intl.DateTimeFormat(locale, { timeZone: zone, ...(long ? { dateStyle: "medium", timeStyle: "short" } : { timeStyle: "short" }) }).format(d);
     const only = kind === "event" ? events[0]! : null;
@@ -347,7 +366,7 @@ export class Notifier {
       const e = events[0]!;
       if (e.kind === "request") {
         const d = e.payload.details, lines = [`${t.fromLabel}: ${shorten(e.payload.label ?? "")}`, `${t.contactLabel}: ${shorten(d?.email ?? "")}`, ...(d?.time ? [`${t.timeLabel}: ${shorten(d.time)}`] : []), `${t.messageLabel}: “${shorten(e.payload.text, 1000)}”`];
-        return { subject: t.requestSubject(who, d?.kind === "meeting"), text: [t.request(who, d?.kind === "meeting"), "", ...lines, "", link].join("\n") };
+        return { subject: t.requestSubject(who, d?.kind === "meeting"), text: [t.request(who, d?.kind === "meeting"), "", ...lines, "", ...(channel === "telegram" && answers(config) ? [t.reply, ""] : []), link].join("\n") };
       }
       return { subject: t.newSubject(who), text: [t.new(who), "", ...details(t, e, `${stamp(e.at, true)} (${clean(zone)})`), "", link].join("\n") };
     }
@@ -384,6 +403,31 @@ const parse = (value: unknown): Config => {
 };
 export const enabled = (c: Config): NotifyChannel[] =>
   NOTIFY_CHANNELS.filter((ch) => (ch === "email" ? c.email.enabled && c.email.host && c.email.from && c.email.to : c.telegram.enabled && c.telegram.chatId));
+
+/** Whether the owner answers requests from their own chat with the bot. */
+const answers = (c: Config) => c.telegram.enabled && c.telegram.replies && PRIVATE_CHAT.test(c.telegram.chatId);
+const language = (c: Config, own: "en" | "tr") => c.language ?? own;
+
+/** Messages are numbered anew in each chat of each bot. */
+export const place = ({ token, chat }: Pick<Bot, "token" | "chat">) => `${token.split(":")[0]}:${chat}`;
+
+/** One call to Telegram. The token is part of the address, so no error from here is ever passed on as it is. */
+export async function botCall(http: typeof fetch, token: string, method: string, body: object, signal = AbortSignal.timeout(15_000)): Promise<any> {
+  let res: Response;
+  try {
+    res = await http(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, redirect: "error", signal, body: JSON.stringify(body) });
+  } catch {
+    throw new Problem(502, "notify_unreachable");
+  }
+  const data = (await res.json().catch(() => null)) as any;
+  if (res.ok) return data?.result;
+  const said = String(data?.description ?? "").toLowerCase();
+  if (res.status === 401 || res.status === 404) throw new Problem(502, "notify_token_rejected");
+  if (res.status === 403) throw new Problem(502, "notify_chat_forbidden");
+  if (res.status === 409) throw new Problem(502, "notify_bot_busy");
+  if (res.status === 400 && said.includes("chat not found")) throw new Problem(502, "notify_chat_not_found");
+  throw new Problem(502, "notify_telegram_failed");
+}
 
 function complete(channel: NotifyChannel, c: Config, secret: boolean) {
   if (channel === "email") {
@@ -452,6 +496,7 @@ const TEXT = {
     fromLabel: "Name", contactLabel: "Email", timeLabel: "Suggested time", messageLabel: "Message",
     request: (n: string, meeting: boolean) => (meeting ? `Somebody asked ${n} for a meeting with you.` : `Somebody left you a message with ${n}.`),
     requestSubject: (n: string, meeting: boolean) => (meeting ? `${n}: meeting request` : `${n}: new message`),
+    reply: "Reply to this message with what you want to say. I write it out and show it to you before it goes.", handled: "Mark as done",
     testSubject: "test", test: (n: string) => `This is a test from ${n}. If you can read this, notifications work.`,
   },
   tr: {
@@ -466,6 +511,7 @@ const TEXT = {
     fromLabel: "Ad", contactLabel: "E-posta", timeLabel: "Önerilen zaman", messageLabel: "Mesaj",
     request: (n: string, meeting: boolean) => (meeting ? `${n} üzerinden seninle görüşmek isteyen biri var.` : `${n} sana bir mesaj iletiyor.`),
     requestSubject: (n: string, meeting: boolean) => (meeting ? `${n}: görüşme isteği` : `${n}: yeni mesaj`),
+    reply: "Ne demek istediğini bu mesajı yanıtlayarak yaz. Ben cevabı yazıp göndermeden önce sana gösteririm.", handled: "Halledildi",
     testSubject: "deneme", test: (n: string) => `Bu, ${n} tarafından gönderilen bir deneme mesajı. Bunu okuyabiliyorsan bildirimler çalışıyor.`,
   },
 };

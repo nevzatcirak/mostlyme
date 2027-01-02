@@ -11,6 +11,7 @@ export function notifyRoutes(app: Hono<any>, notifier: Notifier, owner: Middlewa
     await notifier.save(NotificationsUpdate.parse(await c.req.json().catch(() => null)), await actor(c));
     return c.json(await notifier.state());
   });
+  app.get("/api/notifications/telegram/chats", owner, async (c) => c.json(await notifier.chats()));
   app.post("/api/notifications/test/:channel", owner, async (c) => {
     await notifier.test(z.enum(NOTIFY_CHANNELS).parse(c.req.param("channel")), await actor(c));
     return c.json({ ok: true });

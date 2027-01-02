@@ -12,7 +12,7 @@ useWorld();
 const PASSWORD = "hunter2-SMTP-secret";
 const TOKEN = "123456:TELEGRAM-secret-token-abcdefghijk";
 const EMAIL = { enabled: true, host: "smtp.example.test", port: 587, user: "mailer", from: "bot@me.example", to: "owner@me.example" };
-const TELEGRAM = { enabled: true, chatId: "-100123" };
+const TELEGRAM = { enabled: true, chatId: "-100123", replies: false };
 const SECRETS = [PASSWORD, TOKEN, TOKEN.split(":")[1]!];
 
 type Mail = { raw: string; head: string; body: string; envelope: { from: string; to: string[] }; options: ReturnType<typeof smtpOptions> };
@@ -435,7 +435,7 @@ test("the digest hour follows the time zone, and a digest of many lists twenty a
 });
 
 test("a failed message is tried again with growing pauses, then given up on, and the page shows it", async () => {
-  const b = await owner({ telegram: { enabled: false, chatId: "-100123" } });
+  const b = await owner({ telegram: { enabled: false, chatId: "-100123", replies: false } });
   mailFails = () => Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNECTION" });
   const t0 = at("2026-03-01T10:00:00Z");
   await happen(ev(1));
@@ -463,7 +463,7 @@ test("a failed message is tried again with growing pauses, then given up on, and
 });
 
 test("a message that works on a later try arrives once", async () => {
-  await owner({ telegram: { enabled: false, chatId: "-100123" } });
+  await owner({ telegram: { enabled: false, chatId: "-100123", replies: false } });
   mailFails = () => Object.assign(new Error("busy"), { code: "ECONNECTION" });
   const t0 = at("2026-03-01T10:00:00Z");
   await happen(ev(1));
@@ -475,7 +475,7 @@ test("a message that works on a later try arrives once", async () => {
 });
 
 test("a restart does not send a message twice", async () => {
-  const b = await owner({ telegram: { enabled: false, chatId: "-100123" } });
+  const b = await owner({ telegram: { enabled: false, chatId: "-100123", replies: false } });
   await happen(ev(1));
   // The same conversation reported again, as a second server process or a retry of the caller would.
   await happen(ev(1));
@@ -572,7 +572,7 @@ test("the test button says why it failed", async () => {
     expect(await code("telegram"), `${status}`).toBe(expected);
   }
   // Without a saved token or chat there is nothing to try.
-  await b.put("/api/notifications", { telegram: { enabled: false, chatId: "-100123" }, telegramToken: null });
+  await b.put("/api/notifications", { telegram: { enabled: false, chatId: "-100123", replies: false }, telegramToken: null });
   expect(await code("telegram")).toBe("notify_token_missing");
 });
 
@@ -634,7 +634,7 @@ test("a digest never goes back to an earlier date when the time zone changes", a
 });
 
 test("three rounds at once still send one after another, and idle waits for all of them", async () => {
-  await owner({ telegram: { enabled: false, chatId: "-100123" } });
+  await owner({ telegram: { enabled: false, chatId: "-100123", replies: false } });
   await happen(ev(1), ev(2), ev(3));
   const rounds = [w.api.notifier.drain(now), w.api.notifier.drain(now), w.api.notifier.drain(now)];
   await w.api.notifier.idle();
