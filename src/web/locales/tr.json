@@ -457,6 +457,7 @@
   "request.cancel": "Vazgeç",
   "paste.title": "İlanı buraya yapıştır",
   "paste.hint": "Bu sayfayı okuyamadım. İlanda “daha fazla göster”e bas, metnin tamamını kopyala ve buraya yapıştır.",
+  "paste.onlyLink": "Bu yalnızca bağlantı. İlanın kendi metnini kopyala.",
   "paste.send": "Karşılaştır",
   "request.state.new": "İletildi, yanıt bekleniyor",
   "request.state.accepted": "Kabul edildi",

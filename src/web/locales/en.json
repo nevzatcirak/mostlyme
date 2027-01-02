@@ -457,6 +457,7 @@
   "request.cancel": "Not now",
   "paste.title": "Paste the job ad here",
   "paste.hint": "I could not read that page. In the ad, choose “show more”, copy the whole text and paste it here.",
+  "paste.onlyLink": "That is only the link. Copy the text of the ad itself.",
   "paste.send": "Compare",
   "request.state.new": "Sent, waiting for an answer",
   "request.state.accepted": "Accepted",

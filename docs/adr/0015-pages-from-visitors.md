@@ -20,3 +20,12 @@ People paste the address of a job ad and ask whether it fits. The assistant coul
 
 - Pages that need JavaScript to show their text end in the box as well, unless they carry a `JobPosting` description.
 - The server makes requests to sites that visitors choose, and those sites see its address.
+
+## Later: what the link is
+
+The first version took every link for a job ad. A visitor who asked "bu işe ne diyorsun" about a post on X got a box for a vacancy, because "iş" also means job.
+
+- Before it opens a page, the model has to write down what the visitor wants and what kind of page it is. The box for the text appears only for a job ad. About anything else the conversation simply goes on.
+- The instructions have a part on understanding first: go by the whole conversation, not by a word, and ask only when two readings lead to different answers.
+- Posts on X are read through the service X offers for quoting posts (`publish.x.com/oembed`), which is public and needs no account. Its pages stay closed to us.
+- `Content-Signal: ai-input=no` in `robots.txt` counts as a refusal.

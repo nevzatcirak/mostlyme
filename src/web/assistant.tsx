@@ -227,12 +227,15 @@ function Paste({ onSend, onCancel }: { onSend(text: string): void; onCancel(): v
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
+  // The address is what did not work. Sent again, it would only lead back here.
+  const onlyLink = /^\s*https?:\/\/\S+\s*$/i.test(text), ready = !!text.trim() && !onlyLink;
   return (
-    <form className="request" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onSend(text.trim()); }}>
+    <form className="request" onSubmit={(e) => { e.preventDefault(); if (ready) onSend(text.trim()); }}>
       <h3><Icon name="clip" /><label htmlFor={id}>{t("paste.title")}</label></h3>
       <p><small>{t("paste.hint")}</small></p>
-      <textarea id={id} rows={6} maxLength={MAX_MESSAGE - 200} value={text} onChange={(e) => setText(e.target.value)} />
-      <div className="row"><button className="primary" disabled={!text.trim()}>{t("paste.send")}</button><button type="button" className="quiet" onClick={onCancel}>{t("request.cancel")}</button></div>
+      <textarea id={id} rows={6} maxLength={MAX_MESSAGE - 200} value={text} aria-describedby={`${id}-hint`} onChange={(e) => setText(e.target.value)} />
+      <p id={`${id}-hint`} role="status"><small>{onlyLink && t("paste.onlyLink")}</small></p>
+      <div className="row"><button className="primary" disabled={!ready}>{t("paste.send")}</button><button type="button" className="quiet" onClick={onCancel}>{t("request.cancel")}</button></div>
     </form>
   );
 }

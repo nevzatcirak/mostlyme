@@ -25,6 +25,8 @@ test("a site's robots file decides", () => {
   expect(allowed("User-agent: *\nDisallow: /", "/jobs/1")).toBe(false);
   expect(allowed("User-agent: *\nAllow: /\n\nUser-agent: MostlyMe\nDisallow: /", "/jobs/1")).toBe(false);
   expect(allowed("", "/x")).toBe(true);
+  expect(allowed("User-agent: *\nContent-Signal: search=yes, ai-input=no\nAllow: /x", "/jobs")).toBe(false);
+  expect(allowed("User-agent: *\nContent-Signal: search=yes,ai-train=no\nAllow: /", "/jobs")).toBe(true);
   const start = Date.now();
   allowed(`User-agent: *\nDisallow: /${"*a".repeat(2000)}b$`, `/${"a".repeat(5000)}`);
   expect(Date.now() - start).toBeLessThan(500);
@@ -45,6 +47,17 @@ test("a page is read only where the site allows it, also after a redirect", asyn
     expect(await read("https://jobs.example/1", site({ "https://jobs.example/1": res }))).toEqual({ ok: false, why });
   }
   expect(await read("https://jobs.example/1", site({ "https://jobs.example/robots.txt": html("", { status: 503 }), "https://jobs.example/1": html(AD) }))).toEqual({ ok: false, why: "closed" });
+});
+
+test("a post on X is read through the service for quoting it", async () => {
+  const quote = "https://publish.x.com/oembed?url=https%3A%2F%2Fx.com%2Fada%2Fstatus%2F12&omit_script=true&dnt=true";
+  const x = site({ [quote]: { status: 200, type: "application/json", body: JSON.stringify({ author_name: "Ada", html: "<blockquote><p>Agents need identity &amp; care</p>&mdash; Ada (@ada)</blockquote>" }) } });
+  expect(await read("https://twitter.com/ada/status/12?s=08", x)).toMatchObject({ ok: true, title: "Post on X by Ada", text: expect.stringContaining("Agents need identity & care") });
+  expect(x.mock.calls.map(([u]) => u.href)).toEqual([quote]);
+  expect(await read("https://x.com/ada/status/13", x)).toEqual({ ok: false, why: "failed" });
+  // Anything else there goes the usual way.
+  await read("https://x.com/ada", x);
+  expect(x.mock.calls.at(-1)![0].href).toBe("https://x.com/ada");
 });
 
 test("the description that a job page carries for search engines is preferred", () => {
@@ -75,7 +88,7 @@ async function open(pages: Record<string, Fetched>) {
 }
 const names = (options: any) => (options.tools ?? []).map((t: any) => t.name);
 /** Asks for a page, then says what came back. */
-const opens = (url: string) => (_: string, m: any[]) => (m.at(-1).type === "tool" ? `Got: ${m.at(-1).text}` : new AIMessage({ content: "", tool_calls: [{ name: "read_page", args: { url }, id: "p1" }] }));
+const opens = (url: string, kind = "job_ad") => (_: string, m: any[]) => (m.at(-1).type === "tool" ? `Got: ${m.at(-1).text}` : new AIMessage({ content: "", tool_calls: [{ name: "read_page", args: { wants: "w", kind, url }, id: "p1" }] }));
 const said = (events: ChatEvent[]) => events.flatMap((e) => (e.type === "text" ? [e.text] : [])).join("");
 
 test("the assistant reads a job ad from its address", async () => {
@@ -99,6 +112,15 @@ test("where a site keeps assistants out, the visitor gets a box for the text", a
   expect(events.filter((e) => e.type === "paste")).toHaveLength(1);
   expect(said(events)).not.toContain("Go and run");
   expect(get.mock.calls.map(([u]) => u.pathname)).toEqual(["/robots.txt"]);
+});
+
+test("the box is for job ads, not for any page that stays closed", async () => {
+  const { ask } = await open({ "https://closed.example/robots.txt": html("User-agent: *\nDisallow: /") });
+  const told: string[] = [];
+  w.say = (_m, m) => { if (m.at(-1)!.type === "tool") told.push(m.at(-1)!.text); return opens("https://closed.example/1", "post")("", m); };
+  const events = await ask("Bu işe ne diyorsun? https://closed.example/1");
+  expect(events.some((e) => e.type === "paste")).toBe(false);
+  expect(told[0]).toContain("Do not call it a job ad");
 });
 
 test("only what the visitor wrote is opened, only as often as allowed, and the owner can turn it off", async () => {
