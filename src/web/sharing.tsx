@@ -88,12 +88,13 @@ function Keys({ status, mcp }: { status: Status; mcp: string }) {
   const name = status.assistant.name.normalize("NFKD").replace(/[^\w-]+/g, "").toLowerCase() || "mostlyme";
   return (
     <section>
+      <h2>{t("apps.title")}</h2><p><small>{t("apps.text")}</small></p><Copy text={mcp} />
       <div className="head"><div><h2>{t("keys.title")}</h2><small>{t("keys.text")}</small></div><button type="button" className="primary" onClick={() => { setKey(null); create.clear(); setAdding(true); }}><Icon name="key" />{t("keys.new")}</button></div>
       <Notice code={action.error} />
       <Loaded of={loaded}>{(keys) => keys.length === 0 ? <p className="empty">{t("keys.none")}</p> : (
         <ul className="list">{keys.map((k) => (
-          <li key={k.id}><div><strong>{k.label}</strong><small>{k.lastUsedAt ? t("keys.used", { date: new Date(k.lastUsedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) }) : t("keys.unused")}</small></div>
-            <button type="button" disabled={action.busy} aria-label={`${t("keys.remove")}: ${k.label}`} onClick={() => confirm(t("keys.removeConfirm", { label: k.label })) && void action.run(async () => { await api(`/keys/${k.id}`, "DELETE"); loaded.load(); })}>{t("keys.remove")}</button></li>
+          <li key={k.id}><div><strong>{k.label}</strong><small>{k.app ? `${t("apps.signedIn")} · ` : ""}{k.lastUsedAt ? t("keys.used", { date: new Date(k.lastUsedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) }) : t("keys.unused")}</small></div>
+            <button type="button" disabled={action.busy} aria-label={`${t("keys.remove")}: ${k.label}`} onClick={() => confirm(t(k.app ? "apps.removeConfirm" : "keys.removeConfirm", { label: k.label })) && void action.run(async () => { await api(`/keys/${k.id}`, "DELETE"); loaded.load(); })}>{t("keys.remove")}</button></li>
         ))}</ul>
       )}</Loaded>
       {adding && (

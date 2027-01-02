@@ -135,7 +135,9 @@ export type RequestStatus = "new" | RequestAnswer["status"];
 /** What the visitor sees of it afterwards. */
 export type SentRequest = { id: string; kind: RequestDraft["kind"]; time: string; status: RequestStatus; reply: string; meeting: Meeting | null };
 export type VisitorRequest = RequestDraft & { id: string; conversation: string; status: RequestStatus; reply: string; meeting: Meeting | null; /** Whether the answer went out by email. `off` when no mail server is set up. */ mail: "none" | "sent" | "failed" | "off"; at: string; /** Whether the owner has opened it. */ read: boolean; access: "public" | "known" | "invited" };
-export type AccessKey = { id: string; label: string; createdAt: string; lastUsedAt: string | null };
+/** What an app that wants access shows of itself. `known`: it sends people back to an address we know. */
+export type ConnectRequest = { name: string; host: string; local: boolean; known: boolean };
+export type AccessKey = { id: string; label: string; /** Connected by signing in, without a key. */ app: boolean; createdAt: string; lastUsedAt: string | null };
 export type ChatState = { id: string; messages: ChatMessage[]; requests: SentRequest[] };
 
 export type Status = {

@@ -231,7 +231,7 @@ test("unusable answers and files are reported", async () => {
 test("MCP is off until the owner turns it on, and calls are limited", async () => {
   const { share } = await setup();
   const post = () => w.api.app.request(`${URL_}/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' });
-  expect((await post()).status).toBe(404);
+  expect((await post()).status).toBe(401);
   await share();
   for (let i = 0; i < 60; i++) expect((await post()).status).toBe(200);
   expect((await post()).status).toBe(429);

@@ -69,6 +69,19 @@ test("visitors sign in on the public address, the owner on the dashboard's, each
   expect(visitor.jar.has("__Host-mostlyme")).toBe(false);
 });
 
+test("an app asks at the public address, and the owner agrees on the dashboard's", async () => {
+  split();
+  const owner = await new Split(true).own(), outside = new Split(false);
+  const meta = await outside.json("/.well-known/oauth-authorization-server");
+  expect(meta).toMatchObject({ issuer: URL_, authorization_endpoint: `${ADMIN}/oauth/authorize`, token_endpoint: `${URL_}/oauth/token` });
+  const { client_id } = await (await outside.post("/oauth/register", { client_name: "ChatGPT", redirect_uris: ["https://chatgpt.com/cb"] })).json() as any;
+  const path = `/oauth/authorize?${new URLSearchParams({ response_type: "code", client_id, redirect_uri: "https://chatgpt.com/cb", code_challenge: "c".repeat(43), code_challenge_method: "S256" })}`;
+  expect((await outside.go(path)).status).toBe(404);
+  const request = (await owner.go(path)).headers.get("location")!.split("#connect/")[1]!;
+  expect((await outside.post("/api/connect", { request, allow: true })).status).toBe(404);
+  expect((await (await owner.post("/api/connect", { request, allow: true })).json() as any).location).toMatch(/^https:\/\/chatgpt\.com\/cb\?code=[\w-]{43}&iss=/);
+});
+
 test("each address accepts changes only from its own pages", async () => {
   split();
   const owner = await new Split(true).own();
