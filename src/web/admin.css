@@ -150,8 +150,8 @@
 
 /* What visitors left */
 .segments { display: inline-flex; gap: 4px; margin: 0 0 24px; padding: 4px; border-radius: 12px; background: var(--panel); }
-.segments a { display: inline-flex; align-items: center; min-height: 40px; padding: 4px 16px; border-radius: 9px; color: var(--soft); text-decoration: none; }
-.segments a[aria-current] { background: var(--bg); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgb(8 20 23 / .14); }
+.segments :is(a, button) { display: inline-flex; align-items: center; min-height: 40px; padding: 4px 16px; border-radius: 9px; color: var(--soft); text-decoration: none; }
+.segments :is(a[aria-current], button[aria-pressed="true"]) { background: var(--bg); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgb(8 20 23 / .14); }
 .avatar { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--face); font-weight: 700; }
 .requests { max-width: 760px; }
 .requests .item { align-items: flex-start; }
@@ -260,3 +260,13 @@
 .how { margin: 0 0 16px; padding-left: 22px; }
 .how li + li { margin-top: 6px; }
 .head.keys { margin-top: 32px; }
+.segments button { border: 0; }
+.segments button[aria-pressed="false"] { background: none; }
+.today .list li > .row { margin: 0; }
+.bars { list-style: none; margin: 0; padding: 0; }
+.bars li { display: grid; grid-template-columns: minmax(0, 12rem) 1fr 4.5rem; align-items: center; gap: 12px; padding: 6px 0; overflow-wrap: anywhere; }
+.bars .bar { height: 10px; border-radius: 5px; background: var(--panel); overflow: hidden; }
+.bars .bar i { display: block; height: 100%; border-radius: 5px; background: var(--action); }
+.bars li > :last-child { font-variant-numeric: tabular-nums; }
+.bars small { display: inline; margin-left: 8px; }
+@media (max-width: 40rem) { .bars li { grid-template-columns: minmax(0, 1fr) 30% 4.5rem; } }

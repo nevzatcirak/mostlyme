@@ -155,6 +155,7 @@ Keep a key like a password. You can remove it at any time.
 - **Chat with evidence.** Streamed answers, checked against your facts, a small model for simple questions, and a backup when the main one fails.
 - **Conversations you can read.** Every conversation with a short summary, who it was with, and a retention period you choose (90 days by default, or forever). You can delete any of them.
 - **Limits in force.** Messages per visitor, tokens per day and model calls per answer.
+- **Today.** One page with what people asked about, questions the assistant could not answer, opportunities and anything odd. Answer an open question once and the next visitor gets the answer ([ADR 0017](docs/adr/0017-today.md)).
 - **Connect ChatGPT or Claude.** Add `https://your-address/mcp/owner` there, choose OAuth, sign in to your dashboard and agree. Tools that can send a header can use a key ([ADR 0016](docs/adr/0016-connecting-apps.md)).
 - **Public MCP server.** Eight read-only tools for any MCP client, old or new.
 - **Chats like a mailbox.** Search what visitors asked, star it, mark it as read, and delete many at once.

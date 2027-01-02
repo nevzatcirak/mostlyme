@@ -221,6 +221,26 @@ export type Invite = { id: string; label: string; expiresAt: string; lastUsedAt:
 
 // ---- Conversations, as the owner reads them ----
 
+export const CHANCES = ["job", "client", "collaboration", "talk", "press", "other"] as const;
+/** Something a conversation could lead to, and what the owner could do next. */
+export type Chance = { kind: (typeof CHANCES)[number]; what: string; next: string };
+export const ODDS = ["private", "tricks", "abuse", "spam"] as const;
+export type Odd = (typeof ODDS)[number];
+type Line = { conversation: string; who: string | null; at: string };
+export type Today = {
+  days: number;
+  conversations: { now: number; before: number };
+  /** Of those, how many were signed in or invited. */
+  known: number;
+  /** Conversations that have not been looked at yet. */
+  waiting: number;
+  requests: number;
+  topics: { name: string; count: number; before: number }[];
+  gaps: { id: string; question: string; conversation: string; count: number; at: string }[];
+  chances: (Line & Chance)[];
+  odd: (Line & { kind: Odd })[];
+  rush: { now: number; usual: number } | null;
+};
 export const CONVERSATIONS_PAGE = 20;
 export type Access = "public" | "known" | "invited";
 export type ConversationRow = {
