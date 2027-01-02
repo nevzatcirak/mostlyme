@@ -20,7 +20,12 @@ export const EmailChannel = z.strictObject({
 export const TelegramChannel = z.strictObject({
   enabled: z.boolean(),
   chatId: z.union([z.literal(""), z.string().trim().regex(/^(-?\d{1,20}|@[A-Za-z]\w{3,31})$/)]),
+  /** Whether the owner can answer requests from there. */
+  replies: z.boolean().default(false),
 });
+/** A chat with one person has the number of that person. Groups are negative, channels have a name. */
+export const PRIVATE_CHAT = /^\d{1,20}$/;
+export type TelegramChat = { id: string; name: string };
 export const timeZone = z.string().trim().min(1).max(60).refine((v) => {
   try { new Intl.DateTimeFormat("en", { timeZone: v }); return true; } catch { return false; }
 });
@@ -31,6 +36,8 @@ export const Schedule = z.strictObject({
   timeZone,
   /** `known`: only visitors who are signed in or invited. */
   who: z.enum(["everyone", "known"]),
+  /** Of the messages to the owner. Without one, the assistant's own. */
+  language: z.enum(["en", "tr"]).optional(),
 });
 
 export const Notifications = z.strictObject({ email: EmailChannel, telegram: TelegramChannel, ...Schedule.shape });
@@ -38,7 +45,7 @@ export type Notifications = z.infer<typeof Notifications>;
 
 export const defaultNotifications: Notifications = {
   email: { enabled: false, host: "", port: 587, user: "", from: "", to: "" },
-  telegram: { enabled: false, chatId: "" },
+  telegram: { enabled: false, chatId: "", replies: false },
   when: "instant", hour: 8, timeZone: "UTC", who: "everyone",
 };
 

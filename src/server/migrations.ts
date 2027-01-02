@@ -362,4 +362,14 @@ export const migrations: string[][] = [
     `ALTER TABLE conversations ADD COLUMN starred boolean NOT NULL DEFAULT false, ADD COLUMN seen_at timestamptz`,
     `UPDATE conversations SET seen_at = updated_at`,
   ],
+  [
+    // Answers the owner is working on in Telegram, and which request a message there is about.
+    `CREATE TABLE telegram_drafts (
+      id bigserial PRIMARY KEY, request_id bigint REFERENCES requests(id) ON DELETE CASCADE, instruction text NOT NULL, answer jsonb,
+      state text NOT NULL CHECK (state IN ('pick', 'ready', 'used', 'old')), created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE TABLE telegram_messages (
+      message_id bigint PRIMARY KEY, request_id bigint NOT NULL REFERENCES requests(id) ON DELETE CASCADE, draft_id bigint REFERENCES telegram_drafts(id) ON DELETE SET NULL
+    )`,
+  ],
 ];

@@ -13,7 +13,7 @@ if (existsSync(".env")) process.loadEnvFile(".env");
 readSecretFiles();
 const env = loadEnv();
 const db = await openDb(env.databaseUrl, env.dataDir);
-const { app, auth, knowledge, conversations, notifier, refresh } = createApp(env, db, fetch, (c) => {
+const { app, auth, knowledge, conversations, notifier, refresh, telegram } = createApp(env, db, fetch, (c) => {
   // Each trusted proxy appends the address it saw, so count back from the end. The rest can be forged.
   const forwarded = c.req.header("x-forwarded-for")?.split(",").map((s) => s.trim()) ?? [];
   const seen = env.trustedProxies ? forwarded.at(-env.trustedProxies) : undefined;
@@ -21,6 +21,7 @@ const { app, auth, knowledge, conversations, notifier, refresh } = createApp(env
 });
 await knowledge.recover();
 notifier.start();
+telegram.start();
 refresh.start();
 
 const web = fileURLToPath(new URL("../web", import.meta.url));
@@ -46,7 +47,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     notifier.stop();
     refresh.stop();
     dashboard?.close();
-    server.close(() => void Promise.all([conversations.stop(), notifier.idle()]).then(() => db.close()).finally(() => process.exit(0)));
+    server.close(() => void Promise.all([conversations.stop(), notifier.idle(), telegram.stop()]).then(() => db.close()).finally(() => process.exit(0)));
     setTimeout(() => process.exit(0), 5000).unref();
   });
 }
