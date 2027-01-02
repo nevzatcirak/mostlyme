@@ -12,7 +12,7 @@ type Row = Statement & { subjectId: string; objectId: string | null; subjectIsOw
 export const POST_ORDERS = ["newest", "views", "likes", "comments"] as const;
 type PostOrder = (typeof POST_ORDERS)[number];
 /** Told to the owner's AI tool, so it can tell them what to do instead of guessing. */
-const NO_NUMBERS = "Views, reach, saves, shares, watch time and audience are missing because the account's token may not read them. This is not a privacy setting. The user has to make a new token that includes the insights permission (instagram_manage_insights, or instagram_business_manage_insights for a token of the Instagram account itself) and connect the account again in the dashboard, under the account's settings.";
+const NO_NUMBERS = "The account's token may not read views, reach, saves, shares, watch time and audience. They are missing, or old if an earlier token could read them. This is not a privacy setting. The user has to make a new token that includes the insights permission (instagram_manage_insights, or instagram_business_manage_insights for a token of the Instagram account itself) and connect the account again in the dashboard, under the account's settings.";
 
 export class Reader {
   constructor(private store: Store, private viewer: Viewer) {}
