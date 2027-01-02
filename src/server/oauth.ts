@@ -13,6 +13,10 @@ const MAX_APPS = 20;
 /** Where the apps we know send people back to. Anything else is allowed, with a warning. */
 const KNOWN = new Set(["chatgpt.com", "claude.ai", "claude.com"]);
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const known = (host: string) => KNOWN.has(host) || LOOPBACK.has(host);
+/** The second one is only for the owner and always asks for a sign-in, also while the first is open to everybody. */
+export const MCP_PATHS = ["/mcp", "/mcp/owner"] as const;
+export type McpPath = (typeof MCP_PATHS)[number];
 
 const Client = z.object({ name: z.string(), redirects: z.array(z.string()) });
 const Asked = z.object({ client: z.string(), name: z.string(), redirect: z.string(), state: z.string().nullable(), challenge: z.string(), until: z.number() });
@@ -26,7 +30,7 @@ export class OAuthError extends Error {
 function returnAddress(raw: string): URL | null {
   let url: URL;
   try { url = new URL(raw); } catch { return null; }
-  if (raw.length > 500 || url.hash || raw.includes("#") || url.username || url.password) return null;
+  if (Buffer.byteLength(raw) > 500 || url.hash || raw.includes("#") || url.username || url.password) return null;
   return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname)) ? url : null;
 }
 
@@ -35,15 +39,14 @@ function returnAddress(raw: string): URL | null {
  * What an app registers, and what it asks for, travels sealed with the app itself, so strangers cannot fill the database.
  */
 export class OAuth {
-  readonly resource: string;
-  constructor(private store: Store, private vault: Vault, private issuer: string, private dashboard: string) { this.resource = `${issuer}/mcp`; }
+  constructor(private store: Store, private vault: Vault, private issuer: string, private dashboard: string) {}
 
   /** Tells a program where to ask for access. */
-  challenge(wrong: boolean) {
-    return `Bearer ${wrong ? 'error="invalid_token", ' : ""}resource_metadata="${this.issuer}/.well-known/oauth-protected-resource/mcp", scope="${SCOPE}"`;
+  challenge(path: McpPath, wrong: boolean) {
+    return `Bearer ${wrong ? 'error="invalid_token", ' : ""}resource_metadata="${this.issuer}/.well-known/oauth-protected-resource${path}", scope="${SCOPE}"`;
   }
-  resourceMetadata(name: string) {
-    return { resource: this.resource, authorization_servers: [this.issuer], scopes_supported: [SCOPE], bearer_methods_supported: ["header"], resource_name: name };
+  resourceMetadata(path: McpPath, name: string) {
+    return { resource: this.issuer + path, authorization_servers: [this.issuer], scopes_supported: [SCOPE], bearer_methods_supported: ["header"], resource_name: name };
   }
   serverMetadata() {
     return {
@@ -74,15 +77,19 @@ export class OAuth {
     const client = this.unseal("oauth.client", query.client_id ?? "", Client), redirect = query.redirect_uri ?? client?.redirects[0] ?? "";
     if (!client || !client.redirects.some((r) => same(r, redirect))) throw new Problem(400, "connect_invalid");
     const state = query.state ?? null;
-    const fail = (error: string) => this.back({ redirect, state }, { error });
+    const fail = (error: string) => {
+      // Anybody can register any address, so a link to us must not lead to one without the owner having seen it.
+      if (!known(new URL(redirect).hostname)) throw new Problem(400, "connect_invalid");
+      return this.back({ redirect, state }, { error });
+    };
     if (query.response_type !== "code") return fail("unsupported_response_type");
-    if (query.code_challenge_method !== "S256" || !/^[\w-]{43}$/.test(query.code_challenge ?? "") || (state?.length ?? 0) > 2000) return fail("invalid_request");
+    if (query.code_challenge_method !== "S256" || !/^[\w-]{43}$/.test(query.code_challenge ?? "") || Buffer.byteLength(state ?? "") > 2000) return fail("invalid_request");
     if (query.resource !== undefined && !this.ours(query.resource)) return fail("invalid_target");
     if (query.scope && !query.scope.split(" ").includes(SCOPE)) return fail("invalid_scope");
     const asked: Asked = { client: sha256(query.client_id!), name: client.name, redirect, state, challenge: query.code_challenge!, until: Date.now() + REQUEST_MS };
     return `/admin#connect/${this.vault.seal("oauth.request", JSON.stringify(asked))}`;
   }
-  private ours = (resource: string) => [this.resource, this.issuer].includes(resource.replace(/\/$/, ""));
+  private ours = (resource: string) => ["", ...MCP_PATHS].some((path) => this.issuer + path === resource.replace(/\/$/, ""));
   private back({ redirect, state }: { redirect: string; state: string | null }, result: { code: string } | { error: string }) {
     const url = new URL(redirect);
     for (const [key, value] of Object.entries({ ...result, state, iss: this.issuer })) if (value !== null) url.searchParams.set(key, value);
@@ -95,8 +102,8 @@ export class OAuth {
   }
 
   look(sealed: string): ConnectRequest {
-    const { name, redirect } = this.asked(sealed), { hostname } = new URL(redirect), local = LOOPBACK.has(hostname);
-    return { name, host: hostname, local, known: local || KNOWN.has(hostname) };
+    const { name, redirect } = this.asked(sealed), { hostname } = new URL(redirect);
+    return { name, host: hostname, local: LOOPBACK.has(hostname), known: known(hostname) };
   }
   /** The owner's answer. Returns where their browser goes next. */
   async decide(sealed: string, allow: boolean, by: string) {

@@ -741,5 +741,5 @@
   "error.key_required": "Anahtar ya da giriş gerekiyor.",
   "audit.app.connected": "Uygulama bağladı: {label} ({host})",
   "audit.app.removed": "Uygulama bağlantısını kesti: {label}",
-  "audit.app.cut_off": "Erişimi iki kez kullanıldığı için bir uygulamanın bağlantısı kesildi: {label}"
+  "audit.app.cut_off": "Eski bir giriş belirteci yeniden kullanıldığı için uygulamanın bağlantısı kesildi, kopyalanmış olabilir: {label}"
 }

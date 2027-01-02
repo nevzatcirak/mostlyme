@@ -88,8 +88,8 @@ function Keys({ status, mcp }: { status: Status; mcp: string }) {
   const name = status.assistant.name.normalize("NFKD").replace(/[^\w-]+/g, "").toLowerCase() || "mostlyme";
   return (
     <section>
-      <h2>{t("apps.title")}</h2><p><small>{t("apps.text")}</small></p><Copy text={mcp} />
-      <div className="head"><div><h2>{t("keys.title")}</h2><small>{t("keys.text")}</small></div><button type="button" className="primary" onClick={() => { setKey(null); create.clear(); setAdding(true); }}><Icon name="key" />{t("keys.new")}</button></div>
+      <h2>{t("apps.title")}</h2><p><small>{t("apps.text")}</small></p><Copy text={`${mcp}/owner`} />
+      <div className="head keys"><div><h2>{t("keys.title")}</h2><small>{t("keys.text")}</small></div><button type="button" className="primary" onClick={() => { setKey(null); create.clear(); setAdding(true); }}><Icon name="key" />{t("keys.new")}</button></div>
       <Notice code={action.error} />
       <Loaded of={loaded}>{(keys) => keys.length === 0 ? <p className="empty">{t("keys.none")}</p> : (
         <ul className="list">{keys.map((k) => (

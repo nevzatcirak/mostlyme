@@ -34,7 +34,7 @@ import { Providers } from "./providers.js";
 import { AccessKeys } from "./keys.js";
 import { Reader } from "./reader.js";
 import { Refresh } from "./refresh.js";
-import { OAuth, OAuthError } from "./oauth.js";
+import { MCP_PATHS, OAuth, OAuthError } from "./oauth.js";
 import type { Get } from "./pages.js";
 import { Requests } from "./requests.js";
 import { TelegramReplies } from "./telegram.js";
@@ -521,11 +521,11 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
   // ---- MCP: without a key only what everyone may see, with one of the owner's keys everything. Cookies count for nothing here ----
   const mcp = mcpHandler(store, VERSION);
   const mcpCalls = new RateLimit(60, 60_000);
-  app.use("/mcp", cors({ origin: "*", exposeHeaders: ["retry-after", "www-authenticate"] }), small);
-  app.all("/mcp", async (c) => {
+  for (const path of MCP_PATHS) app.use(path, cors({ origin: "*", exposeHeaders: ["retry-after", "www-authenticate"] }), small);
+  for (const path of MCP_PATHS) app.all(path, async (c) => {
     const auth = c.req.header("authorization");
-    if (auth === undefined && !(await store.get("sharing")).mcp) {
-      c.header("www-authenticate", oauth.challenge(false));
+    if (auth === undefined && (path === "/mcp/owner" || !(await store.get("sharing")).mcp)) {
+      c.header("www-authenticate", oauth.challenge(path, false));
       throw new Problem(401, "key_required");
     }
     if (!mcpCalls.take(clientIp(c))) {
@@ -535,7 +535,7 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     if (auth !== undefined) {
       // A wrong key is refused rather than treated as a stranger, so a typing error never looks like missing data.
       const label = await keys.find(/^Bearer ((?:mme|owm|mma)_[\w-]{43})$/i.exec(auth.trim())?.[1] ?? "");
-      if (label === null) { c.header("www-authenticate", oauth.challenge(true)); throw new Problem(401, "key_invalid"); }
+      if (label === null) { c.header("www-authenticate", oauth.challenge(path, true)); throw new Problem(401, "key_invalid"); }
       return mcpHandler(store, VERSION, { by: `MCP: ${label}`, requests, conversations, refresh, knowledge }).fetch(c.req.raw);
     }
     return mcp.fetch(c.req.raw);
@@ -550,12 +550,12 @@ export function createApp(env: Pick<Env, "publicUrl" | "adminUrl" | "secret">, d
     await next();
   };
   app.use("/.well-known/*", open);
-  for (const path of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"]) app.get(path, async (c) => c.json(oauth.resourceMetadata((await store.get("assistant")).name)));
+  for (const path of ["", ...MCP_PATHS] as const) app.get(`/.well-known/oauth-protected-resource${path}`, async (c) => c.json(oauth.resourceMetadata(path || "/mcp/owner", (await store.get("assistant")).name)));
   app.get("/.well-known/oauth-authorization-server", (c) => c.json(oauth.serverMetadata()));
   app.use("/oauth/register", open, small, outside);
   app.post("/oauth/register", async (c) => c.json(oauth.register(await c.req.json().catch(() => null)), 201));
   app.use("/oauth/token", open, small, outside);
-  app.post("/oauth/token", async (c) => c.json(await oauth.token(await c.req.parseBody())));
+  app.post("/oauth/token", async (c) => c.json(await oauth.token(await c.req.parseBody().catch(() => { throw new OAuthError("invalid_request"); }))));
   app.get("/oauth/authorize", (c) => {
     if (!atDashboard(c)) throw new Problem(404, "not_found");
     c.header("cache-control", "no-store");
